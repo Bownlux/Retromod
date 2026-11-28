@@ -10,4 +10,9 @@ public class BlockEntity {
     public final CompoundTag saveWithFullMetadata(HolderLookup.Provider registries) { throw new UnsupportedOperationException(); }
     public void saveWithId(ValueOutput output) { throw new UnsupportedOperationException(); }
     public CompoundTag getUpdateTag(HolderLookup.Provider registries) { throw new UnsupportedOperationException(); }
+    public net.minecraft.world.level.Level getLevel() { throw new UnsupportedOperationException(); }
+    public BlockEntityType<?> getType() { throw new UnsupportedOperationException(); }
+    public void saveCustomOnly(ValueOutput output) { throw new UnsupportedOperationException(); }
+    public void removeComponentsFromTag(ValueOutput output) { throw new UnsupportedOperationException(); }
+    public final net.minecraft.core.component.DataComponentMap collectComponents() { throw new UnsupportedOperationException(); }
 }

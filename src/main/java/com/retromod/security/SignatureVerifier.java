@@ -42,7 +42,7 @@ public final class SignatureVerifier {
      * <p>Empty in dev/source builds: status is then {@link Status#UNKNOWN} and the computed
      * hash is logged so a release build can embed it. See {@code docs/authenticity.md}.
      */
-    private static final String EXPECTED_SELF_HASH = "6909E7B6F6EA10BC9AABBFA79EEDB330F871BBF2FE089B628D05378A678E49C0";
+    private static final String EXPECTED_SELF_HASH = "D01DF6845DB1BC07E65244C71F3A21722D7FB084ACA1211E1B1F0D4F5846F53C";
 
     /** This class's own jar entry, excluded from the hash (it carries the hash). */
     private static final String SELF_ENTRY = "com/retromod/security/SignatureVerifier.class";

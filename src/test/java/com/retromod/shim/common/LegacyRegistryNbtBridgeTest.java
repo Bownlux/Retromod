@@ -192,6 +192,26 @@ class LegacyRegistryNbtBridgeTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("a block entity that is a loot container only by its interface reads and writes its loot table through the helper")
+    void interfaceLootContainerCallsGoThroughTheHelper() {
+        RetromodTransformer transformer = RetromodTransformer.getInstance();
+        transformer.clearRedirectsForTesting();
+        registerValueIoRedirects(transformer, false);
+        String pot = "test/LootPot";
+        byte[] bytes = lootPot(pot);
+
+        ClassNode node;
+        try (var scope = transformer.pushJarClassBytesProvider(Map.of(pot, bytes)::get)) {
+            node = node(transformer.transformClass(bytes, pot + ".class"));
+        }
+
+        List<String> calls = calls(method(node, "copy", "(" + L_COMPOUND + ")V"));
+        for (String name : new String[]{"trySaveLootTable", "tryLoadLootTable"}) {
+            assertTrue(calls.contains(MEMBERS + "." + name + "(L" + RANDOMIZABLE_CONTAINER + ";" + L_COMPOUND + ")Z"), name + ": " + calls);
+        }
+    }
+
+    @Test
     void oldWorldSavedDataSavesThroughTheProviderOverride() throws Exception {
         String desc = "(" + L_COMPOUND + ")" + L_COMPOUND;
         ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
@@ -437,6 +457,25 @@ class LegacyRegistryNbtBridgeTest {
             mv.visitMaxs(0, 0);
             mv.visitEnd();
         }
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    /** Lootr's decorated pot: a plain block entity that implements the loot container and saves its table on itself. */
+    private static byte[] lootPot(String name) {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, name, null, BLOCK_ENTITY, new String[]{RANDOMIZABLE_CONTAINER});
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "copy", "(" + L_COMPOUND + ")V", null, null);
+        mv.visitCode();
+        for (String call : new String[]{"trySaveLootTable", "tryLoadLootTable"}) {
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitVarInsn(Opcodes.ALOAD, 1);
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, name, call, "(" + L_COMPOUND + ")Z", false);
+            mv.visitInsn(Opcodes.POP);
+        }
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
         cw.visitEnd();
         return cw.toByteArray();
     }

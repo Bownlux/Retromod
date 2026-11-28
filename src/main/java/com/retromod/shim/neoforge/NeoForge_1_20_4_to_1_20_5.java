@@ -58,6 +58,8 @@ public class NeoForge_1_20_4_to_1_20_5 implements VersionShim {
         com.retromod.shim.common.LegacyDispenserBridge.register(transformer);
         com.retromod.shim.common.LegacyToolItemBridge.register(transformer);
         com.retromod.shim.common.Legacy1205MemberBridge.register(transformer);
+        // 1.20.5 made the model-view stack a Matrix4fStack; old code gets a PoseStack over it.
+        com.retromod.shim.common.LegacyRenderAccessBridge.registerOldModelView(transformer);
         // 1.20.5 priced trades in item costs, so the old item stack trade constructors are gone.
         com.retromod.shim.common.LegacyMerchantOfferBridge.register(transformer);
         // 1.20.5 also replaced the Gson loot serializers that custom loot functions and conditions used.

@@ -225,6 +225,8 @@ public final class ForgeNeoForgeApiBridge {
         registerEventCalls(transformer);
         LegacyForgeHooksBridge.register(transformer, ForgeNeoForgeApiBridge::hostHasClass);
         LegacyForgeHooksBridge.registerClientHooks(transformer, com.retromod.core.ClassResourceInspector::read);
+        // After register, so a moved ForgeHooks member also matches the call the class rename produced.
+        LegacyForgeHooksBridge.registerMovedHooks(transformer, com.retromod.core.ClassResourceInspector::read);
         LegacyFluidSupplierBridge.register(transformer);
         LegacyForgeModAttributes.register(transformer);
         LegacyForgeModFluids.register(transformer);

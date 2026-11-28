@@ -157,6 +157,9 @@ class ResourceMigrationPathParityTest {
                         output.getKey() + " added the mod's iron to c:ingots/iron");
                 assertTrue(new String(jar.get("data/forgedata/recipe/compat.json"), StandardCharsets.UTF_8)
                         .contains("neoforge:conditions"), output.getKey() + " kept the recipe guarded");
+                String lamp = new String(jar.get("assets/forgedata/models/block/lamp.json"), StandardCharsets.UTF_8);
+                assertTrue(lamp.contains("\"neoforge:composite\"") && lamp.contains("\"neoforge_data\"") && !lamp.contains("\"forge_data\""),
+                        output.getKey() + " gave the model NeoForge's names: " + lamp);
             }
         } finally {
             com.retromod.util.McReflect.setForceNeoForge(false);
@@ -179,6 +182,8 @@ class ResourceMigrationPathParityTest {
                     .contains("forge:condition\""), output.getKey() + " gave the recipe Forge's single condition");
             assertEquals(target.equals("26.3"), jar.containsKey("data/c/tags/item/ingots/iron.json"),
                     output.getKey() + " fills c:ingots/iron only where Forge dropped its forge: tags");
+            assertTrue(new String(jar.get("assets/forgedata/models/block/lamp.json"), StandardCharsets.UTF_8).contains("\"forge_data\""),
+                    output.getKey() + " kept Forge's model names on Forge");
         }
     }
 
@@ -734,6 +739,10 @@ class ResourceMigrationPathParityTest {
      * A Forge 1.20.1 mod's data under Forge's names: a biome modifier, the loot modifier list and
      * a modifier, a guarded recipe, and a convention tag it fills.
      */
+    private static final String LAMP_MODEL = "{\"loader\":\"forge:composite\",\"children\":{\"core\":{\"parent\":\"block/block\","
+            + "\"textures\":{\"all\":\"block/glowstone\"},\"elements\":[{\"from\":[4,4,4],\"to\":[12,12,12],"
+            + "\"forge_data\":{\"block_light\":15,\"sky_light\":15},\"faces\":{\"up\":{\"texture\":\"#all\"}}}]}}}";
+
     private static Map<String, byte[]> forgeNamespaceData(String namespace) {
         Map<String, byte[]> mod = new LinkedHashMap<>();
         mod.put("META-INF/mods.toml", bytes("modLoader=\"javafml\"\nloaderVersion=\"[47,)\"\n"
@@ -741,6 +750,8 @@ class ResourceMigrationPathParityTest {
                 + "[[dependencies." + namespace + "]]\nmodId=\"minecraft\"\nmandatory=true\n"
                 + "versionRange=\"[1.20.1,1.21)\"\nordering=\"NONE\"\nside=\"BOTH\"\n"));
         mod.put("assets/" + namespace + "/lang/en_us.json", bytes("{}"));
+        // A glowing block model in Forge's names: a composite loader and per-element light data.
+        mod.put("assets/" + namespace + "/models/block/lamp.json", bytes(LAMP_MODEL));
         mod.put("data/" + namespace + "/forge/biome_modifier/ores.json", bytes("{\"type\":\"forge:add_features\","
                 + "\"forge:conditions\":[{\"type\":\"forge:mod_loaded\",\"modid\":\"other\"}],"
                 + "\"biomes\":\"#forge:is_hot\",\"features\":\"" + namespace + ":ruby_ore\","

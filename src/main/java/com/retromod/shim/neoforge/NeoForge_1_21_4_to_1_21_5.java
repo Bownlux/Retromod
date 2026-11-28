@@ -20,6 +20,8 @@ public class NeoForge_1_21_4_to_1_21_5 implements VersionShim {
         com.retromod.shim.common.LegacyVanillaGapsOlderHosts.register(transformer);
         // The RenderSystem setters this version removed.
         com.retromod.shim.common.RemovedRenderStateNeutralize.registerRemovedIn(transformer, "1.21.5");
+        // Render pipelines replaced shader objects, so the old GameRenderer shader getters answer null, as on 26.x.
+        com.retromod.shim.common.LegacyRenderAccessBridge.registerRemovedShaderGetters(transformer);
         // RenderTarget.bindWrite went too, and DynamicTexture's constructors gained a debug label.
         com.retromod.shim.common.LegacyRenderCallBridge.registerMainTargetBind(transformer);
         com.retromod.shim.common.LegacyRenderCallBridge.registerDynamicTextureLabels(transformer);

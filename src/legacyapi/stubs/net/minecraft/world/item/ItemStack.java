@@ -22,6 +22,7 @@ public final class ItemStack implements ItemInstance, DataComponentHolder, Mutab
         throw new UnsupportedOperationException();
     }
     public boolean isEmpty() { throw new UnsupportedOperationException(); }
+    public void applyComponents(net.minecraft.core.component.DataComponentMap components) { throw new UnsupportedOperationException(); }
     public int getCount() { throw new UnsupportedOperationException(); }
     public net.minecraft.core.component.DataComponentPatch getComponentsPatch() { throw new UnsupportedOperationException(); }
     public ItemStack transmuteCopy(net.minecraft.world.level.ItemLike item, int count) { throw new UnsupportedOperationException(); }

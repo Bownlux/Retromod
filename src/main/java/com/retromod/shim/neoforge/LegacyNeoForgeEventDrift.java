@@ -33,6 +33,8 @@ public final class LegacyNeoForgeEventDrift {
             VIEWPORT + "$RenderFog", VIEWPORT + "$ComputeFogColor");
     static final String CHARACTER = CLIENT_EVENT + "ScreenEvent$CharacterTyped";
     static final String GUI = CLIENT_EVENT + "RenderGuiEvent";
+    static final String STAGE = CLIENT_EVENT + "RenderLevelStageEvent";
+    static final String STAGE_READS = RebuiltApiClasses.ROOT + "neoforge/client/event/LegacyRenderStageReads";
     static final String OVERLAY = CLIENT_EVENT + "CustomizeGuiOverlayEvent";
     // DebugText is left out: NeoForge 26.x has no such event, and LegacyNeoForgeClientApiBridge rebuilds it.
     static final List<String> OVERLAY_EVENTS = List.of(OVERLAY, OVERLAY + "$BossEventProgress", OVERLAY + "$Chat");
@@ -180,6 +182,11 @@ public final class LegacyNeoForgeEventDrift {
             }
             helper = true;
         }
+        // The level stage event did the same until NeoForge 1.21.11 built it from the level's render state.
+        if (lacks(STAGE, "getPartialTick", "()F", "1.21") && stageHasTracker()) {
+            RebuiltApiClasses.registerTree(t, STAGE_READS);
+            t.registerMethodRedirect(STAGE, "getPartialTick", "()F", STAGE_READS, "partialTick", "(L" + STAGE + ";)F", true);
+        }
         return helper;
     }
 
@@ -304,6 +311,16 @@ public final class LegacyNeoForgeEventDrift {
         ClassNode host = ClassResourceInspector.read(owner);
         if (host == null) return !RetromodVersion.mcVersionExceeds(since, RetromodVersion.TARGET_MC_VERSION);
         return host.methods.stream().noneMatch(m -> m.name.equals(name) && m.desc.equals(desc));
+    }
+
+    /** Whether the level stage event hands out the delta tracker; offline, whether the target is 1.21 to 1.21.10. */
+    private static boolean stageHasTracker() {
+        ClassNode host = ClassResourceInspector.read(STAGE);
+        if (host == null) {
+            return !RetromodVersion.mcVersionExceeds("1.21", RetromodVersion.TARGET_MC_VERSION)
+                    && RetromodVersion.mcVersionExceeds("1.21.11", RetromodVersion.TARGET_MC_VERSION);
+        }
+        return host.methods.stream().anyMatch(m -> m.name.equals("getPartialTick") && m.desc.equals("()Lnet/minecraft/client/DeltaTracker;"));
     }
 
     private static boolean hostHasOrOffline(String owner, String name) {

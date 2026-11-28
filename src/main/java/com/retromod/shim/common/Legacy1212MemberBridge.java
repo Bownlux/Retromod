@@ -116,6 +116,8 @@ public final class Legacy1212MemberBridge {
         LegacyRegistryProviderAdapter.registerProviderChanges(transformer);
         // A holder whose tags are not bound yet throws for a tag check; 1.21.1 answered that it was in no tag.
         LegacyHolderTagBridge.register(transformer);
+        // A container minecart's constructor lost its position; Lootr builds its loot carts through the old one.
+        LegacyMinecartConstructorBridge.register(transformer);
         // Fake and virtual levels, and mixins into ServerLevel and ClientLevel, call Level's constructor.
         boolean level = registerLevelConstructor(transformer, MOJANG_LEVEL);
         // A container block a player opens angers nearby piglins, which now takes the server level.

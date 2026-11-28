@@ -33,6 +33,12 @@ public class NeoForge_1_20_6_to_1_21 implements VersionShim {
         LegacyNeoForgeEventDrift.registerGuiReads(transformer);
         // 1.21 replaced the VertexConsumer builder chain (vertex, color, uv, endVertex) with addVertex and setters.
         com.retromod.shim.common.LegacyVertexApiBridge.register(transformer);
+        // The same release made the tesselator begin its builders, so the old getBuilder, begin and end flow is rebuilt on it.
+        com.retromod.shim.common.LegacyImmediateBuilderBridge.register(transformer);
+        // 1.20.5 removed a few core shaders and the position_color_tex format; 1.21 keeps a shader for the same data.
+        com.retromod.shim.common.LegacyRenderAccessBridge.registerRemovedCoreShaders(transformer);
+        // Client drawing and screen code that still names a member this host lacks skips itself, logged once, instead of crashing.
+        com.retromod.shim.common.LegacyMissingMemberGuard.register(transformer);
         // It also took a model's and a part's color as one int.
         com.retromod.shim.common.LegacyModelDrawBridge.register(transformer);
         // 1.21 also dropped the pet follow goal's flying flag and the two curse checks.

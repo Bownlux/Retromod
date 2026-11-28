@@ -30,6 +30,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class Legacy1201MemberBridgeTest {
 
     private static final String L_POS = "Lnet/minecraft/core/BlockPos;";
+    private static final String STARTS_IN_CHUNK = "(Lnet/minecraft/world/level/ChunkPos;Ljava/util/function/Predicate;)Ljava/util/List;";
+    private static final String STARTS_IN_SECTION = "(Lnet/minecraft/core/SectionPos;L" + STRUCTURE + ";)Ljava/util/List;";
     private String savedVersion;
 
     /** Each old call: opcode, owner, name, descriptor, the helper the call must reach, and the helper's method when renamed. */
@@ -58,7 +60,9 @@ class Legacy1201MemberBridgeTest {
             {"virtual", BLOCK_ITEM, "updateCustomBlockEntityTag", OLD_UPDATE_TAG, BLOCK_ITEMS},
             {"virtual", MODEL, "renderToBuffer", "(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;IIFFFF)V",
                     CLIENT_MEMBERS},
-            {"virtual", SCREEN, "extractBackground", "(L" + GRAPHICS + ";)V", CLIENT_MEMBERS, "renderBackground"}};
+            {"virtual", SCREEN, "extractBackground", "(L" + GRAPHICS + ";)V", CLIENT_MEMBERS, "renderBackground"},
+            {"virtual", STRUCTURE_MANAGER, "startsForStructure", STARTS_IN_CHUNK, STRUCTURE_CALLS},
+            {"virtual", STRUCTURE_MANAGER, "startsForStructure", STARTS_IN_SECTION, STRUCTURE_CALLS}};
 
     @AfterEach
     void reset() {
@@ -108,6 +112,30 @@ class Legacy1201MemberBridgeTest {
         assertTrue(refs.contains(BLOCK_ITEM + ".updateCustomBlockEntityTag" + OLD_UPDATE_TAG), refs.toString());
         assertTrue(refs.stream().anyMatch(ref -> ref.startsWith(RESPAWN + ".isRespawnForced(")),
                 "older removals still apply on 26.2: " + refs);
+    }
+
+    @Test
+    @DisplayName("a mod built for 26.2 gets the structure lookups 26.3 retyped from the 26.3 shim")
+    void structureLookupsComeWithThe263Shim() {
+        savedVersion = RetromodVersion.TARGET_MC_VERSION;
+        RetromodVersion.TARGET_MC_VERSION = "26.3";
+        RetromodTransformer t = RetromodTransformer.getInstance();
+        t.clearRedirectsForTesting();
+        Mc26_2To26_3CoreMoves.register(t);
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/era262/Structures", null, "java/lang/Object", null);
+        MethodVisitor mv = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "run", "()V", null, null);
+        mv.visitCode();
+        call(mv, Opcodes.INVOKEVIRTUAL, STRUCTURE_MANAGER, "startsForStructure", STARTS_IN_CHUNK, true);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        writer.visitEnd();
+
+        List<String> refs = refs(t.transformClass(writer.toByteArray(), "test/era262/Structures"));
+
+        assertTrue(refs.contains(STRUCTURE_CALLS + ".startsForStructure(L" + STRUCTURE_MANAGER + ";" + STARTS_IN_CHUNK.substring(1)),
+                refs.toString());
     }
 
     @Test

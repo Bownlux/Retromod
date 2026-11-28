@@ -31,6 +31,8 @@ public class Minecraft {
     public net.minecraft.client.renderer.extract.LevelExtractor levelExtractor;
 
     public static Minecraft getInstance() { throw new UnsupportedOperationException(); }
+    // 1.20.2 to 1.21.x hosts; the bridge checks the host before it uses it.
+    public net.minecraft.client.gui.components.DebugScreenOverlay getDebugOverlay() { throw new UnsupportedOperationException(); }
     public net.minecraft.client.renderer.PlayerSkinRenderCache playerSkinRenderCache() { throw new UnsupportedOperationException(); }
     public ClientPacketListener getConnection() { throw new UnsupportedOperationException(); }
     public Entity getCameraEntity() { throw new UnsupportedOperationException(); }

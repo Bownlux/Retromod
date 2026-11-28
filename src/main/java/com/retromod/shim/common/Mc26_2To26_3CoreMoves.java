@@ -37,6 +37,8 @@ public final class Mc26_2To26_3CoreMoves {
         LegacyReplacedBlockBridge.register(t, LegacyReplacedBlockBridge.DIRT_PATH);
         // FlowerBedBlock's constructor became protected and takes a shape height.
         LegacyFlowerBedBlockBridge.register(t);
+        // A block's playerDestroy takes the server level and player; old overrides and super calls follow it.
+        LegacyBlockOverridesAdapter.registerPlayerDestroy(t);
         // 26.3 also deleted much of the worldgen configuration system (FeatureConfiguration,
         // ConfiguredFeature, SurfaceRules, BlockStateProviderType, PlacementModifierType). A deleted
         // class has no move target, so it gets a bridge or needs a real port.
@@ -53,6 +55,8 @@ public final class Mc26_2To26_3CoreMoves {
         LegacyStructurePlacementBridge.register(t);
         // Biome lookup goes through createResolver; an old head handler on the removed lookup needs a wrapper to run in.
         com.retromod.mixin.MixinBiomeResolverRepair.registerClasses(t);
+        // Structure lookups take chunk and block coordinates one by one.
+        Legacy1201MemberBridge.registerStructureLookups(t);
         // StructurePieceAccessor was deleted; old piece code adds and finds pieces on the builder.
         LegacyStructurePieceAccessorBridge.register(t);
         // TreeGrower takes weighted lists of tree features instead of optional configured feature keys.

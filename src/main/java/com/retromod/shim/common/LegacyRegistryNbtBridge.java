@@ -118,10 +118,13 @@ public final class LegacyRegistryNbtBridge {
         // Forge's ItemStack was serializable to a tag; the item codec writes it now.
         transformer.registerMethodRedirect(ITEM_STACK, "serializeNBT", "()" + L_COMPOUND,
                 MEMBERS, "serializeNBT", "(L" + ITEM_STACK + ";)" + L_COMPOUND);
-        // A container read and wrote its loot table to the tag; the host now does it through ValueIO.
+        // A container read and wrote its loot table to the tag; the host now does it through ValueIO. A block entity
+        // that is not a container base, such as Lootr's decorated pot, reaches them through the interface.
         for (String name : new String[]{"tryLoadLootTable", "trySaveLootTable"}) {
-            transformer.registerInheritedMethodRedirect(RANDOMIZABLE, name, "(" + L_COMPOUND + ")Z",
-                    MEMBERS, name, "(L" + RANDOMIZABLE_CONTAINER + ";" + L_COMPOUND + ")Z");
+            for (String owner : new String[]{RANDOMIZABLE, RANDOMIZABLE_CONTAINER}) {
+                transformer.registerInheritedMethodRedirect(owner, name, "(" + L_COMPOUND + ")Z",
+                        MEMBERS, name, "(L" + RANDOMIZABLE_CONTAINER + ";" + L_COMPOUND + ")Z");
+            }
         }
         // A method reference to the old getUpdateTag; plain calls and super calls are rewritten in apply.
         transformer.registerWrappingMethodRedirect(BLOCK_ENTITY, "getUpdateTag", OLD_UPDATE_TAG,

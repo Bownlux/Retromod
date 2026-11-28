@@ -5064,6 +5064,14 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (syntheticClasses.containsKey(com.retromod.shim.common.EntityTypeBuildKeyAdapter.BRIDGE)) {
             repaired = com.retromod.shim.common.EntityTypeBuildKeyAdapter.apply(repaired, currentJarRegistryIds());
         }
+        // Only where the old model-view stack or tesselator calls are rebuilt: the old drawing code they run skips itself on a missing member.
+        if (postProcessFlags.contains(com.retromod.shim.common.LegacyDrawGuard.FLAG)) {
+            repaired = com.retromod.shim.common.LegacyDrawGuard.apply(repaired);
+        }
+        // Only where an old Forge or NeoForge mod reaches a 1.21 or newer host: client code that names a member the host lacks skips itself.
+        if (postProcessFlags.contains(com.retromod.shim.common.LegacyMissingMemberGuard.FLAG)) {
+            repaired = com.retromod.shim.common.LegacyMissingMemberGuard.apply(repaired, syntheticClasses::containsKey);
+        }
         // Only on 1.21 to 1.21.11: old four-float model draw calls, and on 1.21 and 1.21.1 an old model's int draw.
         if (postProcessFlags.contains(com.retromod.shim.common.LegacyModelDrawBridge.FLAG)) {
             repaired = com.retromod.shim.common.LegacyModelDrawBridge.apply(repaired,
@@ -5081,6 +5089,8 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (postProcessFlags.contains(com.retromod.shim.common.LegacyBoatReceiverAdapter.FLAG)) {
             repaired = com.retromod.shim.common.LegacyBoatReceiverAdapter.apply(repaired);
         }
+        // Only on hosts from 1.21.2, where container minecarts lost the constructor that took a position.
+        repaired = com.retromod.shim.common.LegacyMinecartConstructorBridge.apply(repaired, postProcessFlags);
         // Only when a 1.21.1 to 1.21.2 shim registered the helper, so newer mods are untouched.
         if (syntheticClasses.containsKey(
                 com.retromod.shim.common.LegacyBlockApiSynthetic.INTERNAL)) {

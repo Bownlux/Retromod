@@ -828,7 +828,8 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
                     "(" + level + "DDD)V", "(" + level + "DDD" + sprite + ")V");
             t.registerSuperConstructorRedirect(owner,
                     "(" + level + "DDDDDD)V", "(" + level + "DDDDDD" + sprite + ")V");
-            t.registerMethodRedirect(owner, "pickSprite",
+            // A particle's own constructor or provider names its class as the owner, as Lootr's chest particles do.
+            t.registerInheritedMethodRedirect(owner, "pickSprite",
                     "(Lnet/minecraft/client/particle/SpriteSet;)V",
                     poly, "pickSprite", "(Ljava/lang/Object;Ljava/lang/Object;)V");
         }

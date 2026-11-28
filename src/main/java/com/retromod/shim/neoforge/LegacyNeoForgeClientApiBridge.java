@@ -110,6 +110,10 @@ public final class LegacyNeoForgeClientApiBridge {
             install = true;
         }
         if (gone(host, NEO + DEBUG_TEXT, FIRST_HOST)) registerDebugText(t);
+        // NeoForge 1.21.1's GUI far plane read, which 1.21.11 and 26.x dropped.
+        if (lacks(host, NEO + "client/ClientHooks", "getGuiFarPlane", "()F")) {
+            com.retromod.shim.forge.LegacyForgeHooksBridge.registerRebuiltGuiFarPlane(t, NEO + "client/ClientHooks");
+        }
         if (lacks(host, NEO + FLUID_STACK, "getTag", "()" + TAG)) registerStackTags(t);
         if (lacks(host, NEO + RENDER_PLAYER, "getPackedLight", "()I") && RenderStateLookupHost.supported()) registerPlayerReads(t);
         if (lacks(host, NEO_FINALIZE, "<init>", oldFinalize())) registerFinalizeFactory(t);
