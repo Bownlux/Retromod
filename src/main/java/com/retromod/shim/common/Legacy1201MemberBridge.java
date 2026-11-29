@@ -12,6 +12,7 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 
+import java.util.List;
 import java.util.function.Function;
 
 /** Members 1.20.1 mods call that later versions removed, rebuilt on 26.x replacements for every loader. */
@@ -187,6 +188,57 @@ public final class Legacy1201MemberBridge {
         }
     }
 
+    static final String DEBUG_OVERLAY = ROOT + "client/LegacyDebugOverlay";
+
+    /**
+     * The same client calls on 1.20.5 to 1.21.11, whose shapes differ from 26.x: the debug switch, the edit box tick, the
+     * sprite coordinates and the Realms check. Each answer is cut to what links on the host before it is used.
+     */
+    public static void registerOlderClient(RetromodTransformer t) {
+        registerOlderClient(t, ClassResourceInspector::read);
+    }
+
+    static void registerOlderClient(RetromodTransformer t, Function<String, ClassNode> host) {
+        // 26.1 and newer take registerClient's 26.x answers.
+        if (targetAtLeast("26.1")) return;
+        boolean running = host.apply("net/minecraft/world/entity/Entity") != null;
+        RebuiltHostLinks.Pruned members = running ? RebuiltHostLinks.prune(List.of(CLIENT_MEMBERS, DEBUG_OVERLAY), host,
+                RebuiltApiClasses.idNames()) : null;
+        boolean added = false;
+        ClassNode options = host.apply(OPTIONS);
+        if (options == null ? targetAtLeast("1.20.2") : !hasField(options, "renderDebug")) {
+            // The overlay kept the switch until 1.21.9 moved it to the debug entries, which the 26.x answer reads.
+            String read = "(L" + OPTIONS + ";)Z";
+            String write = "(L" + OPTIONS + ";Z)V";
+            String owner = members == null || keepsBoth(members, DEBUG_OVERLAY, read, write) ? DEBUG_OVERLAY
+                    : keepsBoth(members, CLIENT_MEMBERS, read, write) ? CLIENT_MEMBERS : null;
+            if (owner != null) {
+                t.registerFieldStaticBridge(OPTIONS, "renderDebug", owner, "renderDebug", read, "setRenderDebug", write);
+                added = true;
+            }
+        }
+        // Owner, old name and descriptor, the helper and its descriptor, and the first version without the old call.
+        String[][] calls = {{EDIT_BOX, "tick", "()V", "tick", "(Ljava/lang/Object;)V", "1.20.2"},
+                {SPRITE, "getU", "(D)F", "getU", "(L" + SPRITE + ";D)F", "1.20.2"}, {SPRITE, "getV", "(D)F", "getV", "(L" + SPRITE + ";D)F", "1.20.2"},
+                {MINECRAFT, "isConnectedToRealms", "()Z", "isConnectedToRealms", "(L" + MINECRAFT + ";)Z", "1.20.5"}};
+        for (String[] call : calls) {
+            if (!lacks(host.apply(call[0]), call[1], call[2], call[5]) || members != null && !members.has(CLIENT_MEMBERS, call[3], call[4])) continue;
+            t.registerMethodRedirect(call[0], call[1], call[2], CLIENT_MEMBERS, call[3], call[4], true);
+            added = true;
+        }
+        if (!added) return;
+        if (members != null) {
+            members.register(t);
+        } else {
+            RebuiltApiClasses.registerTree(t, CLIENT_MEMBERS, RebuiltApiClasses.idNames());
+            RebuiltApiClasses.registerTree(t, DEBUG_OVERLAY, RebuiltApiClasses.idNames());
+        }
+    }
+
+    private static boolean keepsBoth(RebuiltHostLinks.Pruned members, String owner, String read, String write) {
+        return members.has(owner, "renderDebug", read) && members.has(owner, "setRenderDebug", write);
+    }
+
     /** Client calls whose shapes changed between 1.20.1 and 26.3: the event loop, widgets, sprites, model parts and links. */
     static void registerClient(RetromodTransformer t, Function<String, ClassNode> host) {
         String realms = "()Z";
@@ -336,6 +388,15 @@ public final class Legacy1201MemberBridge {
             t.registerMethodRedirect(PLACE_SETTINGS, "setKeepLiquids", keepLiquids, STRUCTURE_SETTINGS, "setKeepLiquids",
                     "(L" + PLACE_SETTINGS + ";Z)L" + PLACE_SETTINGS + ";", true);
         }
+        registerStructureLookups(t, host);
+    }
+
+    /** The structure lookups 26.3 retyped; mods built for 26.1 and 26.2 get them from the 26.3 shim. */
+    public static void registerStructureLookups(RetromodTransformer t) {
+        registerStructureLookups(t, ClassResourceInspector::read);
+    }
+
+    static void registerStructureLookups(RetromodTransformer t, Function<String, ClassNode> host) {
         ClassNode manager = host.apply(STRUCTURE_MANAGER);
         String start = "(Lnet/minecraft/core/SectionPos;L" + STRUCTURE + ";Lnet/minecraft/world/level/chunk/StructureAccess;)L"
                 + STRUCTURE_START + ";";
@@ -349,6 +410,15 @@ public final class Legacy1201MemberBridge {
             RebuiltApiClasses.registerTree(t, STRUCTURE_CALLS);
             t.registerMethodRedirect(STRUCTURE_MANAGER, "getStructureWithPieceAt", pieceAt, STRUCTURE_CALLS,
                     "getStructureWithPieceAt", "(L" + STRUCTURE_MANAGER + ";" + pieceAt.substring(1), true);
+        }
+        // 26.3 also takes the chunk coordinates of a structure start lookup one by one.
+        String[] starts = {"(Lnet/minecraft/world/level/ChunkPos;Ljava/util/function/Predicate;)Ljava/util/List;",
+                "(Lnet/minecraft/core/SectionPos;L" + STRUCTURE + ";)Ljava/util/List;"};
+        for (String startsDesc : starts) {
+            if (!lacks(manager, "startsForStructure", startsDesc, "26.3")) continue;
+            RebuiltApiClasses.registerTree(t, STRUCTURE_CALLS);
+            t.registerMethodRedirect(STRUCTURE_MANAGER, "startsForStructure", startsDesc, STRUCTURE_CALLS,
+                    "startsForStructure", "(L" + STRUCTURE_MANAGER + ";" + startsDesc.substring(1), true);
         }
     }
 

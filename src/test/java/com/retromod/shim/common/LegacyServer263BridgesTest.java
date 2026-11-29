@@ -60,6 +60,41 @@ class LegacyServer263BridgesTest {
     }
 
     @Test
+    @DisplayName("An old playerDestroy override runs through 26.3's server form, and its super call and outside calls reach it")
+    void playerDestroyTakesTheServerForm() throws Exception {
+        ClassNode repaired = read(LegacyBlockOverridesAdapter.apply(oldDestroyingBlock(), Set.of(LegacyBlockOverridesAdapter.PLAYER_DESTROY)));
+
+        List<String> bridge = calls(method(repaired, "playerDestroy", LegacyBlockOverridesAdapter.NEW_DESTROY));
+        assertEquals(List.of("mod/LootChest.playerDestroy" + LegacyBlockOverridesAdapter.OLD_DESTROY), bridge,
+                "the host's call runs the old override");
+        assertTrue(calls(method(repaired, "playerDestroy", LegacyBlockOverridesAdapter.OLD_DESTROY))
+                .contains(CHEST + ".playerDestroy" + LegacyBlockOverridesAdapter.NEW_DESTROY), "the super call reaches the chest's server form");
+        assertTrue(calls(method(repaired, "breakFor", null)).contains(BLOCK + ".playerDestroy" + LegacyBlockOverridesAdapter.NEW_DESTROY),
+                "a mod that breaks a block for a player calls the server form");
+        assertFalse(repaired.methods.stream().flatMap(m -> calls(m).stream())
+                .anyMatch(c -> c.startsWith("net/minecraft/") && c.endsWith("playerDestroy" + LegacyBlockOverridesAdapter.OLD_DESTROY)),
+                "no call names the removed form");
+        for (MethodNode m : repaired.methods) new Analyzer<>(new BasicVerifier()).analyze(repaired.name, m);
+    }
+
+    @Test
+    @DisplayName("The 26.3 shim turns the playerDestroy rule on, so a mod built for any older version gets it")
+    void playerDestroyComesWithThe263Shim() {
+        String saved = com.retromod.core.RetromodVersion.TARGET_MC_VERSION;
+        try {
+            com.retromod.core.RetromodVersion.TARGET_MC_VERSION = "26.3";
+            transformer.clearRedirectsForTesting();
+            Mc26_2To26_3CoreMoves.register(transformer);
+
+            ClassNode repaired = read(transformer.transformClass(oldDestroyingBlock(), "mod/LootChest.class"));
+
+            assertNotNull(method(repaired, "playerDestroy", LegacyBlockOverridesAdapter.NEW_DESTROY));
+        } finally {
+            com.retromod.core.RetromodVersion.TARGET_MC_VERSION = saved;
+        }
+    }
+
+    @Test
     @DisplayName("An old entityInside super call passes on the applier the host gave the bridge")
     void entityInsideKeepsTheApplier() throws Exception {
         ClassNode repaired = read(LegacyBlockOverridesAdapter.apply(oldBlock(), Set.of(LegacyBlockOverridesAdapter.ENTITY_INSIDE)));
@@ -272,6 +307,32 @@ class LegacyServer263BridgesTest {
         clone.visitInsn(Opcodes.ARETURN);
         clone.visitMaxs(0, 0);
         clone.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static final String CHEST = "net/minecraft/world/level/block/ChestBlock";
+
+    /** Lootr's chest: its playerDestroy calls the chest's own, and another method breaks a block the way the game does. */
+    private static byte[] oldDestroyingBlock() {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "mod/LootChest", null, CHEST, null);
+        MethodVisitor destroy = cw.visitMethod(Opcodes.ACC_PUBLIC, "playerDestroy", LegacyBlockOverridesAdapter.OLD_DESTROY, null, null);
+        destroy.visitCode();
+        destroy.visitVarInsn(Opcodes.ALOAD, 0);
+        for (int slot = 1; slot <= 6; slot++) destroy.visitVarInsn(Opcodes.ALOAD, slot);
+        destroy.visitMethodInsn(Opcodes.INVOKESPECIAL, CHEST, "playerDestroy", LegacyBlockOverridesAdapter.OLD_DESTROY, false);
+        destroy.visitInsn(Opcodes.RETURN);
+        destroy.visitMaxs(0, 0);
+        destroy.visitEnd();
+        String breakDesc = "(L" + BLOCK + ";" + LegacyBlockOverridesAdapter.OLD_DESTROY.substring(1);
+        MethodVisitor breaks = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "breakFor", breakDesc, null, null);
+        breaks.visitCode();
+        for (int slot = 0; slot <= 6; slot++) breaks.visitVarInsn(Opcodes.ALOAD, slot);
+        breaks.visitMethodInsn(Opcodes.INVOKEVIRTUAL, BLOCK, "playerDestroy", LegacyBlockOverridesAdapter.OLD_DESTROY, false);
+        breaks.visitInsn(Opcodes.RETURN);
+        breaks.visitMaxs(0, 0);
+        breaks.visitEnd();
         cw.visitEnd();
         return cw.toByteArray();
     }

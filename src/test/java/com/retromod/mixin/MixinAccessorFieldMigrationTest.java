@@ -45,23 +45,68 @@ class MixinAccessorFieldMigrationTest {
     private static final String GETTER = "witherstormmod$getEffects";
 
     @Test
-    void removesTheDeadAccessorOnHostsWithoutTheField() {
+    void bridgesTheDeadAccessorOnHostsWithoutTheField() {
         ClassNode mixin = read(accessorMixin(CLOUD, "effects"));
 
         List<MixinAccessorFieldMigration.FieldMigration> matched =
-                MixinAccessorFieldMigration.removeMigratedAccessors(mixin, "1.21.1");
+                MixinAccessorFieldMigration.bridgeInterfaceMixinAccessors(mixin, "1.21.1");
 
         assertEquals(1, matched.size(), "the AreaEffectCloud.effects rule should match");
-        assertTrue(mixin.methods.stream().noneMatch(m -> m.name.equals(GETTER)),
-                "Mixin would still look for the removed field while the accessor remains");
-        assertTrue(mixin.methods.stream().anyMatch(m -> m.name.equals("getRadius")),
-                "an accessor for a field that still exists must be kept");
+        MethodNode getter = mixin.methods.stream().filter(m -> m.name.equals(GETTER)).findFirst().orElseThrow(
+                () -> new AssertionError("a caller the rewrite cannot see still invokes the accessor, so it must stay"));
+        assertEquals(0, getter.access & Opcodes.ACC_ABSTRACT, "the accessor answers through the bridge");
+        assertNotEquals(0, getter.access & Opcodes.ACC_SYNTHETIC,
+                "Mixin leaves synthetic methods out when it decides the interface is an accessor mixin");
+        assertTrue(getter.visibleAnnotations == null || getter.visibleAnnotations.stream()
+                .noneMatch(a -> a.desc.endsWith("/Accessor;")), "Mixin would still look for the removed field");
+        assertEquals("com/retromod/mixin/runtime/AreaEffectCloudEffectsBridge", calls(getter).get(0).owner);
+        MethodNode radius = mixin.methods.stream().filter(m -> m.name.equals("getRadius")).findFirst().orElseThrow();
+        assertNotEquals(0, radius.access & Opcodes.ACC_ABSTRACT, "an accessor for a field that still exists must be kept");
+    }
+
+    /** A call the rewrite cannot read, as in a Fabric jar whose interface keeps intermediary names, still reaches the bridge. */
+    @Test
+    void unrewrittenCallsReachTheBridgeThroughTheInterface() throws Exception {
+        ClassNode mixin = read(singleAccessorMixin("net/minecraft/world/level/storage/loot/entries/TagEntry", "expand", "()Z"));
+        assertEquals(1, MixinAccessorFieldMigration.bridgeInterfaceMixinAccessors(mixin, "26.3").size());
+        ClassWriter accessor = new ClassWriter(0);
+        mixin.accept(accessor);
+        // Stands in for TagEntry after Mixin added the interface: it holds the flag the bridge reads.
+        ClassWriter entry = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        entry.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/example/TagEntryStandIn", null, "java/lang/Object",
+                new String[] {"com/example/mixin/LootAccessor"});
+        entry.visitField(Opcodes.ACC_PRIVATE, "expand", "Z", null, null).visitEnd();
+        MethodVisitor init = entry.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitInsn(Opcodes.ICONST_1);
+        init.visitFieldInsn(Opcodes.PUTFIELD, "com/example/TagEntryStandIn", "expand", "Z");
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        entry.visitEnd();
+        Map<String, byte[]> classes = Map.of("com.example.mixin.LootAccessor", accessor.toByteArray(),
+                "com.example.TagEntryStandIn", entry.toByteArray());
+        ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {
+            @Override
+            protected Class<?> findClass(String name) throws ClassNotFoundException {
+                byte[] bytes = classes.get(name);
+                if (bytes == null) throw new ClassNotFoundException(name);
+                return defineClass(name, bytes, 0, bytes.length);
+            }
+        };
+
+        Object standIn = loader.loadClass("com.example.TagEntryStandIn").getConstructor().newInstance();
+        assertEquals(true, loader.loadClass("com.example.mixin.LootAccessor").getMethod("bookshelf$expand").invoke(standIn),
+                "the interface call answers through the bridge instead of failing to link");
     }
 
     @Test
     void keepsTheAccessorOnHostsThatStillHaveTheField() {
         ClassNode mixin = read(accessorMixin(CLOUD, "effects"));
-        assertTrue(MixinAccessorFieldMigration.removeMigratedAccessors(mixin, "1.20.4").isEmpty());
+        assertTrue(MixinAccessorFieldMigration.bridgeInterfaceMixinAccessors(mixin, "1.20.4").isEmpty());
         assertTrue(mixin.methods.stream().anyMatch(m -> m.name.equals(GETTER)),
                 "the field still exists before 1.20.5, so the accessor works as written");
     }
@@ -73,10 +118,10 @@ class MixinAccessorFieldMigrationTest {
         for (String[] rule : new String[][]{{loot + "entries/LootPoolEntryContainer", "conditions"},
                 {loot + "predicates/CompositeLootItemCondition", "terms"}}) {
             ClassNode onNewHost = read(accessorMixin(rule[0], rule[1]));
-            assertEquals(1, MixinAccessorFieldMigration.removeMigratedAccessors(onNewHost, "26.3").size(),
+            assertEquals(1, MixinAccessorFieldMigration.bridgeInterfaceMixinAccessors(onNewHost, "26.3").size(),
                     rule[0] + "." + rule[1] + " is a holder on 26.3, so its List accessor must be bridged");
             ClassNode onOldHost = read(accessorMixin(rule[0], rule[1]));
-            assertTrue(MixinAccessorFieldMigration.removeMigratedAccessors(onOldHost, "26.2").isEmpty(),
+            assertTrue(MixinAccessorFieldMigration.bridgeInterfaceMixinAccessors(onOldHost, "26.2").isEmpty(),
                     "26.2 still has the List field, so the accessor works as written");
         }
     }
@@ -92,14 +137,14 @@ class MixinAccessorFieldMigrationTest {
                 {loot + "entries/TagEntry", "expand", "()Z"},
                 {loot + "LootPool", "rolls", "()Lcom/retromod/shim/common/embedded/LegacyNumberProvider;"}}) {
             ClassNode onNewHost = read(singleAccessorMixin(rule[0], rule[1], rule[2]));
-            assertEquals(1, MixinAccessorFieldMigration.removeMigratedAccessors(onNewHost, "26.3").size(),
+            assertEquals(1, MixinAccessorFieldMigration.bridgeInterfaceMixinAccessors(onNewHost, "26.3").size(),
                     rule[0] + "." + rule[1] + " changed in 26.3, so its old accessor must be bridged");
-            assertTrue(MixinAccessorFieldMigration.removeMigratedAccessors(
+            assertTrue(MixinAccessorFieldMigration.bridgeInterfaceMixinAccessors(
                     read(singleAccessorMixin(rule[0], rule[1], rule[2])), "26.2").isEmpty(),
                     "26.2 still has " + rule[1] + " as written");
         }
         ClassNode holderSet = read(singleAccessorMixin(loot + "entries/TagEntry", "tag", "()Lnet/minecraft/core/HolderSet;"));
-        assertTrue(MixinAccessorFieldMigration.removeMigratedAccessors(holderSet, "26.3").isEmpty(),
+        assertTrue(MixinAccessorFieldMigration.bridgeInterfaceMixinAccessors(holderSet, "26.3").isEmpty(),
                 "an accessor written for 26.3's own HolderSet field is left alone");
     }
 
@@ -107,9 +152,9 @@ class MixinAccessorFieldMigrationTest {
     void bridgesRecipeManagerByTypeFrom1_21_2() {
         String manager = "net/minecraft/world/item/crafting/RecipeManager";
         String multimap = "()Lcom/google/common/collect/Multimap;";
-        assertEquals(1, MixinAccessorFieldMigration.removeMigratedAccessors(
+        assertEquals(1, MixinAccessorFieldMigration.bridgeInterfaceMixinAccessors(
                 read(singleAccessorMixin(manager, "byType", multimap)), "1.21.2").size());
-        assertTrue(MixinAccessorFieldMigration.removeMigratedAccessors(
+        assertTrue(MixinAccessorFieldMigration.bridgeInterfaceMixinAccessors(
                 read(singleAccessorMixin(manager, "byType", multimap)), "1.21.1").isEmpty());
     }
 
@@ -131,7 +176,7 @@ class MixinAccessorFieldMigrationTest {
     @Test
     void ignoresAnAccessorOfTheSameNameOnAnotherTarget() {
         ClassNode mixin = read(accessorMixin("com/example/OtherCloud", "effects"));
-        assertTrue(MixinAccessorFieldMigration.removeMigratedAccessors(mixin, "1.21.1").isEmpty(),
+        assertTrue(MixinAccessorFieldMigration.bridgeInterfaceMixinAccessors(mixin, "1.21.1").isEmpty(),
                 "rules are keyed by target class, not by field name alone");
     }
 
@@ -200,15 +245,16 @@ class MixinAccessorFieldMigrationTest {
                 {intermediaryBuilder, "instances"}}) {
             ClassNode mixin = read(mapAccessorMixin(accessor[0], accessor[1]));
             List<MixinAccessorFieldMigration.FieldMigration> matched =
-                    MixinAccessorFieldMigration.removeMigratedAccessors(mixin, "1.21.1");
+                    MixinAccessorFieldMigration.bridgeInterfaceMixinAccessors(mixin, "1.21.1");
             assertEquals(1, matched.size(), accessor[0] + "." + accessor[1] + " should match one rule");
             assertTrue(matched.get(0).bridgeClasses().contains(
                             "com/retromod/mixin/runtime/AttributeSupplierBuilderBridge$BuilderView"),
                     "the embedder needs the bridge's nested map class too");
-            assertTrue(mixin.methods.stream().noneMatch(m -> m.name.equals("getAttributeMap")));
+            assertTrue(mixin.methods.stream().anyMatch(m -> m.name.equals("getAttributeMap")
+                    && (m.access & Opcodes.ACC_ABSTRACT) == 0), "the accessor now answers through the bridge");
         }
         ClassNode oldHost = read(mapAccessorMixin(intermediaryBuilder, "instances"));
-        assertTrue(MixinAccessorFieldMigration.removeMigratedAccessors(oldHost, "1.20.4").isEmpty(),
+        assertTrue(MixinAccessorFieldMigration.bridgeInterfaceMixinAccessors(oldHost, "1.20.4").isEmpty(),
                 "before 1.20.5 the field is still a Map, so the accessor works as written");
     }
 

@@ -2,4 +2,6 @@
 package net.minecraft.core;
 
 public class SectionPos extends Vec3i {
+    public int x() { throw new UnsupportedOperationException(); }
+    public int z() { throw new UnsupportedOperationException(); }
 }

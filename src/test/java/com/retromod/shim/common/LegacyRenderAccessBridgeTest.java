@@ -35,6 +35,9 @@ class LegacyRenderAccessBridgeTest {
     private static final String LEVEL_RENDERER = LegacyRenderAccessBridge.LEVEL_RENDERER;
     private static final String SHADER = "net/minecraft/client/renderer/ShaderInstance";
     private static final String PEARL_PROGRAM = "com/mojang/renderpearl/backend/opengl/GlProgram";
+    private static final String STATE = "Lnet/minecraft/world/level/block/state/BlockState;";
+    private static final String SET_BLOCK_DIRTY = "(Lnet/minecraft/core/BlockPos;" + STATE + STATE + ")V";
+    private static final String OLD_BLOCK_CHANGED = "(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;" + STATE + STATE + "I)V";
 
     @AfterEach
     void reset() {
@@ -105,6 +108,58 @@ class LegacyRenderAccessBridgeTest {
     }
 
     @Test
+    @DisplayName("Lootr's setSectionDirty and the other section updates reach the level extractor helpers on 26.3")
+    void sectionUpdatesReachTheExtractor() {
+        RetromodTransformer t = registered(host263());
+        byte[] out = t.transformClass(method("test/render/OldSections", mv -> {
+            mv.visitInsn(Opcodes.ACONST_NULL);
+            pushInts(mv, 3);
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, LEVEL_RENDERER, "setSectionDirty", "(III)V", false);
+            mv.visitInsn(Opcodes.ACONST_NULL);
+            pushInts(mv, 3);
+            mv.visitInsn(Opcodes.ICONST_1);
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, LEVEL_RENDERER, "setSectionDirty", "(IIIZ)V", false);
+            mv.visitInsn(Opcodes.ACONST_NULL);
+            pushInts(mv, 6);
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, LEVEL_RENDERER, "setBlocksDirty", "(IIIIII)V", false);
+            for (int i = 0; i < 5; i++) mv.visitInsn(Opcodes.ACONST_NULL);
+            mv.visitInsn(Opcodes.ICONST_3);
+            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, LEVEL_RENDERER, "blockChanged", OLD_BLOCK_CHANGED, false);
+        }), "test/render/OldSections");
+
+        List<String> calls = calls(read(out));
+        String helper = LegacyRenderAccessBridge.LEVEL_CALLS + ".";
+        String receiver = "(L" + LEVEL_RENDERER + ";";
+        assertEquals(List.of(helper + "setSectionDirty" + receiver + "III)V", helper + "setSectionDirty" + receiver + "IIIZ)V",
+                helper + "setBlocksDirty" + receiver + "IIIIII)V",
+                helper + "blockChanged" + receiver + OLD_BLOCK_CHANGED.substring(1)), calls,
+                "each old LevelRenderer call becomes a static helper call that takes the renderer first");
+        for (String name : List.of("setSectionDirtyWithNeighbors", "setSectionRangeDirty", "setBlockDirty")) {
+            assertTrue(t.getMethodRedirects().keySet().stream().anyMatch(key -> key.owner().equals(LEVEL_RENDERER)
+                    && key.name().equals(name)), name + " is bridged too");
+        }
+    }
+
+    @Test
+    @DisplayName("26.1 keeps the section updates on LevelRenderer, so calls there stay as they are")
+    void sectionUpdatesStayOn26_1() {
+        Map<String, ClassNode> host = host263();
+        host.put(LEVEL_RENDERER, owner(LEVEL_RENDERER, "sectionOcclusionGraph", "()Lnet/minecraft/client/renderer/SectionOcclusionGraph;",
+                "setSectionDirty", "(III)V", "setSectionDirty", "(IIIZ)V", "setSectionDirtyWithNeighbors", "(III)V",
+                "setSectionRangeDirty", "(IIIIII)V", "setBlocksDirty", "(IIIIII)V", "setBlockDirty", SET_BLOCK_DIRTY,
+                "blockChanged", OLD_BLOCK_CHANGED));
+        RetromodTransformer t = registered(host);
+
+        assertTrue(t.getMethodRedirects().keySet().stream().noneMatch(key -> key.owner().equals(LEVEL_RENDERER)
+                && key.name().startsWith("set") || key.owner().equals(LEVEL_RENDERER) && key.name().equals("blockChanged")),
+                t.getMethodRedirects().keySet().toString());
+    }
+
+    private static void pushInts(MethodVisitor mv, int count) {
+        for (int i = 0; i < count; i++) mv.visitInsn(Opcodes.ICONST_0);
+    }
+
+    @Test
     @DisplayName("the light lookup goes to LevelRenderer on 26.1, which still keeps it there")
     void lightLookupFollowsTheHost() {
         Map<String, ClassNode> host = host263();
@@ -157,7 +212,9 @@ class LegacyRenderAccessBridgeTest {
         host.put("net/minecraft/client/Minecraft", owner("net/minecraft/client/Minecraft", "getMainRenderTarget",
                 "()Lcom/mojang/blaze3d/pipeline/RenderTarget;"));
         host.put(LEVEL_RENDERER, owner(LEVEL_RENDERER, "allChanged", "()V", "needsUpdate", "()V", "getLightColor",
-                "(Lnet/minecraft/world/level/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;)I"));
+                "(Lnet/minecraft/world/level/BlockAndTintGetter;Lnet/minecraft/core/BlockPos;)I", "setSectionDirty", "(III)V",
+                "setSectionDirty", "(IIIZ)V", "setSectionDirtyWithNeighbors", "(III)V", "setSectionRangeDirty", "(IIIIII)V",
+                "setBlocksDirty", "(IIIIII)V", "setBlockDirty", SET_BLOCK_DIRTY, "blockChanged", OLD_BLOCK_CHANGED));
         host.put(LegacyRenderAccessBridge.ABSTRACT_TEXTURE, owner(LegacyRenderAccessBridge.ABSTRACT_TEXTURE, "setFilter", "(ZZ)V",
                 "getId", "()I"));
         RetromodTransformer t = registered(host);
@@ -177,7 +234,9 @@ class LegacyRenderAccessBridgeTest {
                 "()Lcom/mojang/blaze3d/platform/Window;"));
         host.put(LEVEL_RENDERER, owner(LEVEL_RENDERER, "sectionOcclusionGraph",
                 "()Lnet/minecraft/client/renderer/SectionOcclusionGraph;"));
-        host.put(LegacyRenderAccessBridge.LEVEL_EXTRACTOR, owner(LegacyRenderAccessBridge.LEVEL_EXTRACTOR, "allChanged", "()V"));
+        host.put(LegacyRenderAccessBridge.LEVEL_EXTRACTOR, owner(LegacyRenderAccessBridge.LEVEL_EXTRACTOR, "allChanged", "()V",
+                "setSectionDirty", "(III)V", "setSectionDirtyWithNeighbors", "(III)V", "setSectionRangeDirty", "(IIIIII)V",
+                "setBlocksDirty", "(IIIIII)V", "setBlockDirty", SET_BLOCK_DIRTY, "blockChanged", "(Lnet/minecraft/core/BlockPos;I)V"));
         host.put(LegacyRenderAccessBridge.LIGHT_COORDS, owner(LegacyRenderAccessBridge.LIGHT_COORDS, "getLightCoords",
                 LegacyRenderAccessBridge.NEW_LIGHT));
         host.put(LegacyRenderAccessBridge.ABSTRACT_TEXTURE, owner(LegacyRenderAccessBridge.ABSTRACT_TEXTURE, "getSampler",

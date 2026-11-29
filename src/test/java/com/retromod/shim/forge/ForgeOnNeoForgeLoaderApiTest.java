@@ -338,9 +338,14 @@ class ForgeOnNeoForgeLoaderApiTest {
         assertTrue(neo.apply(LegacyNetworkHooksBridge.ADD_ENTITY_PACKET).methods.stream()
                 .anyMatch(m -> m.name.equals("<init>") && m.desc.equals(LegacyNetworkHooksBridge.ADD_ENTITY_DESC)));
         LegacyForgeHooksBridge.registerClientHooks(transformer, neo);
-        long hooks = transformer.getMethodRedirects().keySet().stream()
-                .filter(key -> key.owner().equals(LegacyForgeHooksBridge.FORGE_HOOKS_CLIENT)).map(key -> key.name()).distinct().count();
-        assertEquals(LegacyForgeHooksBridge.SAME_SHAPE_CLIENT_HOOKS.size(), hooks, "each same-shape client hook is on 26.3");
+        Set<String> hooks = new java.util.HashSet<>();
+        transformer.getMethodRedirects().forEach((key, target) -> {
+            if (key.owner().equals(LegacyForgeHooksBridge.FORGE_HOOKS_CLIENT)) hooks.add(key.name() + " -> " + target.owner());
+        });
+        for (String sameShape : List.of("getTooltipFont", "registerLayerDefinition", "gatherTooltipComponents", "gatherTooltipComponentsFromElements")) {
+            assertTrue(hooks.contains(sameShape + " -> " + LegacyForgeHooksBridge.CLIENT_HOOKS), sameShape + " is on 26.3: " + hooks);
+        }
+        assertTrue(hooks.contains("getGuiFarPlane -> " + LegacyForgeHooksBridge.CLIENT_HOOK_READS), "26.3 has no getGuiFarPlane: " + hooks);
     }
 
     @Test

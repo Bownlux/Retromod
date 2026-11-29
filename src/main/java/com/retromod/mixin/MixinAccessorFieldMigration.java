@@ -32,16 +32,16 @@ import java.util.function.Function;
  *
  * <p>Mixin resolves an accessor by field name and type while it applies the mixin. A field that no
  * longer exists fails the whole mixin with {@code InvalidAccessorException}, and on NeoForge that
- * is fatal for the target class. The accessor cannot simply become a default method: Mixin treats
- * an interface with any non-accessor method as a mixin for an interface target and rejects it
- * against a class. So the repair has two halves that must agree:
+ * is fatal for the target class. So the repair has two halves:
  * <ul>
- *   <li>{@link #removeMigratedAccessors} deletes the dead accessor from the interface mixin, which
- *       leaves a valid (possibly empty) accessor mixin.</li>
+ *   <li>{@link #bridgeInterfaceMixinAccessors} turns the dead accessor of an interface mixin into a
+ *       synthetic default method that calls the bridge. Mixin leaves synthetic methods out when it
+ *       decides whether an interface is an accessor mixin, so the mixin stays loadable and valid.</li>
  *   <li>{@link #rewriteCallSites} turns every {@code INVOKEINTERFACE} of that accessor, in any class
  *       of the same jar, into an {@code INVOKESTATIC} of the bridge. The accessor is recognised from
  *       the interface's own bytes, so the two halves need no shared state and can run in any order
- *       across worker threads.</li>
+ *       across worker threads. A call it cannot recognise, such as one in a Fabric jar whose
+ *       interface still carries intermediary names, reaches the bridge through the default method.</li>
  * </ul>
  *
  * <p>A class mixin may declare an accessor as an abstract method, usually to implement one of the
@@ -215,21 +215,23 @@ public final class MixinAccessorFieldMigration {
     }
 
     /**
-     * Removes migrated accessors from an interface mixin in place.
+     * Gives each migrated accessor of an interface mixin a synthetic body that calls its bridge.
      *
      * @return the rules that matched, so the caller can register their bridges
      */
-    public static List<FieldMigration> removeMigratedAccessors(ClassNode mixin, String hostVersion) {
+    public static List<FieldMigration> bridgeInterfaceMixinAccessors(ClassNode mixin, String hostVersion) {
         Map<String, FieldMigration> migrated = migratedAccessors(mixin, hostVersion);
-        if (migrated.isEmpty()) return List.of();
-        mixin.methods.removeIf(method -> {
+        // A default method needs class file version 52.
+        if (migrated.isEmpty() || (mixin.version & 0xFFFF) < Opcodes.V1_8) return List.of();
+        for (MethodNode method : mixin.methods) {
             FieldMigration rule = migrated.get(method.name + method.desc);
-            if (rule == null) return false;
+            if (rule == null) continue;
+            makeBridgeCall(method, rule);
+            method.access |= Opcodes.ACC_SYNTHETIC;
             LOGGER.debug(RetromodLog.DETAIL, "Bridged accessor {}.{} for the removed field {}.{}",
                     mixin.name, method.name, rule.target(), rule.field());
-            return true;
-        });
-        return List.copyOf(migrated.values());
+        }
+        return List.copyOf(new java.util.LinkedHashSet<>(migrated.values()));
     }
 
     /**
@@ -262,9 +264,10 @@ public final class MixinAccessorFieldMigration {
         InsnList body = new InsnList();
         body.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, 0));
         if (getter) {
+            Type value = Type.getType(rule.fieldDesc());
             body.add(new MethodInsnNode(Opcodes.INVOKESTATIC, rule.bridge(), rule.getter(), GETTER_DESC, false));
-            body.add(new TypeInsnNode(Opcodes.CHECKCAST, Type.getType(rule.fieldDesc()).getInternalName()));
-            body.add(new org.objectweb.asm.tree.InsnNode(Opcodes.ARETURN));
+            castOrUnbox(body, value);
+            body.add(new org.objectweb.asm.tree.InsnNode(value.getOpcode(Opcodes.IRETURN)));
         } else {
             Type value = Type.getType(rule.fieldDesc());
             body.add(new org.objectweb.asm.tree.VarInsnNode(value.getOpcode(Opcodes.ILOAD), 1));
@@ -292,6 +295,23 @@ public final class MixinAccessorFieldMigration {
         };
         instructions.add(new MethodInsnNode(Opcodes.INVOKESTATIC, boxed, "valueOf",
                 "(" + value.getDescriptor() + ")L" + boxed + ";", false));
+    }
+
+    /** Casts the bridge's Object result to the field type, unboxing a primitive. */
+    private static void castOrUnbox(InsnList instructions, Type value) {
+        if (value.getSort() >= Type.ARRAY) {
+            instructions.add(new TypeInsnNode(Opcodes.CHECKCAST, value.getInternalName()));
+            return;
+        }
+        String boxed = switch (value.getSort()) {
+            case Type.BOOLEAN -> "java/lang/Boolean";
+            case Type.CHAR -> "java/lang/Character";
+            case Type.LONG, Type.DOUBLE, Type.FLOAT, Type.INT, Type.SHORT, Type.BYTE -> "java/lang/Number";
+            default -> throw new IllegalArgumentException("not a field type: " + value);
+        };
+        instructions.add(new TypeInsnNode(Opcodes.CHECKCAST, boxed));
+        instructions.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, boxed, value.getClassName() + "Value",
+                "()" + value.getDescriptor(), false));
     }
 
     private static boolean isAccessorOrMutable(String desc) {
@@ -390,8 +410,7 @@ public final class MixinAccessorFieldMigration {
         if (getter) {
             replacement.add(new MethodInsnNode(Opcodes.INVOKESTATIC, rule.bridge(),
                     rule.getter(), GETTER_DESC, false));
-            replacement.add(new TypeInsnNode(Opcodes.CHECKCAST,
-                    Type.getType(rule.fieldDesc()).getInternalName()));
+            castOrUnbox(replacement, Type.getType(rule.fieldDesc()));
         } else {
             box(replacement, Type.getType(rule.fieldDesc()));
             replacement.add(new MethodInsnNode(Opcodes.INVOKESTATIC, rule.bridge(),

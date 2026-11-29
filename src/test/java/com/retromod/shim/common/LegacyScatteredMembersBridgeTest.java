@@ -131,6 +131,82 @@ class LegacyScatteredMembersBridgeTest {
     }
 
     @Test
+    @DisplayName("a block entity's item copy, a reloadable holder's lookup, shulker lid boxes and a hanging entity's facing reach their 26.3 forms")
+    void containerAndEntityMembersAreBridgedOn263() {
+        savedVersion = RetromodVersion.TARGET_MC_VERSION;
+        RetromodVersion.TARGET_MC_VERSION = "26.3";
+        RetromodTransformer t = RetromodTransformer.getInstance();
+        t.clearRedirectsForTesting();
+        LegacyScatteredMembersBridge.register(t, name -> null);
+
+        List<String> refs = refs(t.transformClass(oldLootContainerCalls(), "test/scattered/OldFrame"));
+
+        String items = LegacyScatteredMembersBridge.BLOCK_ENTITY_ITEMS + ".saveToItem(L" + LegacyScatteredMembersBridge.BLOCK_ENTITY + ";";
+        assertTrue(refs.contains(items + LegacyScatteredMembersBridge.SAVE_TO_ITEM.substring(1)), refs.toString());
+        assertTrue(refs.contains(items + LegacyScatteredMembersBridge.SAVE_TO_ITEM_1201.substring(1)), refs.toString());
+        assertTrue(refs.contains(LegacyScatteredMembersBridge.RELOADABLE_HOLDER + ".lookup" + LegacyScatteredMembersBridge.FULL_LOOKUP),
+                refs.toString());
+        for (String[] box : LegacyScatteredMembersBridge.SHULKER_BOXES) {
+            assertTrue(refs.contains(LegacyScatteredMembersBridge.SHULKER_SHAPES + "." + box[0] + box[1]), box[1] + " " + refs);
+        }
+        assertTrue(refs.contains(LegacyScatteredMembersBridge.HANGING_ENTITY + ".getDirection()" + LegacyScatteredMembersBridge.L_DIRECTION),
+                refs.toString());
+        assertFalse(refs.stream().anyMatch(r -> r.startsWith("F ") || r.contains(".saveToItem(L" + "net/minecraft/world/item")
+                || r.contains("HolderGetter$Provider")), "no old member may survive: " + refs);
+    }
+
+    @Test
+    @DisplayName("an item frame subclass's read of its own inherited facing reaches the host's getter")
+    void subclassFacingReadReachesTheGetter() {
+        savedVersion = RetromodVersion.TARGET_MC_VERSION;
+        RetromodVersion.TARGET_MC_VERSION = "26.3";
+        RetromodTransformer t = RetromodTransformer.getInstance();
+        t.clearRedirectsForTesting();
+        LegacyScatteredMembersBridge.register(t, name -> null);
+        String frame = "test/scattered/LootFrame";
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, frame, null, LegacyScatteredMembersBridge.HANGING_ENTITY, null);
+        MethodVisitor mv = writer.visitMethod(Opcodes.ACC_PUBLIC, "facing", "()" + LegacyScatteredMembersBridge.L_DIRECTION, null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitFieldInsn(Opcodes.GETFIELD, frame, "direction", LegacyScatteredMembersBridge.L_DIRECTION);
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        writer.visitEnd();
+        byte[] bytes = writer.toByteArray();
+
+        List<String> refs;
+        try (var scope = t.pushJarClassBytesProvider(Map.of(frame, bytes)::get)) {
+            refs = refs(t.transformClass(bytes, frame + ".class"));
+        }
+
+        assertTrue(refs.stream().anyMatch(r -> r.endsWith(".getDirection()" + LegacyScatteredMembersBridge.L_DIRECTION)), refs.toString());
+        assertFalse(refs.stream().anyMatch(r -> r.startsWith("F ")), refs.toString());
+    }
+
+    @Test
+    @DisplayName("a host that still saves a block entity to an item, or still has the facing field, keeps the old calls")
+    void containerMembersFollowTheHost() {
+        RetromodTransformer t = RetromodTransformer.getInstance();
+        t.clearRedirectsForTesting();
+        ClassNode blockEntity = withMethod("saveToItem", LegacyScatteredMembersBridge.SAVE_TO_ITEM);
+        blockEntity.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "saveCustomOnly", "(" + LegacyScatteredMembersBridge.VALUE_OUTPUT + ")V",
+                null, null));
+        ClassNode hanging = new ClassNode();
+        hanging.fields.add(new org.objectweb.asm.tree.FieldNode(Opcodes.ACC_PROTECTED, "direction", LegacyScatteredMembersBridge.L_DIRECTION,
+                null, null));
+        LegacyScatteredMembersBridge.register(t, Map.of(LegacyScatteredMembersBridge.BLOCK_ENTITY, blockEntity,
+                LegacyScatteredMembersBridge.HANGING_ENTITY, hanging)::get);
+
+        List<String> refs = refs(t.transformClass(oldLootContainerCalls(), "test/scattered/OldFrame"));
+
+        assertTrue(refs.contains(LegacyScatteredMembersBridge.BLOCK_ENTITY + ".saveToItem" + LegacyScatteredMembersBridge.SAVE_TO_ITEM),
+                refs.toString());
+        assertTrue(refs.contains("F " + LegacyScatteredMembersBridge.HANGING_ENTITY + ".direction"), refs.toString());
+    }
+
+    @Test
     @DisplayName("NeoForge 26.3's renamed container screen getters take the old calls, and a host that kept them is left alone")
     void containerPositionsFollowTheHost() {
         RetromodTransformer t = RetromodTransformer.getInstance();
@@ -303,6 +379,32 @@ class LegacyScatteredMembersBridgeTest {
         }
         mv.visitInsn(Opcodes.RETURN);
         mv.visitMaxs(6, 0);
+        mv.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** One method that copies block entities to items, reads a holder's registries, a shulker's lid boxes and a frame's facing. */
+    private static byte[] oldLootContainerCalls() {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/scattered/OldFrame", null, "java/lang/Object", null);
+        MethodVisitor mv = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "run", "()V", null, null);
+        mv.visitCode();
+        call(mv, Opcodes.INVOKEVIRTUAL, LegacyScatteredMembersBridge.BLOCK_ENTITY, "saveToItem", LegacyScatteredMembersBridge.SAVE_TO_ITEM, 3);
+        call(mv, Opcodes.INVOKEVIRTUAL, LegacyScatteredMembersBridge.BLOCK_ENTITY, "saveToItem", LegacyScatteredMembersBridge.SAVE_TO_ITEM_1201, 2);
+        call(mv, Opcodes.INVOKEVIRTUAL, LegacyScatteredMembersBridge.RELOADABLE_HOLDER, "lookup", LegacyScatteredMembersBridge.GETTER_LOOKUP, 1);
+        for (String[] box : LegacyScatteredMembersBridge.SHULKER_BOXES) {
+            if (box[1].startsWith("(F")) mv.visitInsn(Opcodes.FCONST_1);
+            mv.visitInsn(Opcodes.ACONST_NULL);
+            mv.visitInsn(Opcodes.FCONST_0);
+            if (box[0].equals("getProgressDeltaAabb")) mv.visitInsn(Opcodes.FCONST_1);
+            call(mv, Opcodes.INVOKESTATIC, LegacyScatteredMembersBridge.SHULKER, box[0], box[1], 0);
+        }
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitFieldInsn(Opcodes.GETFIELD, LegacyScatteredMembersBridge.HANGING_ENTITY, "direction", LegacyScatteredMembersBridge.L_DIRECTION);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(8, 0);
         mv.visitEnd();
         writer.visitEnd();
         return writer.toByteArray();

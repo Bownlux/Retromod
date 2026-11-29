@@ -356,7 +356,30 @@ public final class MixinCompatibilityTransformer {
                 transformer.getMethodRedirects(), transformer.getClassRedirectsForCurrentMod(),
                 RetromodTransformer::readCurrentJarClassForAdapter).apply(bridged);
         bridged = retargetLambdaInjections(bridged);
-        return gateMissingShadows(softenMissingNewSites(deferStaticItemStacks(adaptValueIoHandlers(bridged))));
+        return fallBackMissingAccessors(
+                gateMissingShadows(softenMissingNewSites(deferStaticItemStacks(adaptValueIoHandlers(bridged)))));
+    }
+
+    /** Gives an accessor whose game member is gone a body of its own, after every repair has run. */
+    public byte[] fallBackMissingAccessors(byte[] classBytes) {
+        // Left abstract, it fails its whole interface mixin and the first call throws AbstractMethodError.
+        com.retromod.core.FuzzyMethodResolver host = transformer.getFuzzyResolver();
+        if (classBytes == null || host == null || !host.isIndexed()) return classBytes;
+        ClassNode outline = new ClassNode();
+        new ClassReader(classBytes).accept(outline, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        if (!isInterfaceMixin(outline)) return classBytes;
+        ClassNode classNode = new ClassNode();
+        new ClassReader(classBytes).accept(classNode, 0);
+        List<String> bridges = MixinMissingAccessorFallback.apply(classNode, host);
+        if (bridges.isEmpty()) return classBytes;
+        // The new bodies call these bridges, so they travel with the mod.
+        for (String bridge : bridges) {
+            com.retromod.core.SyntheticEmbedder.registerClassResource(transformer, bridge, RetromodTransformer.class);
+        }
+        // The bodies have no branches, so they need no stack map frames.
+        ClassWriter cw = new ClassWriter(0);
+        classNode.accept(cw);
+        return cw.toByteArray();
     }
 
     /** Moves an injection whose call the host moved into a lambda of the same method there, when the handler allows it. */
@@ -470,9 +493,9 @@ public final class MixinCompatibilityTransformer {
     }
 
     /**
-     * Removes accessors for fields the host removed. Their callers are pointed at runtime bridges
-     * by {@link MixinAccessorFieldMigration#rewriteCallSites}. The rules match Mojang names, so
-     * this runs after the remap like the other descriptor-sensitive repairs.
+     * Points accessors for fields the host removed at runtime bridges. Their callers are pointed at
+     * the same bridges by {@link MixinAccessorFieldMigration#rewriteCallSites}. The rules match Mojang
+     * names, so this runs after the remap like the other descriptor-sensitive repairs.
      */
     public byte[] migrateRemovedFieldAccessors(byte[] classBytes) {
         String host = com.retromod.core.RetromodVersion.TARGET_MC_VERSION;
@@ -481,10 +504,10 @@ public final class MixinCompatibilityTransformer {
         new ClassReader(classBytes).accept(classNode, 0);
         if (!isMixinClass(classNode)) return classBytes;
         List<MixinAccessorFieldMigration.FieldMigration> migrated = isInterfaceMixin(classNode)
-                ? MixinAccessorFieldMigration.removeMigratedAccessors(classNode, host)
+                ? MixinAccessorFieldMigration.bridgeInterfaceMixinAccessors(classNode, host)
                 : MixinAccessorFieldMigration.bridgeClassMixinAccessors(classNode, host);
         if (migrated.isEmpty()) return classBytes;
-        // A class mixin now calls the bridge itself, so the bridge travels with the mod.
+        // The mixin now calls the bridge itself, so the bridge travels with the mod.
         for (MixinAccessorFieldMigration.FieldMigration rule : migrated) {
             rule.bridgeClasses().forEach(bridge -> com.retromod.core.SyntheticEmbedder.registerClassResource(
                     transformer, bridge, RetromodTransformer.class));

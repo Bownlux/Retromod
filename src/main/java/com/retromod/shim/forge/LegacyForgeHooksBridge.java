@@ -64,22 +64,77 @@ public final class LegacyForgeHooksBridge {
 
     static final String FORGE_HOOKS_CLIENT = "net/minecraftforge/client/ForgeHooksClient";
     static final String CLIENT_HOOKS = "net/neoforged/neoforge/client/ClientHooks";
-    /** Client hooks NeoForge's {@code ClientHooks} kept with Forge's exact shape (checked on NeoForge 21.1 and 26.3). */
-    static final java.util.Set<String> SAME_SHAPE_CLIENT_HOOKS = java.util.Set.of("getTooltipFont",
-            "registerLayerDefinition", "gatherTooltipComponents", "gatherTooltipComponentsFromElements");
+    static final String GUI_FAR_PLANE = "getGuiFarPlane";
+    static final String GUI_FAR_PLANE_DESC = "()F";
+    static final String CLIENT_HOOK_READS = com.retromod.shim.common.RebuiltApiClasses.ROOT + "forge/client/LegacyForgeClientHooks";
+    private static final int PUBLIC_STATIC = Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC;
 
-    /**
-     * Sends each same-shape {@code ForgeHooksClient} call to {@code ClientHooks}, matched against the host's own
-     * descriptors. The class is not renamed whole: armor texture and model hooks changed shape and stay unbridged.
-     */
+    /** Sends each {@code ForgeHooksClient} call to the host's public static {@code ClientHooks} method of the same name and descriptor. */
     public static void registerClientHooks(RetromodTransformer transformer,
             java.util.function.Function<String, org.objectweb.asm.tree.ClassNode> host) {
         org.objectweb.asm.tree.ClassNode hooks = host.apply(CLIENT_HOOKS);
         if (hooks == null) return;
+        boolean hasFarPlane = false;
         for (org.objectweb.asm.tree.MethodNode method : hooks.methods) {
-            if ((method.access & Opcodes.ACC_STATIC) == 0 || !SAME_SHAPE_CLIENT_HOOKS.contains(method.name)) continue;
+            // NeoForge renamed the class and kept most hooks as they were. A reshaped hook, such as the armor texture one,
+            // matches no old call here, so the class is not renamed whole.
+            if ((method.access & PUBLIC_STATIC) != PUBLIC_STATIC) continue;
             transformer.registerMethodRedirect(FORGE_HOOKS_CLIENT, method.name, method.desc, CLIENT_HOOKS, method.name, method.desc);
+            hasFarPlane |= method.name.equals(GUI_FAR_PLANE) && method.desc.equals(GUI_FAR_PLANE_DESC);
         }
+        // NeoForge 1.21.11 and 26.x dropped the GUI far plane read, which old GUI and overlay code still calls.
+        if (!hasFarPlane) registerRebuiltGuiFarPlane(transformer, FORGE_HOOKS_CLIENT);
+        // The old armor texture hook asked the item's own override, then fell back; NeoForge's takes an armor layer instead.
+        // The 26.x armor bridge uses the same rebuilt read, which names Identifier, so hosts before 1.21.11 get a renamed copy.
+        com.retromod.shim.common.RebuiltApiClasses.registerTree(transformer, LegacyArmorHooksBridge.TEXTURES,
+                com.retromod.shim.common.RebuiltApiClasses.idNames());
+        transformer.registerMethodRedirect(FORGE_HOOKS_CLIENT, "getArmorTexture", LegacyArmorHooksBridge.OLD_HOOKS_TEXTURE,
+                LegacyArmorHooksBridge.TEXTURES, "hooksTexture", LegacyArmorHooksBridge.OLD_HOOKS_TEXTURE);
+    }
+
+    /**
+     * Forge hooks NeoForge kept with the same descriptor and meaning in another class or under another name:
+     * old owner, old name, new owner, new name.
+     */
+    static final String[][] MOVED_HOOKS = {
+            // A fluid's still, flowing and overlay sprites at a position; NeoForge 26.x has no sprite cache.
+            {FORGE_HOOKS_CLIENT, "getFluidSprites", "net/neoforged/neoforge/client/textures/FluidSpriteCache", "getFluidSprites"},
+            // Posts the creative tab contents event; NeoForge 26.x dropped the tab key, so only the old shape moves.
+            {FORGE_HOOKS_CLIENT, "onCreativeModeTabBuildContents", "net/neoforged/neoforge/event/EventHooks", "onCreativeModeTabBuildContents"},
+            // Whether a crop may grow, then the grown notice.
+            {FORGE_HOOKS, "onCropsGrowPre", COMMON_HOOKS, "canCropGrow"},
+            {FORGE_HOOKS, "onCropsGrowPost", COMMON_HOOKS, "fireCropGrowPost"},
+    };
+
+    /** Sends each moved hook to the public static method of its new name on this host, matched by the host's descriptor. */
+    public static void registerMovedHooks(RetromodTransformer transformer,
+            java.util.function.Function<String, org.objectweb.asm.tree.ClassNode> host) {
+        for (String[] move : MOVED_HOOKS) {
+            org.objectweb.asm.tree.ClassNode owner = host.apply(move[2]);
+            if (owner == null) continue;
+            for (org.objectweb.asm.tree.MethodNode method : owner.methods) {
+                if ((method.access & PUBLIC_STATIC) != PUBLIC_STATIC || !method.name.equals(move[3])) continue;
+                transformer.registerMethodRedirect(move[0], move[1], method.desc, move[2], move[3], method.desc);
+            }
+        }
+    }
+
+    /** Forge 26.2 and newer dropped {@code ForgeHooksClient.getGuiFarPlane()}, while the class itself stays. */
+    public static void registerForgeGuiFarPlane(RetromodTransformer transformer) {
+        registerForgeGuiFarPlane(transformer, com.retromod.core.ClassResourceInspector::read);
+    }
+
+    static void registerForgeGuiFarPlane(RetromodTransformer transformer,
+            java.util.function.Function<String, org.objectweb.asm.tree.ClassNode> host) {
+        if (ForgeHostMembers.lacksMethod(FORGE_HOOKS_CLIENT, GUI_FAR_PLANE, GUI_FAR_PLANE_DESC, ForgeHostShape.FIRST_CHECKED_VERSION, host)) {
+            registerRebuiltGuiFarPlane(transformer, FORGE_HOOKS_CLIENT);
+        }
+    }
+
+    /** Sends {@code owner.getGuiFarPlane()}, Forge's or NeoForge 1.21.1's, to the rebuilt read. */
+    public static void registerRebuiltGuiFarPlane(RetromodTransformer transformer, String owner) {
+        com.retromod.shim.common.RebuiltApiClasses.registerTree(transformer, CLIENT_HOOK_READS);
+        transformer.registerMethodRedirect(owner, GUI_FAR_PLANE, GUI_FAR_PLANE_DESC, CLIENT_HOOK_READS, GUI_FAR_PLANE, GUI_FAR_PLANE_DESC);
     }
 
     static final String BURN_TIME_DESC = "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/crafting/RecipeType;)I";

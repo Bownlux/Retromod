@@ -62,6 +62,8 @@ public class Fabric_1_21_1_to_1_21_2 implements VersionShim {
         }
         // Level's constructor lost its profiler supplier.
         com.retromod.shim.common.Legacy1212MemberBridge.registerIntermediaryLevelConstructor(transformer);
+        // A container minecart's constructor lost its position.
+        com.retromod.shim.common.LegacyMinecartConstructorBridge.registerIntermediary(transformer);
         // Reload listeners lost their two profilers.
         com.retromod.shim.common.LegacyReloadListenerBridge.registerIntermediary(transformer);
         // Registry became its own lookup: getTagNames() became listTagIds() and asLookup() went away.

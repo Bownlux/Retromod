@@ -74,6 +74,8 @@ public final class ModResourceMigrations {
             // Client item definitions (1.21.4), with old model overrides, spawn eggs and
             // code-rendered items translated.
             new ClientItemDefinitionMigrator(),
+            // A Forge mod's model keys and loader ids under NeoForge's names, after every step that reads the Forge ones.
+            new ForgeModelNames(),
             // Key binding category names (1.21.9).
             new KeyCategoryNames(),
             // A mod's additions to vanilla tags that later releases renamed, copied after the
