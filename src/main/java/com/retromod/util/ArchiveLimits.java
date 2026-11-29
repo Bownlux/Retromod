@@ -24,6 +24,9 @@ public final class ArchiveLimits {
      */
     public static final long STREAM_RESOURCES_FROM_BYTES = 256L << 20;
 
+    /** The most a jar that keeps its assets and data in memory may unpack to (500 MB, the limit before 1.4.0-snapshot.6). */
+    public static final long IN_MEMORY_TOTAL_BYTES = ZipSecurity.DEFAULT_MAX_TOTAL_SIZE;
+
     /** The limits for one jar. */
     public record Allowance(long maxTotalBytes, boolean streamResources) {
         public Allowance {

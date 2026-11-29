@@ -251,8 +251,11 @@ public final class ArchiveAdmission {
 
     private static Decision allow(Path jar, Tier tier, long unpacked, long fileBytes,
             ArchiveCheck.Result check, String sha256, long maxTotalBytes) {
-        ArchiveLimits.Allowance allowance = new ArchiveLimits.Allowance(maxTotalBytes,
-                ArchiveLimits.streamsResourcesFor(unpacked));
+        boolean streams = ArchiveLimits.streamsResourcesFor(unpacked);
+        // The declared size decides streaming and a jar can understate it, so a jar that keeps its
+        // resources in memory keeps the 500 MB cap it had before the 1 GB tier.
+        long cap = streams ? maxTotalBytes : Math.min(maxTotalBytes, ArchiveLimits.IN_MEMORY_TOTAL_BYTES);
+        ArchiveLimits.Allowance allowance = new ArchiveLimits.Allowance(cap, streams);
         return new Decision(jar, tier, Verdict.ALLOW, unpacked, fileBytes, check, sha256, allowance, null);
     }
 

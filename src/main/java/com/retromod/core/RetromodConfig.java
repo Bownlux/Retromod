@@ -203,8 +203,7 @@ public final class RetromodConfig {
         Files.createDirectories(folder);
         JsonObject root = Files.exists(configPath) ? parseConfig(JsonSecurity.readUtf8(configPath,
                 MAX_CONFIG_BYTES, JsonSecurity.DEFAULT_MAX_DEPTH, "Retromod config")) : new JsonObject();
-        com.google.gson.JsonArray list = root.has(key) && root.get(key).isJsonArray()
-                ? root.getAsJsonArray(key) : new com.google.gson.JsonArray();
+        com.google.gson.JsonArray list = stringList(root, key, configPath);
         for (var element : list) {
             if (element.isJsonPrimitive() && value.equals(element.getAsString())) return;
         }
@@ -223,6 +222,20 @@ public final class RetromodConfig {
         } finally {
             Files.deleteIfExists(temp);
         }
+    }
+
+    /** The list under {@code key} to add to: a single string stays as its first item, anything else is replaced with a warning. */
+    private static com.google.gson.JsonArray stringList(JsonObject root, String key, Path configPath) {
+        com.google.gson.JsonArray list = new com.google.gson.JsonArray();
+        if (!root.has(key)) return list;
+        var value = root.get(key);
+        if (value.isJsonArray()) return value.getAsJsonArray();
+        if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
+            list.add(value.getAsString());
+        } else {
+            LOGGER.warn("Config setting '{}' in {} is not a list, so Retromod replaced it with one", key, configPath);
+        }
+        return list;
     }
 
     static boolean booleanValue(JsonObject config, String key, boolean defaultValue) {

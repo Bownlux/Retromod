@@ -166,6 +166,18 @@ class ForgeNetworkMembersTest {
         target.send("packet");
         assertEquals(List.of("steve"), arguments);
         assertEquals(List.of("packet"), packets);
+
+        // Forge 1.20.2's functor takes the bound player itself, not a Supplier.
+        List<Object> boundPlayers = new ArrayList<>();
+        BiFunction<Object, Object, Consumer<Object>> newerFunctor = (distributor, player) -> {
+            boundPlayers.add(player);
+            return packets::add;
+        };
+        Object steve = "steve";
+        new NetworkShim.PacketDistributor(newerFunctor, NetworkShim.NetworkDirection.PLAY_TO_CLIENT)
+                .with(steve).send("newer packet");
+        assertEquals(List.of("steve"), boundPlayers, "with(Object) hands the functor the player, not a Supplier");
+        assertEquals(List.of("packet", "newer packet"), packets);
         // The built-in kinds keep Forge's directions.
         assertEquals(NetworkShim.NetworkDirection.PLAY_TO_SERVER, NetworkShim.PacketDistributor.SERVER.noArg().getDirection());
         assertEquals(NetworkShim.NetworkDirection.PLAY_TO_CLIENT, NetworkShim.PacketDistributor.ALL.noArg().getDirection());

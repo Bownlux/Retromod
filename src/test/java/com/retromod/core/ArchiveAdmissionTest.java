@@ -325,4 +325,18 @@ class ArchiveAdmissionTest {
         assertFalse(ArchiveAdmission.decide(jarOf("small.jar", 1_000)).allowance().streamResources());
         assertTrue(ArchiveAdmission.decide(jarOf("medium.jar", 10_000)).allowance().streamResources());
     }
+
+    @Test
+    @DisplayName("a jar that keeps its resources in memory keeps the 500 MB cap, and a streaming jar keeps 1 GB")
+    void inMemoryJarsKeepTheOldCap() throws IOException {
+        ArchiveAdmission.setLimitsForTesting(ArchiveLimits.NORMAL_TOTAL_BYTES, ArchiveLimits.VERIFIED_TOTAL_BYTES);
+        ArchiveLimits.Allowance inMemory = ArchiveAdmission.decide(jarOf("small.jar", 1_000)).allowance();
+        assertFalse(inMemory.streamResources());
+        assertEquals(ArchiveLimits.IN_MEMORY_TOTAL_BYTES, inMemory.maxTotalBytes());
+
+        ArchiveLimits.setStreamResourcesFromForTesting(0);
+        ArchiveLimits.Allowance streamed = ArchiveAdmission.decide(jarOf("streamed.jar", 1_000)).allowance();
+        assertTrue(streamed.streamResources());
+        assertEquals(ArchiveLimits.NORMAL_TOTAL_BYTES, streamed.maxTotalBytes(), "a streaming jar keeps the 1 GB tier");
+    }
 }

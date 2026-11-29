@@ -907,25 +907,27 @@ public final class NetworkShim {
             this.direction = direction;
         }
 
+        /** Forge 1.20.1's form; a mod's own functor from then takes the Supplier. */
         public PacketTarget with(Supplier<?> argument) {
             if (functor != null) return custom(argument);
             return new PacketTarget(kind, argument.get());
         }
 
-        /** Forge 1.20.2's form, which takes the player, entity, chunk, or point itself. */
+        /** Forge 1.20.2's form, which takes the player, entity, chunk, or point itself, and so does its functor. */
         public PacketTarget with(Object argument) {
-            if (functor != null) return custom(() -> argument);
+            if (functor != null) return custom(argument);
             return new PacketTarget(kind, argument);
         }
 
         public PacketTarget noArg() {
-            if (functor != null) return custom(() -> null);
+            // Both eras share this call, so a functor gets an empty Supplier: 1.20.1 functors read it, later ones ignore it.
+            if (functor != null) return custom((Supplier<?>) () -> null);
             return new PacketTarget(kind, null);
         }
 
         @SuppressWarnings("unchecked")
-        private PacketTarget custom(Supplier<?> argument) {
-            return new PacketTarget(CUSTOM, new Custom((Consumer<Object>) functor.apply(this, argument), direction));
+        private PacketTarget custom(Object functorArgument) {
+            return new PacketTarget(CUSTOM, new Custom((Consumer<Object>) functor.apply(this, functorArgument), direction));
         }
 
         /** A mod's own target: the packet consumer its distributor built, and the way the packets go. */
