@@ -37,14 +37,14 @@ class SourceVersionResolverTest {
     }
 
     @Test
-    @DisplayName("A Fabric jar that lists several minecraft versions resolves to the first")
-    void fabricArrayResolvesToFirstAlternative(@TempDir Path directory) throws Exception {
-        // The Fabric runtime reads its bytecode source version here, so arrays must resolve.
+    @DisplayName("A Fabric jar that lists several minecraft versions resolves to the newest")
+    void fabricArrayResolvesToNewestAlternative(@TempDir Path directory) throws Exception {
+        // The Fabric runtime reads its bytecode source version here; the mod already runs on the newest it lists.
         Path jar = writeJar(directory.resolve("fabric.jar"), entries("fabric.mod.json",
                 "{\"schemaVersion\":1,\"id\":\"arrayfab\",\"version\":\"1.0\","
                         + "\"depends\":{\"minecraft\":[\"1.21\",\"1.21.1\"]}}"));
 
-        assertEquals("1.21", SourceVersionResolver.resolve(jar));
+        assertEquals("1.21.1", SourceVersionResolver.resolve(jar));
     }
 
     @Test

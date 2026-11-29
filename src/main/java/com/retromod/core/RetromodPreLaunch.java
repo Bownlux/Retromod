@@ -51,6 +51,8 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
 
     private static int totalTransformed = 0;
     private static List<String> transformedMods = new ArrayList<>();
+    // The jars this launch put in mods/, which Fabric scanned before they existed.
+    private static final List<Path> preparedJars = new ArrayList<>();
 
     /** Whether mods were transformed this launch (for the in-game restart screen). */
     public static boolean hasPendingRestart() {
@@ -186,7 +188,9 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
 
             if (totalTransformed > 0) {
                 showRestartMessage();
-                com.retromod.gui.RestartPrompt.markPending(totalTransformed);
+                // A rebuilt jar replaces a loaded one only when the game exits, so none can load now.
+                com.retromod.gui.RestartPrompt.markPending(totalTransformed,
+                        retranslated == 0 ? List.copyOf(preparedJars) : List.of());
             }
 
             LOGGER.debug(RetromodLog.DETAIL, "Retromod finished its Fabric pre-launch work");
@@ -659,13 +663,14 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
                         : declaredRanges.stream().noneMatch(range -> isExactVersionMatch(range, targetVersion));
                     boolean quiltMod = QuiltModTransformer.isQuiltMod(modJar);
                     boolean completed = false;
+                    Path output = null;
 
                     // A current Fabric or Quilt jar is copied byte for byte, nested jars included.
                     if (!needsTransform) {
                         LOGGER.info("{} already targets Minecraft {}; copying it unchanged",
                             fileName, targetVersion);
-                        FabricModTransformer.copyArchiveReplacingAtomically(
-                            modJar, outputFolder.resolve(fileName));
+                        output = outputFolder.resolve(fileName);
+                        FabricModTransformer.copyArchiveReplacingAtomically(modJar, output);
                         completed = true;
                     } else if (quiltMod) {
                         if (quiltTransformer == null) {
@@ -680,6 +685,7 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
                                     transformed.getFileName());
                                 transformedMods.add(fileName);
                             }
+                            output = transformed;
                             completed = true;
                         }
                     } else {
@@ -691,6 +697,7 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
                             libraries.add(transformed);
                             LOGGER.info("Updated {} as {}", fileName, transformed.getFileName());
                             transformedMods.add(fileName);
+                            output = transformed;
                             completed = true;
                         } else {
                             LOGGER.warn("Retromod could not update {}", fileName);
@@ -707,6 +714,7 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
                     Path processedPath = processedFolder.resolve(fileName);
                     Files.move(modJar, processedPath, StandardCopyOption.REPLACE_EXISTING);
 
+                    preparedJars.add(output);
                     count++;
 
                 } catch (ArchiveAdmission.HeldException held) {
@@ -820,6 +828,7 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
             try {
                 ArchivePublication.moveReplacing(jar, modsFolder.resolve(name));
                 transformedMods.add(name);
+                preparedJars.add(modsFolder.resolve(name));
                 moved++;
                 LOGGER.info("  moved {} → mods/", name);
             } catch (Exception e) {

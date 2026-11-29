@@ -2,6 +2,21 @@
 
 All user-facing changes to Retromod. The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are [semver](https://semver.org/). The 1.0.0 line ran `1.0.0-beta.N` → `1.0.0-rc.N` → stable `1.0.0`; from 1.1.0 on, minor/major releases use `snapshot.N` → `rc.N` → stable (patch releases ship directly).
 
+## [1.4.0-snapshot.7] - Unreleased
+
+Seventh 1.4.0 snapshot.
+
+### Added
+
+- Offers to load the mods Retromod just converted into the running game when Hotwire is installed on Fabric. Nothing loads until the player accepts Hotwire's plan, and anything Hotwire cannot load now waits for the usual restart.
+
+### Fixed
+
+- Leaves a Fabric mod alone when its list of Minecraft versions, such as `["~26.1", "~26.2", "~26.3"]`, includes the running one. Retromod read only the first entry, so it rebuilt such a mod as if it were older.
+<!--s7-bullets-->
+
+Loading without a restart needs Hotwire, so it works only on Fabric. It has not been tried in a game with Hotwire yet.
+
 ## [1.4.0-snapshot.6] - 2026-11-28
 
 Sixth 1.4.0 snapshot.

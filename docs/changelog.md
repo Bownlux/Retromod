@@ -10,6 +10,12 @@ This page keeps the release history readable. The [full technical changelog](htt
 
 ## 1.4.0 Snapshot Line
 
+### Snapshot 7, unreleased
+
+- With Hotwire installed on Fabric, Retromod offers to load the mods it just translated into the running game instead of restarting.
+- Leaves Fabric mods alone when they list the running Minecraft version among several.
+<!--s7-docs-->
+
 ### Snapshot 6, November 28, 2026
 
 - Repairs about 60 more removed game members for older mods on 26.x: block shading, dimension details, sounds, difficulty, tags, NBT lists, bundles, advancements, permissions, and old packets.
