@@ -61,6 +61,8 @@ public class Forge_26_1_to_26_2 implements VersionShim {
             return;
         }
         ForgeEventBusSynthetics.register(transformer);
+        // ForgeChunkManager went too, so a 1.21 mod's forced chunks become the level's own.
+        LegacyForgeChunkManagerBridge.registerForge(transformer);
         // EventBus 7 also removed the old Event base that old mods' own events extend, and Event.Result.
         LegacyEventBaseBridge.register(transformer);
         // Forge 26.2 made EntityEvent, LivingEvent, PlayerEvent, LevelEvent and BlockEvent interfaces, which a
@@ -112,6 +114,12 @@ public class Forge_26_1_to_26_2 implements VersionShim {
             com.retromod.shim.neoforge.LegacyItemAbilitiesBridge.registerForge(transformer);
         }
         LegacyForgeEventFactoryBridge.registerForge(transformer);
+        LegacyForgeHooksBridge.registerForgeBurnTime(transformer);
+        LegacyForgeHooksBridge.registerForgeGuiFarPlane(transformer);
+        // 26.2 removed the shader, player render and anger events, the positional fluid reads and the old spawn event constructor.
+        LegacyForgeClientApiBridge.register(transformer);
+        // FML's config tracker lost its singleton; the same methods are static now.
+        LegacyConfigTrackerBridge.register(transformer);
         // Enchantments became a data registry, and Forge's key list dropped its alias of the vanilla key.
         if (ForgeHostMembers.lacksField(REGISTRY_KEYS, "ENCHANTMENTS", ForgeHostShape.FIRST_CHECKED_VERSION)) {
             transformer.registerFieldRedirect(REGISTRY_KEYS, "ENCHANTMENTS", RESOURCE_KEY,

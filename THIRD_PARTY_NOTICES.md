@@ -28,9 +28,9 @@ Retromod ships tables that match old class, member, and registry names to curren
 
 | Source | Used in | Terms as the source publishes them |
 |---|---|---|
-| [Fabric Intermediary](https://github.com/FabricMC/intermediary) | `intermediary-to-mojang.tsv` and `intermediary-bridged-names.tsv` | CC0 1.0 Universal |
-| Mojang's official mappings | the Mojang names in `intermediary-to-mojang.tsv`, `intermediary-bridged-names.tsv`, `mojang-class-moves-26.1.tsv`, and the `retromod/srg-*` and `retromod/target-srg-*` tables | the Microsoft notice quoted below |
-| [MCPConfig](https://github.com/MinecraftForge/MCPConfig) | the SRG ids in `retromod/srg-to-mojang.tsv`, `retromod/srg-version-drift.tsv`, and `retromod/target-srg-*.tsv` | Copyright (c) 2018 Forge Development LLC, text at `META-INF/licenses/mcpconfig/LICENSE` |
+| [Fabric Intermediary](https://github.com/FabricMC/intermediary) | `intermediary-to-mojang.tsv` and `intermediary-bridged-names.tsv`, and the class identities behind `retromod/forge-mcp-class-names.tsv` | CC0 1.0 Universal |
+| Mojang's official mappings | the Mojang names in `intermediary-to-mojang.tsv`, `intermediary-bridged-names.tsv`, `mojang-class-moves-26.1.tsv`, `retromod/forge-mcp-class-names.tsv`, and the `retromod/srg-*` and `retromod/target-srg-*` tables | the Microsoft notice quoted below |
+| [MCPConfig](https://github.com/MinecraftForge/MCPConfig) | the SRG ids in `retromod/srg-to-mojang.tsv`, `retromod/srg-version-drift.tsv`, and `retromod/target-srg-*.tsv`, and the 1.14 to 1.16.5 class names in `retromod/forge-mcp-class-names.tsv` | Copyright (c) 2018 Forge Development LLC, text at `META-INF/licenses/mcpconfig/LICENSE` |
 | MCP 1.12.2 names: member names from MCPBot's stable exports, class names from MCP | the 1.12.2 names in `retromod/srg-1.12.2-to-mojang.tsv` and `retromod/forge-1.12.2-class-moves*.tsv` | not recorded in this repository |
 | Minecraft, Forge, NeoForge, Fabric API, and GeckoLib jars | event, tag, registry id, texture, model, and class move tables in `retromod/`, such as `forge-eventbus7-cancellable.tsv` and `vanilla-registry-ids.tsv` | names and facts read with `javap` and the scripts under `scripts/` |
 
@@ -65,7 +65,7 @@ Retromod rebuilds APIs that newer Minecraft versions and loaders removed, so old
 
 - Forge: the old event base and event bus, capabilities, registries, `DistExecutor`, `FakePlayer`, HUD overlays, render stages, block and item colors, render type sets, baked models, and ingredient serializers, under `com.retromod.legacyapi.forge`.
 - NeoForge: capabilities and the old energy, fluid, and item handlers, under `com.retromod.legacyapi.neoforge`.
-- Fabric API: old modules on 26.x hosts, under `com.retromod.loaderapi.fabric`. Quilt mods run through the same Fabric artifact.
+- Fabric API: old modules on 26.x hosts, under `com.retromod.loaderapi.fabric` and `com.retromod.legacyapi.fabric`. Quilt mods run through the same Fabric artifact.
 - Minecraft members that newer versions removed, and stand-ins for old mod APIs such as Baubles, CoFH, NEI, and Waila.
 
 These classes keep the old names and signatures so old mods link against them. Retromod writes their code from the public signatures and the documented and observed behavior. No code from Minecraft, Forge, NeoForge, Fabric API, or Quilt is included. Forge and NeoForge are licensed under LGPL-2.1, so Retromod reimplements their behavior instead of copying it. A few short error messages use the same wording as Forge's, so old mods that show or match them behave the same.

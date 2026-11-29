@@ -5,6 +5,7 @@
 package com.retromod.core;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -83,5 +84,17 @@ class RetromodConfigTest {
         // A new file spells out in-place mode and turns verification on; a missing key leaves it off.
         assertFalse(generated.get("write_translated_jars").getAsBoolean());
         assertTrue(generated.get("verify_transforms").getAsBoolean());
+    }
+
+    @Test
+    void addingToAListKeepsAHandWrittenSingleValue(@TempDir Path directory) throws Exception {
+        Path config = directory.resolve("retromod.json");
+        Files.writeString(config, "{\"approved_huge_jars\": \"aaa\", \"other\": true}");
+
+        RetromodConfig.addString(config, "approved_huge_jars", "bbb");
+
+        assertEquals(java.util.Set.of("aaa", "bbb"), RetromodConfig.findStrings(config, "approved_huge_jars"),
+                "a single string written by hand stays approved next to the new value");
+        assertTrue(JsonParser.parseString(Files.readString(config)).getAsJsonObject().get("other").getAsBoolean());
     }
 }

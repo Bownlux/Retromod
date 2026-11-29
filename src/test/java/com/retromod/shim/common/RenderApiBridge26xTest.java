@@ -303,6 +303,43 @@ public class RenderApiBridge26xTest {
     }
 
     @Test
+    @DisplayName("a particle provider's pickSprite call that names the particle's own class reaches the bridge too")
+    void pickSpriteOnTheParticlesOwnClass() {
+        String particle = "test/ChestSparkle";
+        String provider = "test/ChestSparkle$Provider";
+        String set = "Lnet/minecraft/client/particle/SpriteSet;";
+        ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, ACC_PUBLIC, particle, null, "net/minecraft/client/particle/SingleQuadParticle", null);
+        cw.visitEnd();
+        byte[] particleBytes = cw.toByteArray();
+        // Lootr's provider builds its particle, then picks the sprite on it: javac names the particle's class.
+        ClassWriter pw = new ClassWriter(0);
+        pw.visit(Opcodes.V17, ACC_PUBLIC, provider, null, "java/lang/Object", null);
+        MethodVisitor mv = pw.visitMethod(ACC_PUBLIC | ACC_STATIC, "pick", "(L" + particle + ";" + set + ")V", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitVarInsn(ALOAD, 1);
+        mv.visitMethodInsn(INVOKEVIRTUAL, particle, "pickSprite", "(" + set + ")V", false);
+        mv.visitInsn(RETURN);
+        mv.visitMaxs(2, 2);
+        mv.visitEnd();
+        pw.visitEnd();
+        byte[] providerBytes = pw.toByteArray();
+
+        byte[] out;
+        try (var scope = transformer.pushJarClassBytesProvider(java.util.Map.of(particle, particleBytes, provider, providerBytes)::get)) {
+            out = transformer.transformClass(providerBytes, provider);
+        }
+
+        ClassNode cn = new ClassNode();
+        new ClassReader(out).accept(cn, 0);
+        MethodInsnNode call = firstCall(List.of(cn.methods.get(0).instructions.toArray()),
+                "com/retromod/polyfill/minecraft/RetroParticleCompat", "pickSprite");
+        assertNotNull(call, "the call on the particle's own class must reach RetroParticleCompat");
+        assertEquals(INVOKESTATIC, call.getOpcode());
+    }
+
+    @Test
     @DisplayName("class-move tsv: LightTexture -> Lightmap, RenderType -> rendertype/RenderType")
     void renderClassMovesPresent() {
         var moves = com.retromod.mapping.IntermediaryToMojangMapper.getInstance().getClassMoves();

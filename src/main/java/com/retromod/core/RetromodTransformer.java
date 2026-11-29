@@ -49,8 +49,20 @@ public class RetromodTransformer implements ClassFileTransformer {
     private final Set<MethodKey> wrappingMethodRedirects = ConcurrentHashMap.newKeySet();
     /** Redirects kept for mods built before a version, mapped to the first version without it. */
     private final Map<MethodKey, String> legacyOnlyRedirects = new ConcurrentHashMap<>();
+    /** Redirects for a removed static method whose key the host's instance method of the same name now has. */
+    private final Set<MethodKey> staticCallRedirects = ConcurrentHashMap.newKeySet();
     /** Class redirects kept for mods built before a version, by old class name. */
     private final Map<String, String> legacyOnlyClassRedirects = new ConcurrentHashMap<>();
+    /** Of those, the old names a mod whose version is unknown keeps too, because the host still has the class. */
+    private final Set<String> knownVersionClassRedirects = ConcurrentHashMap.newKeySet();
+    /** Class redirects kept for mods known to be built for a version or later, mapped to it, by old class name. */
+    private final Map<String, String> newerOnlyClassRedirects = new ConcurrentHashMap<>();
+    /** Class redirects a direct subclass of the old class does not take, since the new class cannot be extended. */
+    private final Set<String> superKeepingClassRedirects = ConcurrentHashMap.newKeySet();
+    /** Loader classes' parents as the host has them, for hierarchy proofs. */
+    private final Map<String, List<String>> hostParentCache = new ConcurrentHashMap<>();
+    /** The superclass of the class the current transform pass reads, while any redirect keeps out of subclasses. */
+    private final ThreadLocal<String> currentPassSuper = new ThreadLocal<>();
     // Interface replacements that only mods built before the version apply to, keyed by the replaced interface.
     private final Map<String, String> legacyOnlyInterfaceRewrites = new ConcurrentHashMap<>();
     /** Class redirects a library translated with the mod turns off, by old class name: a class that library defines. */
@@ -59,10 +71,15 @@ public class RetromodTransformer implements ClassFileTransformer {
     private final Map<MethodKey, String> superCallHelperNames = new ConcurrentHashMap<>();
     /** The Minecraft version the mod being transformed was built for, or null when unknown. */
     private volatile String modSourceVersion;
+    /** The jar the mod being transformed came from, and whether it is a 1.12-era build, read when first needed. */
+    private volatile java.nio.file.Path modJar;
+    private volatile Boolean modJarPredates113;
     /** The newest Minecraft version the mod's jar shows it was built for, or null to use its source version. */
     private volatile String modBuildVersion;
     /** The translated jars the current mod was linked with, kept past the class pass for the embedder. */
     private volatile SyntheticLibraries modLibraries = SyntheticLibraries.NONE;
+    /** A mod a thread set for itself with {@link #pushThreadModContext}, which wins over the shared one above. */
+    private final ThreadLocal<ModContext> threadModContext = new ThreadLocal<>();
 
     // Exact method aliases that also apply when javac writes the CALLER'S subclass as the
     // constant-pool owner of an inherited invocation. The ordinary redirect table cannot match
@@ -214,6 +231,10 @@ public class RetromodTransformer implements ClassFileTransformer {
     // Class-to-interface migrations: when a class becomes an interface in newer MC,
     // mods extending it get their superclass changed to a bridge plus the interface added.
     private final Map<String, SuperclassRedirect> superclassRedirects = new ConcurrentHashMap<>(16);
+    /** Old bases whose rebase leaves Mixin classes alone, since Mixin checks a mixin's superclass against its target. */
+    private final Set<String> rebasesSkippingMixins = ConcurrentHashMap.newKeySet();
+    /** Whether the class being transformed carries the Mixin annotation. */
+    private final ThreadLocal<Boolean> currentClassIsMixin = ThreadLocal.withInitial(() -> Boolean.FALSE);
     /** Rebases keyed on a class redirect's destination, mapped to the removed class whose version limit they follow. */
     private final Map<String, String> rebasesThroughRedirects = new ConcurrentHashMap<>();
 
@@ -288,6 +309,21 @@ public class RetromodTransformer implements ClassFileTransformer {
         return provider != null ? provider.apply(internalName) : null;
     }
 
+    /** A jar class's declarations without code, named as the class pass will name them, or null when the jar lacks it. */
+    public static org.objectweb.asm.tree.ClassNode readCurrentJarClassShapeForAdapter(String internalName) {
+        byte[] bytes = readCurrentJarClassForAdapter(internalName);
+        if (bytes == null) return null;
+        try {
+            org.objectweb.asm.tree.ClassNode node = new org.objectweb.asm.tree.ClassNode();
+            Remapper remapper = INSTANCE.providerPreservingRemapper(INSTANCE.globalRemapper(), internalName);
+            new ClassReader(bytes).accept(remapper == null ? node : new ClassRemapper(node, remapper),
+                    ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+            return node;
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
+    }
+
     // Translated jars the jar being transformed builds on. A 1.12 addon's block can extend its
     // core mod's base block, so an adapter that has to see the whole chain up to Minecraft reads
     // the core's classes here. They are already translated, unlike the jar-local ones above.
@@ -300,6 +336,11 @@ public class RetromodTransformer implements ClassFileTransformer {
         linkedLibraryMembers.clear();
         // They stay the mod's libraries until the next mod starts, so the embedder decides as the class pass did.
         this.modLibraries = this.linkedLibraries;
+    }
+
+    /** The current mod's linked libraries; a background pass's own mod is translated without any. */
+    private SyntheticLibraries linkedLibraries() {
+        return threadModContext.get() != null ? SyntheticLibraries.NONE : linkedLibraries;
     }
 
     public void clearLinkedLibraries() {
@@ -316,7 +357,7 @@ public class RetromodTransformer implements ClassFileTransformer {
     }
 
     private Set<String> readLinkedLibraryMembers(String owner) {
-        byte[] bytes = linkedLibraries.classBytes(owner);
+        byte[] bytes = linkedLibraries().classBytes(owner);
         if (bytes == null) return Set.of();
         Set<String> members = new HashSet<>();
         try {
@@ -343,7 +384,7 @@ public class RetromodTransformer implements ClassFileTransformer {
 
     /** Read one translated class of a library the current jar builds on, or null. */
     public static byte[] readLinkedLibraryClassForAdapter(String internalName) {
-        return INSTANCE.linkedLibraries.classBytes(internalName);
+        return INSTANCE.linkedLibraries().classBytes(internalName);
     }
 
     /**
@@ -356,11 +397,23 @@ public class RetromodTransformer implements ClassFileTransformer {
         return INSTANCE.jarOrLibraryClassRemapped(internalName);
     }
 
+    /** {@link #readJarOrLibraryClassRemapped} without the class loader fallback, so the game and the CLI read the same parents. */
+    public static byte[] readShippedClassRemapped(String internalName) {
+        return INSTANCE.shippedByJarOrLibrary(internalName) ? INSTANCE.jarOrLibraryClassRemapped(internalName) : null;
+    }
+
+    /** Whether the jar being transformed or a library it links ships the class; the game's own classes are not read. */
+    private boolean shippedByJarOrLibrary(String internalName) {
+        Function<String, byte[]> provider = currentJarClassBytesProvider();
+        if (provider != null && provider.apply(internalName) != null) return true;
+        return linkedLibraries().classBytes(internalName) != null;
+    }
+
     private byte[] jarOrLibraryClassRemapped(String internalName) {
         Function<String, byte[]> provider = currentJarClassBytesProvider();
         byte[] own = provider != null ? provider.apply(internalName) : null;
         if (own == null) {
-            byte[] library = linkedLibraries.classBytes(internalName);
+            byte[] library = linkedLibraries().classBytes(internalName);
             if (library != null) return library;
             // The same reader inheritsFrom falls back to; a class read there may still carry its old names.
             own = readClassBytes(internalName, null);
@@ -540,7 +593,7 @@ public class RetromodTransformer implements ClassFileTransformer {
             Function<String, byte[]> provider, String internalName) {
         byte[] jarClass = provider != null ? provider.apply(internalName) : null;
         if (jarClass != null) return jarClassShape(jarClass, internalName);
-        byte[] library = linkedLibraries.classBytes(internalName);
+        byte[] library = linkedLibraries().classBytes(internalName);
         if (library != null) return jarClassShape(library, null);
         return hostClassShapes.computeIfAbsent(internalName, name -> Optional.ofNullable(readHostClassShape(name)))
                 .orElse(null);
@@ -636,6 +689,10 @@ public class RetromodTransformer implements ClassFileTransformer {
             }
             // A class the current mod keeps under its old name takes no redirect keyed on it.
             if (!inheritsFrom(owner, candidate.oldOwner()) || keepsOldName(candidate.oldOwner())) {
+                continue;
+            }
+            // An instance call keeps the host method that shares its key with a removed static one.
+            if (keepsInstanceCall(opcode, candidate.oldOwner(), name, descriptor)) {
                 continue;
             }
             // A redirect limited to older mods leaves a newer mod's call alone whatever class it names.
@@ -785,14 +842,36 @@ public class RetromodTransformer implements ClassFileTransformer {
                     && resolver.isSubtypeOf(current, ancestor)) {
                 return true;
             }
+            // A loader class, such as a NeoForge event, is in no Minecraft index; the host's jars answer it,
+            // which offline are the --host-jar ones.
+            if (isLoaderClass(current)) {
+                for (String parent : hostParents(current)) {
+                    if (!visited.contains(parent)) pending.push(parent);
+                }
+            }
             // A jar's own classes are read as shipped, so a Fabric mod's block names its
             // superclass in intermediary, such as class_2346, which a 26.x host has only under
             // the name this transform gives it. That name is the same class, so the walk goes on
-            // from there.
-            String renamed = classRedirects.get(current);
+            // from there, unless the current mod keeps the old name.
+            String renamed = takenRedirect(current);
             if (renamed != null && !visited.contains(renamed)) pending.push(renamed);
         }
         return false;
+    }
+
+    private static boolean isLoaderClass(String name) {
+        return name.startsWith("net/neoforged/") || name.startsWith("net/minecraftforge/") || name.startsWith("net/fabricmc/");
+    }
+
+    /** The superclass and interfaces of a host class, read once; none when the host does not have it. */
+    private List<String> hostParents(String name) {
+        return hostParentCache.computeIfAbsent(name, key -> {
+            org.objectweb.asm.tree.ClassNode node = ClassResourceInspector.read(key);
+            if (node == null) return List.of();
+            List<String> parents = new ArrayList<>(node.interfaces);
+            if (node.superName != null) parents.add(0, node.superName);
+            return List.copyOf(parents);
+        });
     }
 
     /** Reads the class entries of an in-memory nested jar for frame hierarchy resolution. */
@@ -963,7 +1042,7 @@ public class RetromodTransformer implements ClassFileTransformer {
     private Function<String, byte[]> hierarchyClasses() {
         // A join of two types from a jar's bundled library (Create's BlockEntry and ItemEntry from
         // Registrate) has its answer only in that library, so the walk reads bundled jars too.
-        return withLibraries(BundledJarClasses.withBundled(currentJarClassBytesProvider()), linkedLibraries);
+        return withLibraries(BundledJarClasses.withBundled(currentJarClassBytesProvider()), linkedLibraries());
     }
 
     /** The shared ancestor from the jar's classes and the target Minecraft index, or the conservative guess. */
@@ -1042,6 +1121,10 @@ public class RetromodTransformer implements ClassFileTransformer {
     private final Map<String, byte[]> syntheticClasses = new ConcurrentHashMap<>();
     /** Post-process adapters a shim turned on that register no synthetic class to key on. */
     private final Set<String> postProcessFlags = ConcurrentHashMap.newKeySet();
+    /** Retromod stand-in types no host signature can name, each with the static supplier for a call returning it, or "". */
+    private final Map<String, String> standInTypes = new ConcurrentHashMap<>();
+    /** Game types a dropped stand-in call may return, each with the static supplier of a harmless value of that type. */
+    private final Map<String, String> standInResults = new ConcurrentHashMap<>();
     // Synthetic classes generated as INTERFACES; redirect emission consults this for the itf flag.
     private final Set<String> interfaceSyntheticTargets = ConcurrentHashMap.newKeySet();
     // Compiled embedded shims that are classes. Calls redirected from an old interface must not
@@ -1269,6 +1352,19 @@ public class RetromodTransformer implements ClassFileTransformer {
         legacyOnlyRedirects.put(new MethodKey(owner, name, desc), firstVersionWithout);
     }
 
+    /** Applies a redirect only to static calls, because the host has an instance method with the same key. */
+    public void limitRedirectToStaticCalls(String owner, String name, String desc) {
+        if (!admitsMethod(owner, name, desc)) return;
+        staticCallRedirects.add(new MethodKey(owner, name, desc));
+    }
+
+    /** Whether an instance call under this key must keep the host's method that a static-only redirect shares a key with. */
+    private boolean keepsInstanceCall(int opcode, String owner, String name, String descriptor) {
+        if (opcode == Opcodes.INVOKESTATIC || staticCallRedirects.isEmpty()) return false;
+        return staticCallRedirects.contains(new MethodKey(owner, name, descriptor))
+                || staticCallRedirects.contains(new MethodKey(owner, name, resolveDescriptor(descriptor)));
+    }
+
     /** Points a {@code super} call that a redirect sends to a helper at that helper's {@code superName}. */
     public void registerSuperCallHelper(String helperOwner, String helperName, String helperDesc,
             String superName) {
@@ -1287,12 +1383,51 @@ public class RetromodTransformer implements ClassFileTransformer {
                 declared == null ? null : FIRST_VERSION_NUMBER.matcher(declared);
         modSourceVersion = version != null && version.find() ? version.group() : null;
         modBuildVersion = null;
+        modJar = null;
+        modJarPredates113 = null;
         modLibraries = SyntheticLibraries.NONE;
     }
 
     /** The Minecraft version the mod being transformed was built for, or null when unknown. */
     public String getModSourceVersion() {
-        return modSourceVersion;
+        return modSourceVersion();
+    }
+
+    private String modSourceVersion() {
+        ModContext own = threadModContext.get();
+        return own != null ? own.sourceVersion : modSourceVersion;
+    }
+
+    /** One mod's version and jar, which a thread that transforms it beside the shared transform paths holds. */
+    public static final class ModContext {
+        private final String sourceVersion;
+        private final String buildVersion;
+        private final java.nio.file.Path jar;
+        private volatile Boolean predates113;
+
+        private ModContext(String sourceVersion, String buildVersion, java.nio.file.Path jar) {
+            this.sourceVersion = sourceVersion;
+            this.buildVersion = buildVersion;
+            this.jar = jar;
+        }
+
+        /** Reads the mod's versions as {@link #setModSourceVersion} and {@link #setModSourceJar} do, once. */
+        public static ModContext of(String declared, java.nio.file.Path jar) {
+            java.util.regex.Matcher version = declared == null ? null : FIRST_VERSION_NUMBER.matcher(declared);
+            String source = version != null && version.find() ? version.group() : null;
+            String build = jar == null ? null : ModVersionDetector.metadataOnly().buildVersion(jar, source);
+            return new ModContext(source, build, jar);
+        }
+    }
+
+    /** Sets the mod this thread transforms until the scope closes, for a pass that runs beside the shared translation. */
+    public JarClassBytesScope pushThreadModContext(ModContext context) {
+        ModContext previous = threadModContext.get();
+        threadModContext.set(context);
+        return () -> {
+            if (previous == null) threadModContext.remove();
+            else threadModContext.set(previous);
+        };
     }
 
     /**
@@ -1302,13 +1437,35 @@ public class RetromodTransformer implements ClassFileTransformer {
     public void setModSourceJar(java.nio.file.Path jar) {
         com.retromod.mixin.MixinShadowGate.startMod(jar == null ? null : String.valueOf(jar.getFileName()));
         modBuildVersion = jar == null ? null : ModVersionDetector.metadataOnly().buildVersion(jar, modSourceVersion);
+        modJar = jar;
+        modJarPredates113 = null;
         modLibraries = SyntheticLibraries.NONE;
+    }
+
+    /** Whether the current mod's jar is a 1.12-era build whatever its mods.toml declares; read once per mod. */
+    private boolean modJarPredates113() {
+        ModContext own = threadModContext.get();
+        if (own != null) {
+            Boolean read = own.predates113;
+            if (read == null) {
+                read = McpEraJarSigns.predates113(own.jar);
+                own.predates113 = read;
+            }
+            return read;
+        }
+        Boolean known = modJarPredates113;
+        if (known == null) {
+            known = McpEraJarSigns.predates113(modJar);
+            modJarPredates113 = known;
+        }
+        return known;
     }
 
     /** The Minecraft version the mod's saved data comes from: the newest its jar shows, else its source version. */
     public String getModBuildVersion() {
-        String build = modBuildVersion;
-        return build != null ? build : modSourceVersion;
+        ModContext own = threadModContext.get();
+        String build = own != null ? own.buildVersion : modBuildVersion;
+        return build != null ? build : modSourceVersion();
     }
 
     private static final java.util.regex.Pattern FIRST_VERSION_NUMBER =
@@ -1331,7 +1488,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         // A declared floor such as >=1.21 can lag the build, so the newest version the jar shows counts. A mod that
         // declares no version keeps every shim, even where its metadata format alone implies a floor, such as 1.20.5
         // for neoforge.mods.toml, so the same jar takes the same redirects on every path.
-        return modSourceVersion == null ? null : getModBuildVersion();
+        return modSourceVersion() == null ? null : getModBuildVersion();
     }
 
     /** Applies a class redirect, and every redirect keyed on that class, only to mods built before {@code firstVersionWithout}. */
@@ -1340,6 +1497,43 @@ public class RetromodTransformer implements ClassFileTransformer {
         // The host has a class under the old name again, as Forge 1.20.2 did when it rebuilt its
         // networking around a new PacketDistributor. A mod written for that class keeps it.
         legacyOnlyClassRedirects.put(oldName, firstVersionWithout);
+    }
+
+    /**
+     * The same limit for a class the host still has and newer mods use under the same name: a mod whose version is
+     * unknown keeps the old name, since rewriting a newer mod's use of the live class would break it.
+     */
+    public void limitClassRedirectToKnownModsBefore(String oldName, String firstVersionWithout) {
+        if (!admitsType(oldName)) return;
+        limitClassRedirectToModsBefore(oldName, firstVersionWithout);
+        knownVersionClassRedirects.add(oldName);
+    }
+
+    /**
+     * Applies a class redirect, and every redirect keyed on that class, only to mods known to be built for
+     * {@code firstVersionWith} or later. An older mod may use the same name for another class, as 1.12.2 and the 1.14
+     * MCP names did, so a mod whose version is unknown keeps the old name too.
+     */
+    public void limitClassRedirectToModsFrom(String oldName, String firstVersionWith) {
+        if (!admitsType(oldName)) return;
+        newerOnlyClassRedirects.put(oldName, firstVersionWith);
+    }
+
+    /**
+     * Leaves {@code oldName} alone in a class that extends it: the redirect's target is final, so such a subclass
+     * fails either way, and keeping its old superclass keeps its own calls as they were.
+     */
+    public void keepClassRedirectOutOfSubclasses(String oldName) {
+        if (!admitsType(oldName)) return;
+        superKeepingClassRedirects.add(oldName);
+    }
+
+    private static String superNameOf(byte[] classBytes) {
+        try {
+            return classBytes == null ? null : new ClassReader(classBytes).getSuperName();
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
     }
 
     /** Leaves {@code oldName} alone in a jar that ships, or is linked with, a library defining {@code libraryClass}. */
@@ -1358,9 +1552,13 @@ public class RetromodTransformer implements ClassFileTransformer {
     private final Predicate<String> transformedJarDefines = this::currentJarDefines;
 
     private boolean keepsOldName(String name, Predicate<String> jarDefines) {
+        return keepsOldNameBesidesFloor(name, jarDefines) || limitedToNewerMods(name);
+    }
+
+    private boolean keepsOldNameBesidesFloor(String name, Predicate<String> jarDefines) {
         if (name == null) return false;
         return definesOwnLibraryClass(name, jarDefines) || yieldsToLibrary(name, jarDefines)
-                || limitedToOlderMods(name);
+                || limitedToOlderMods(name) || keptBySubclass(name);
     }
 
     /** Whether the jar being translated defines a class a redirect would move away from it. */
@@ -1375,17 +1573,45 @@ public class RetromodTransformer implements ClassFileTransformer {
     private boolean yieldsToLibrary(String name, Predicate<String> jarDefines) {
         if (libraryYieldingClassRedirects.isEmpty()) return false;
         String libraryClass = libraryYieldingClassRedirects.get(name);
-        return libraryClass != null && (jarDefines.test(libraryClass) || modLibraries.defines(libraryClass));
+        return libraryClass != null && (jarDefines.test(libraryClass) || currentModLibraries().defines(libraryClass));
+    }
+
+    /** The translated jars the current mod was linked with; a thread's own mod has none. */
+    private SyntheticLibraries currentModLibraries() {
+        return threadModContext.get() != null ? SyntheticLibraries.NONE : modLibraries;
+    }
+
+    /** Whether the class this pass reads extends {@code name}, whose redirect keeps out of subclasses. */
+    private boolean keptBySubclass(String name) {
+        return !superKeepingClassRedirects.isEmpty() && superKeepingClassRedirects.contains(name)
+                && name.equals(currentPassSuper.get());
     }
 
     /** Whether the redirect keyed on {@code name} is for mods older than the current one. */
     private boolean limitedToOlderMods(String name) {
         if (legacyOnlyClassRedirects.isEmpty()) return false;
         String firstVersionWithout = legacyOnlyClassRedirects.get(name);
+        if (firstVersionWithout == null) return false;
         String source = limitVersion();
-        // A mod whose version is unknown keeps the redirect, as it keeps every shim for its host.
-        return firstVersionWithout != null && source != null
-                && RetromodVersion.compareMcVersions(source, firstVersionWithout) >= 0;
+        // A mod whose version is unknown keeps the redirect, as it keeps every shim for its host, unless the
+        // redirect would retarget a class the host still has.
+        if (source == null) return knownVersionClassRedirects.contains(name);
+        return RetromodVersion.compareMcVersions(source, firstVersionWithout) >= 0;
+    }
+
+    /** Whether the redirect keyed on {@code name} is for mods newer than the current one, or for known ones only. */
+    private boolean limitedToNewerMods(String name) {
+        if (newerOnlyClassRedirects.isEmpty()) return false;
+        String firstVersionWith = newerOnlyClassRedirects.get(name);
+        if (firstVersionWith == null) return false;
+        // Only the declared version decides. A jar's own version number can read as a newer build, as 26.6.0 does for
+        // a 1.12.2 mod at that version, and the game registers before it has read any jar.
+        String source = modSourceVersion();
+        if (source == null || RetromodVersion.compareMcVersions(source, firstVersionWith) < 0) {
+            return true;
+        }
+        // A 1.12.2 jar can carry a stale mods.toml that declares a newer version; its other metadata tells.
+        return modJarPredates113();
     }
 
     /** Whether the jar the current thread transforms has a class file for {@code name}. */
@@ -1498,7 +1724,7 @@ public class RetromodTransformer implements ClassFileTransformer {
     private void registerRemappedMethodAlias(String oldOwner, String oldName, String oldDesc,
             MethodTarget target) {
         String remappedOwner = classRedirects.getOrDefault(oldOwner, oldOwner);
-        String remappedDesc = resolveDescriptor(oldDesc);
+        String remappedDesc = resolveAliasDescriptor(oldDesc);
         if (remappedOwner.equals(oldOwner) && remappedDesc.equals(oldDesc)) {
             return;
         }
@@ -2218,7 +2444,7 @@ public class RetromodTransformer implements ClassFileTransformer {
      * {@code IncompatibleClassChangeError}. Callers then adapt the object where it reaches the API.
      */
     public void registerDroppedInterface(String iface) {
-        if (!admitsType(iface)) return;
+        if (!admitsType(iface) || !admitsImplements(iface)) return;
         implementedInterfaceRewrites.put(iface, "");
     }
 
@@ -2228,13 +2454,13 @@ public class RetromodTransformer implements ClassFileTransformer {
      * one. Unlike a class redirect, references to the interface elsewhere stay unchanged.
      */
     public void registerInterfaceReplacement(String iface, String replacement) {
-        if (!admitsType(iface)) return;
+        if (!admitsType(iface) || !admitsImplements(iface)) return;
         implementedInterfaceRewrites.put(iface, replacement);
     }
 
     /** Applies the replacement of {@code iface} only to mods built before {@code firstVersionWithout}; an unknown version keeps it. */
     public void limitInterfaceReplacementToModsBefore(String iface, String firstVersionWithout) {
-        if (!admitsType(iface)) return;
+        if (!admitsType(iface) || !admitsImplements(iface)) return;
         legacyOnlyInterfaceRewrites.put(iface, firstVersionWithout);
     }
 
@@ -2765,7 +2991,9 @@ public class RetromodTransformer implements ClassFileTransformer {
      * range that starts before it. Null when the id never drifted or the version is unknown.
      */
     private String driftedSrgName(String kind, String srgName) {
-        String version = srgSourceVersion;
+        // A thread's own mod is read in its own version, which is its SRG version too.
+        ModContext own = threadModContext.get();
+        String version = own != null ? own.sourceVersion : srgSourceVersion;
         if (version == null || srgDrift.isEmpty()) return null;
         List<SrgDrift> ranges = srgDrift.get(kind + ' ' + srgName);
         if (ranges == null) return null;
@@ -3005,7 +3233,7 @@ public class RetromodTransformer implements ClassFileTransformer {
             // A rebase base such as LegacyDoorBlock extends the very class it replaces. Rebasing
             // its own parent would point the walk back at itself and hide every inherited member,
             // so a mod's super.getDrops() kept its Mojang name on an SRG host.
-            if (host.equals(type)) host = classRedirects.getOrDefault(parent, parent);
+            if (host.equals(type)) host = redirectedClass(parent);
             resolved.add(host);
         }
         return resolved;
@@ -3014,7 +3242,8 @@ public class RetromodTransformer implements ClassFileTransformer {
     private String hostSupertypeName(String type) {
         SuperclassRedirect rebase = superclassRebase(type, type);
         if (rebase != null) return rebase.newSuperclass();
-        String moved = classRedirects.getOrDefault(type, type);
+        // The name the current mod's own reference takes, so a name the mod keeps stays the host's own class.
+        String moved = redirectedClass(type);
         rebase = superclassRebase(moved, type);
         return rebase != null ? rebase.newSuperclass() : moved;
     }
@@ -3871,6 +4100,13 @@ public class RetromodTransformer implements ClassFileTransformer {
                 oldSuperclass, newSuperclass);
     }
 
+    /** {@link #registerSuperclassRebase(String, String)} for every class except a Mixin class. */
+    public void registerSuperclassRebaseSkippingMixins(String oldSuperclass, String newSuperclass) {
+        if (!admitsType(oldSuperclass)) return;
+        registerSuperclassRebase(oldSuperclass, newSuperclass);
+        rebasesSkippingMixins.add(oldSuperclass);
+    }
+
     /**
      * Rebase variant for a base class that BECAME AN INTERFACE: {@code extends oldSuperclass}
      * becomes {@code extends newSuperclass implements addInterfaces}, and {@code super(...)}
@@ -3920,7 +4156,8 @@ public class RetromodTransformer implements ClassFileTransformer {
         // A Fabric mod names the intermediary class, which reaches the removed base in one or two moves.
         for (int hop = 0; name != null && hop < 4; hop++) {
             if (name.equals(target)) return true;
-            String moved = classRedirects.get(name);
+            // A name the current mod keeps stays as written, as the remapper leaves it.
+            String moved = takenRedirect(name);
             if (moved == null || moved.equals(name)) return false;
             name = moved;
         }
@@ -3977,6 +4214,16 @@ public class RetromodTransformer implements ClassFileTransformer {
     /** Turns on a post-process adapter for every class this transformer handles. */
     public void enablePostProcess(String flag) {
         postProcessFlags.add(flag);
+    }
+
+    /** Marks a stand-in type no host signature can name, with the {@code "owner.name(desc)"} supplier a dropped call that returned it gets, or null. */
+    public void registerStandInType(String type, String supplier) {
+        standInTypes.put(type, supplier == null ? "" : supplier);
+    }
+
+    /** Answers a dropped stand-in call that returned {@code type}, a game type, with {@code supplier} instead of null. */
+    public void registerStandInResult(String type, String supplier) {
+        standInResults.put(type, supplier);
     }
 
     /**
@@ -4149,11 +4396,18 @@ public class RetromodTransformer implements ClassFileTransformer {
         methodRedirects.clear();
         wrappingMethodRedirects.clear();
         legacyOnlyRedirects.clear();
+        staticCallRedirects.clear();
         legacyOnlyClassRedirects.clear();
+        knownVersionClassRedirects.clear();
+        newerOnlyClassRedirects.clear();
+        superKeepingClassRedirects.clear();
+        hostParentCache.clear();
         libraryYieldingClassRedirects.clear();
         superCallHelperNames.clear();
         modSourceVersion = null;
         modBuildVersion = null;
+        modJar = null;
+        modJarPredates113 = null;
         modLibraries = SyntheticLibraries.NONE;
         inheritedMethodRedirects.clear();
         interfaceSyntheticTargets.clear();
@@ -4200,6 +4454,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         descriptorFieldRedirects.clear();
         mutableAccessorDestinations.clear();
         superclassRedirects.clear();
+        rebasesSkippingMixins.clear();
         rebasesThroughRedirects.clear();
         inheritedTargetSrgNames.clear();
         superclassVerdicts.clear();
@@ -4232,6 +4487,8 @@ public class RetromodTransformer implements ClassFileTransformer {
         typedFieldRenames.clear();
         syntheticClasses.clear();
         postProcessFlags.clear();
+        standInTypes.clear();
+        standInResults.clear();
         embeddedShimClasses.clear();
         methodRedirectOwners.clear();
         neutralizedMethods.clear();
@@ -4243,6 +4500,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         indyTypedRewrites.clear();
         indyTypedOwners.clear();
         claimedTypes.clear();
+        claimedImplements.clear();
         claimedMembers.clear();
         claimedMemberNames.clear();
         suppressedKeys.clear();
@@ -4532,6 +4790,9 @@ public class RetromodTransformer implements ClassFileTransformer {
         // One-time safety sweep: drop any redirect whose target is a com/retromod/* class
         // that will never resolve at runtime (see dropPhantomComRetromodTargets).
         ensureTargetsValidated();
+        // Read once, before any pass, for rebases that must leave Mixin classes alone.
+        currentClassIsMixin.set(!rebasesSkippingMixins.isEmpty() && originalBytes != null
+                && com.retromod.shim.common.LegacyWidgetInputAdapter.mentions(originalBytes, "Lorg/spongepowered/asm/mixin/Mixin;"));
 
         // No redirects registered: no pass would do anything, skip the loop.
         // constructorRedirects + fieldAccessorRedirects are included here too, or a
@@ -4568,13 +4829,21 @@ public class RetromodTransformer implements ClassFileTransformer {
         // two consecutive passes produce byte-identical output, or MAX_TRANSFORM_ITERATIONS
         // (possible redirect cycle) is reached. Byte-equality is the stability signal rather
         // than a threaded "dirty" flag: ASM is deterministic, so same input = same output.
-        byte[] current = legacyModelLocationPrePass(legacyEventBasePrePass(legacyMaterialPrePass(legacyWeightedListPrePass(originalBytes))));
+        byte[] current = legacyModelLocationPrePass(legacyEventBasePrePass(legacyMaterialPrePass(
+                legacyRenderPropertiesPrePass(legacyWeightedListPrePass(originalBytes)))));
         for (int pass = 1; pass <= MAX_TRANSFORM_ITERATIONS; pass++) {
             // Constructor rewrites are resolved against the fully remapped owner during the
             // first pass. Re-running the constructor pre-pass is both unnecessary and harmful:
             // an unmatched overload has to be temporarily spilled below NEW, so every later
             // pass used to add another redundant store/load pair (#70 acceptance profile).
-            byte[] next = singleTransformPass(current, className, pass == 1);
+            // A subclass of a class whose redirect keeps out of subclasses keeps its superclass's name in this pass.
+            currentPassSuper.set(superKeepingClassRedirects.isEmpty() ? null : superNameOf(current));
+            byte[] next;
+            try {
+                next = singleTransformPass(current, className, pass == 1);
+            } finally {
+                currentPassSuper.remove();
+            }
             totalPassesPerformed.incrementAndGet();
 
             if (pass == 1) {
@@ -4636,6 +4905,12 @@ public class RetromodTransformer implements ClassFileTransformer {
                 this::srgMethodName, this::srgFieldName);
     }
 
+    /** Gives a Forge 1.18 render properties class the methods of the client extensions that replaced it, while it still names the old interface. */
+    private byte[] legacyRenderPropertiesPrePass(byte[] classBytes) {
+        if (!postProcessFlags.contains(com.retromod.shim.forge.LegacyRenderPropertiesBridge.FLAG)) return classBytes;
+        return com.retromod.shim.forge.LegacyRenderPropertiesBridge.apply(classBytes, currentJarClassBytesProvider());
+    }
+
     /** Rewrites the weighted list calls whose meaning depended on the old list type, while that type is still named. */
     private byte[] legacyWeightedListPrePass(byte[] classBytes) {
         if (!postProcessFlags.contains(com.retromod.shim.common.LegacyWeightedListPrePass.FLAG)) return classBytes;
@@ -4686,6 +4961,7 @@ public class RetromodTransformer implements ClassFileTransformer {
      * regardless of how many iterative passes it needed.
      */
     private byte[] postProcess(byte[] stableBytes, String className) {
+        String modSourceVersion = modSourceVersion();
         byte[] repaired = normalizeEmbeddedShimCalls(stableBytes);
         // After the loop, so the check names the redirected type and is rewritten once.
         repaired = InstanceofHelperAdapter.apply(repaired, instanceofHelpers);
@@ -4788,14 +5064,33 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (syntheticClasses.containsKey(com.retromod.shim.common.EntityTypeBuildKeyAdapter.BRIDGE)) {
             repaired = com.retromod.shim.common.EntityTypeBuildKeyAdapter.apply(repaired, currentJarRegistryIds());
         }
+        // Only where the old model-view stack or tesselator calls are rebuilt: the old drawing code they run skips itself on a missing member.
+        if (postProcessFlags.contains(com.retromod.shim.common.LegacyDrawGuard.FLAG)) {
+            repaired = com.retromod.shim.common.LegacyDrawGuard.apply(repaired);
+        }
+        // Only where an old Forge or NeoForge mod reaches a 1.21 or newer host: client code that names a member the host lacks skips itself.
+        if (postProcessFlags.contains(com.retromod.shim.common.LegacyMissingMemberGuard.FLAG)) {
+            repaired = com.retromod.shim.common.LegacyMissingMemberGuard.apply(repaired, syntheticClasses::containsKey);
+        }
+        // Only on 1.21 to 1.21.11: old four-float model draw calls, and on 1.21 and 1.21.1 an old model's int draw.
+        if (postProcessFlags.contains(com.retromod.shim.common.LegacyModelDrawBridge.FLAG)) {
+            repaired = com.retromod.shim.common.LegacyModelDrawBridge.apply(repaired,
+                    postProcessFlags.contains(com.retromod.shim.common.LegacyModelDrawBridge.OVERRIDE_FLAG));
+        }
         // Only where the old model bases are rebuilt: an old model's root() and renderToBuffer, which the host made final.
         if (postProcessFlags.contains(com.retromod.shim.common.LegacyOldModelsBridge.FLAG)) {
             repaired = com.retromod.shim.common.LegacyOldModelsBridge.renameFinalOverrides(repaired, currentJarClassBytesProvider());
+        }
+        // Only where the host left FallingBlock's dust color abstract: an old falling block gets the old plain color.
+        if (postProcessFlags.contains(com.retromod.shim.common.LegacyFallingBlockBridge.DUST_FLAG)) {
+            repaired = com.retromod.shim.common.LegacyFallingBlockBridge.addDustColor(repaired);
         }
         // Only on hosts from 1.21.2, where chest boats stopped being Boats.
         if (postProcessFlags.contains(com.retromod.shim.common.LegacyBoatReceiverAdapter.FLAG)) {
             repaired = com.retromod.shim.common.LegacyBoatReceiverAdapter.apply(repaired);
         }
+        // Only on hosts from 1.21.2, where container minecarts lost the constructor that took a position.
+        repaired = com.retromod.shim.common.LegacyMinecartConstructorBridge.apply(repaired, postProcessFlags);
         // Only when a 1.21.1 to 1.21.2 shim registered the helper, so newer mods are untouched.
         if (syntheticClasses.containsKey(
                 com.retromod.shim.common.LegacyBlockApiSynthetic.INTERNAL)) {
@@ -4884,6 +5179,10 @@ public class RetromodTransformer implements ClassFileTransformer {
             repaired = com.retromod.shim.forge.LegacyLivingTickAdapter.apply(repaired);
             repaired = com.retromod.shim.forge.LegacyLazyLambdaAdapter.apply(repaired);
         }
+        // Only where the shield event bridge is registered: a migrated listener skips the unblocked hits Forge never posted.
+        if (syntheticClasses.containsKey(com.retromod.shim.forge.LegacyShieldBlockEventBridge.HELPER)) {
+            repaired = com.retromod.shim.forge.LegacyShieldBlockEventBridge.guardListeners(repaired, modSourceVersion);
+        }
         // Only where the Forge event API shim embedded the result stand-in, which is NeoForge only.
         if (syntheticClasses.containsKey(com.retromod.shim.forge.LegacyEventResultAdapter.RESULT)) {
             repaired = com.retromod.shim.forge.LegacyEventResultAdapter.apply(repaired);
@@ -4901,6 +5200,13 @@ public class RetromodTransformer implements ClassFileTransformer {
         repaired = com.retromod.shim.common.LegacySynchedEntityDataMixinRepair.apply(repaired);
         // GUI override repair matches Mojang descriptors and proven post-remap base classes.
         repaired = com.retromod.shim.common.LegacyGuiOverrideAdapter.apply(repaired);
+        // Only where the pose stack GUI bridge registered its screen helper (26.1+): an old screen's own render.
+        if (syntheticClasses.containsKey(com.retromod.shim.common.LegacyPoseScreenAdapter.HELPER)) {
+            repaired = com.retromod.shim.common.LegacyPoseScreenAdapter.apply(repaired);
+        }
+        // Old widget click, release and drag overrides and calls, and old tooltip component heights and images.
+        repaired = com.retromod.shim.common.LegacyWidgetInputAdapter.apply(repaired, limitVersion());
+        repaired = com.retromod.shim.common.LegacyTooltipComponentAdapter.apply(repaired, limitVersion());
         // Only where the 26.x GUI bridge is registered: old pose() and text-selection calls, then old widget overrides.
         if (postProcessFlags.contains(com.retromod.shim.common.LegacyGuiExtractBridge.FLAG)) {
             repaired = com.retromod.shim.common.LegacyGuiCallAdapter.apply(repaired);
@@ -4947,6 +5253,13 @@ public class RetromodTransformer implements ClassFileTransformer {
         // Only on NeoForge 21.2 to 26.2, whose furnaces call the fuel values form of an item's burn time.
         if (postProcessFlags.contains(com.retromod.shim.common.LegacyBurnTimeOverrideAdapter.FLAG)) {
             repaired = com.retromod.shim.common.LegacyBurnTimeOverrideAdapter.apply(repaired, limitVersion());
+        }
+        // Only where the vanilla gap bridge set a flag: old furnace burn time overrides and the GUI frame old tooltips use.
+        repaired = com.retromod.shim.common.LegacyVanillaGapsAdapters.apply(repaired, postProcessFlags::contains, limitVersion());
+        // Only on a Forge-family 26.x host whose armor and disguise hooks changed shape: old extensions and items get the new ones.
+        if (com.retromod.shim.forge.LegacyArmorOverrideAdapter.enabled(postProcessFlags::contains)) {
+            repaired = com.retromod.shim.forge.LegacyArmorOverrideAdapter.apply(repaired, postProcessFlags::contains,
+                    RetromodTransformer::readShippedClassRemapped);
         }
         // Only on hosts from 26.3, whose pack suppliers open metadata and resource streams instead of single packs.
         if (postProcessFlags.contains(com.retromod.shim.common.LegacyPackSupplierAdapter.FLAG)) {
@@ -5097,9 +5410,18 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (syntheticClasses.containsKey(com.retromod.shim.forge.LegacyRandomSourceAdapter.VIEW)) {
             repaired = com.retromod.shim.forge.LegacyRandomSourceAdapter.apply(
                     repaired, this, currentJarClassBytesProvider());
+            // A mod built before 1.19 passes a Random to calls, overrides and method references that now take a RandomSource.
+            if (builtBefore("1.19")) {
+                repaired = com.retromod.shim.forge.LegacyRandomCallAdapter.apply(repaired, this);
+            }
         }
-        // 1.20 made Entity.level, maxUpStep, and onGround private; older mods use them directly.
-        if (syntheticClasses.containsKey(com.retromod.shim.forge.LegacyRandomSourceAdapter.VIEW)
+        // 1.20 made Entity.level, maxUpStep, and onGround private; older mods use them directly. A newer mod that opened
+        // the field itself keeps its access, and a mod that names no version takes it only where Forge asked for that.
+        String entityFieldsBuilt = limitVersion();
+        boolean olderEntityFields = entityFieldsBuilt != null
+                ? RetromodVersion.compareMcVersions(entityFieldsBuilt, "1.20") < 0
+                : postProcessFlags.contains(com.retromod.shim.forge.LegacyEntityPrivateFieldAdapter.UNKNOWN_VERSION_FLAG);
+        if (olderEntityFields && syntheticClasses.containsKey(com.retromod.shim.forge.LegacyRandomSourceAdapter.VIEW)
                 && RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "1.20") >= 0) {
             repaired = com.retromod.shim.forge.LegacyEntityPrivateFieldAdapter.apply(
                     repaired, this, currentJarClassBytesProvider());
@@ -5142,6 +5464,12 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (openedFinals != null && inCurrentJar(repaired)) {
             repaired = com.retromod.shim.common.HostFinalOverrideAdapter.apply(repaired, this::finalOverrideShape,
                     openedFinals);
+        }
+        // After every adapter that rewrites a stand-in call more usefully. A class Retromod generates or the mod or one of
+        // its libraries ships is not the host's, so a call on it is left alone.
+        if (!standInTypes.isEmpty()) {
+            repaired = com.retromod.shim.common.StandInCallFallback.apply(repaired, standInTypes, standInResults,
+                    owner -> syntheticClasses.containsKey(owner) || shippedByJarOrLibrary(owner));
         }
         repaired = com.retromod.shim.fabric.LegacyFabricItemIdRepair
                 .apply(repaired, className);
@@ -6963,6 +7291,9 @@ public class RetromodTransformer implements ClassFileTransformer {
             // Check if superclass needs to be rewritten (class-to-interface polyfill)
             if (superName != null && !superclassRedirects.isEmpty()) {
                 SuperclassRedirect redirect = superclassRebase(superName, writtenSuperName);
+                if (redirect != null && currentClassIsMixin.get() && rebasesSkippingMixins.contains(superName)) {
+                    redirect = null;
+                }
                 if (redirect != null && isLegacyBaseSaturated(redirect.newSuperclass())) {
                     LOGGER.warn("Not rebasing {} onto the saturated base {}; leaving {} in place so "
                             + "the failure names the removed class instead of failing verification.",
@@ -7178,6 +7509,31 @@ public class RetromodTransformer implements ClassFileTransformer {
                 sb.append(c);
                 i++;
             }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * The descriptor a redirect's alias is keyed on. It ignores the limit to newer mods: registration happens before
+     * any mod is known, an alias only adds a key, and a mod that keeps the old names still matches the original key.
+     */
+    private String resolveAliasDescriptor(String descriptor) {
+        if (classRedirects.isEmpty() || descriptor.indexOf('L') < 0) return descriptor;
+        StringBuilder sb = new StringBuilder(descriptor.length());
+        int i = 0;
+        while (i < descriptor.length()) {
+            char c = descriptor.charAt(i);
+            int end = c == 'L' ? descriptor.indexOf(';', i) : -1;
+            if (end < 0) {
+                sb.append(c);
+                i++;
+                continue;
+            }
+            String className = descriptor.substring(i + 1, end);
+            String renamed = classRedirects.get(className);
+            boolean kept = renamed == null || keepsOldNameBesidesFloor(className, transformedJarDefines);
+            sb.append('L').append(kept ? className : renamed).append(';');
+            i = end + 1;
         }
         return sb.toString();
     }
@@ -8182,6 +8538,10 @@ public class RetromodTransformer implements ClassFileTransformer {
             }
             // A redirect for mods older than this one leaves its method references as written too.
             if (target != null && skipsCurrentMod(key)) target = null;
+            // An instance method reference keeps the host method that shares its key with a removed static one.
+            if (target != null && instance && keepsInstanceCall(Opcodes.INVOKEVIRTUAL, h.getOwner(), h.getName(), h.getDesc())) {
+                target = null;
+            }
             if (target == null) {
                 if (tag == Opcodes.H_INVOKEINTERFACE && classShimTargets.contains(h.getOwner())) {
                     return new org.objectweb.asm.Handle(Opcodes.H_INVOKEVIRTUAL,
@@ -8525,6 +8885,10 @@ public class RetromodTransformer implements ClassFileTransformer {
             // as in inheritedMethodTarget. A newer mod calls the static method that replaced an instance
             // one under the same name, as with Forge 26.2's ModLoader.addWarning.
             if (target != null && opcode == Opcodes.INVOKESTATIC && takesReceiverAsFirstArgument(target, descriptor)) {
+                target = null;
+            }
+            // The reverse: an instance call keeps the host method that shares its key with a removed static one.
+            if (target != null && keepsInstanceCall(opcode, owner, name, descriptor)) {
                 target = null;
             }
             if (target == null) {
@@ -9318,6 +9682,8 @@ public class RetromodTransformer implements ClassFileTransformer {
     // These sets stay empty while the runtime is off, so every admission check returns at once.
 
     private final Set<String> claimedTypes = ConcurrentHashMap.newKeySet();
+    /** Interfaces whose place in implements lists the runtime owns; calls keyed on them stay open to other registrations. */
+    private final Set<String> claimedImplements = ConcurrentHashMap.newKeySet();
     private final Set<RedirectKey> claimedMembers = ConcurrentHashMap.newKeySet();
     /** {@code owner#name} for every claimed method and field, for the name-only tables. */
     private final Set<String> claimedMemberNames = ConcurrentHashMap.newKeySet();
@@ -9367,6 +9733,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         Objects.requireNonNull(key, "key");
         switch (key.kind()) {
             case TYPE -> claimedTypes.add(key.owner());
+            case IMPLEMENTS -> claimedImplements.add(key.owner());
             case METHOD, FIELD -> {
                 claimedMembers.add(key);
                 claimedMemberNames.add(key.owner() + "#" + key.name());
@@ -9391,6 +9758,8 @@ public class RetromodTransformer implements ClassFileTransformer {
         suppressedKeys.remove(key);
         if (key.kind() == RedirectKey.Kind.TYPE) {
             claimedTypes.remove(key.owner());
+        } else if (key.kind() == RedirectKey.Kind.IMPLEMENTS) {
+            claimedImplements.remove(key.owner());
         } else if (claimedMembers.remove(key)) {
             String name = key.owner() + "#" + key.name();
             if (claimedMembers.stream().noneMatch(k -> name.equals(k.owner() + "#" + k.name()))) {
@@ -9434,7 +9803,15 @@ public class RetromodTransformer implements ClassFileTransformer {
     }
 
     private boolean nothingClaimed() {
-        return claimedTypes.isEmpty() && claimedMembers.isEmpty();
+        return claimedTypes.isEmpty() && claimedImplements.isEmpty() && claimedMembers.isEmpty();
+    }
+
+    /** Whether a replacement of interface {@code iface} in implements lists may proceed. */
+    private boolean admitsImplements(String iface) {
+        if (nothingClaimed() || inOwnedScope() || iface == null) return true;
+        if (!claimedImplements.contains(iface)) return true;
+        LOGGER.debug("Ignored implements list registration for {}: the loader API runtime owns it", iface);
+        return false;
     }
 
     /** Whether a registration keyed on type {@code owner} may proceed. */
@@ -9494,6 +9871,9 @@ public class RetromodTransformer implements ClassFileTransformer {
                 lambdaAdapters.keySet().removeIf(k -> k.startsWith(owner + "#"));
                 classRedirects.remove(owner);
                 legacyOnlyClassRedirects.remove(owner);
+                knownVersionClassRedirects.remove(owner);
+                newerOnlyClassRedirects.remove(owner);
+                superKeepingClassRedirects.remove(owner);
                 libraryYieldingClassRedirects.remove(owner);
                 implementedInterfaceRewrites.remove(owner);
                 legacyOnlyInterfaceRewrites.remove(owner);
@@ -9528,6 +9908,10 @@ public class RetromodTransformer implements ClassFileTransformer {
                 String name = key.name();
                 purgeFields(k -> k.owner().equals(owner) && k.name().equals(name));
             }
+            case IMPLEMENTS -> {
+                implementedInterfaceRewrites.remove(owner);
+                legacyOnlyInterfaceRewrites.remove(owner);
+            }
         }
         // Cached views of the tables must be rebuilt from what is left.
         classRedirectsVersion.incrementAndGet();
@@ -9549,6 +9933,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         }
         wrappingMethodRedirects.removeIf(matches);
         legacyOnlyRedirects.keySet().removeIf(matches);
+        staticCallRedirects.removeIf(matches);
         neutralizedMethods.removeIf(matches);
         argDropRedirects.keySet().removeIf(matches);
         convertingRedirects.keySet().removeIf(matches);
@@ -9625,6 +10010,44 @@ public class RetromodTransformer implements ClassFileTransformer {
     
     public Map<String, String> getClassRedirects() {
         return Collections.unmodifiableMap(classRedirects);
+    }
+
+    /**
+     * The class redirects the current mod takes: every one except those its version limits, its own library, or a
+     * kept superclass hold back. A pass that reads redirects outside the remapper uses this, so it agrees with what
+     * the remapper writes for the same mod. It is a live view, read when asked.
+     */
+    public Map<String, String> getClassRedirectsForCurrentMod() {
+        return new CurrentModClassRedirects();
+    }
+
+    /** {@link #getClassRedirectsForCurrentMod}: lookups go through the same check the remapper makes. */
+    private final class CurrentModClassRedirects extends java.util.AbstractMap<String, String> {
+        @Override
+        public String get(Object key) {
+            return key instanceof String name ? takenRedirect(name) : null;
+        }
+
+        @Override
+        public boolean containsKey(Object key) {
+            return get(key) != null;
+        }
+
+        @Override
+        public Set<Map.Entry<String, String>> entrySet() {
+            Map<String, String> taken = new HashMap<>();
+            for (String name : classRedirects.keySet()) {
+                String target = takenRedirect(name);
+                if (target != null) taken.put(name, target);
+            }
+            return Collections.unmodifiableSet(taken.entrySet());
+        }
+    }
+
+    /** The class {@code name} becomes for the current mod, or null when it has no redirect the mod takes. */
+    private String takenRedirect(String name) {
+        String renamed = classRedirects.get(name);
+        return renamed == null || keepsOldName(name) ? null : renamed;
     }
 
     /**

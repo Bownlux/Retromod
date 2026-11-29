@@ -126,7 +126,7 @@ class ModResourceMigrationsTest {
                 "trim material palettes",
                 "nested resource pack textures", "Forge data namespaces", "legacy worldgen features",
                 "legacy registry entries", "legacy number providers", "data content",
-                "item definitions", "key category names", "renamed vanilla tags", "26.3 worldgen folders",
+                "item definitions", "Forge model names on NeoForge", "key category names", "renamed vanilla tags", "26.3 worldgen folders",
                 "mod pack metadata", "data load gate", "dangling recipe advancements"), names);
     }
 

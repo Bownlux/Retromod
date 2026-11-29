@@ -62,6 +62,113 @@ public final class LegacyForgeHooksBridge {
         registerRedirects(transformer, hostHasClass.test(TIER));
     }
 
+    static final String FORGE_HOOKS_CLIENT = "net/minecraftforge/client/ForgeHooksClient";
+    static final String CLIENT_HOOKS = "net/neoforged/neoforge/client/ClientHooks";
+    static final String GUI_FAR_PLANE = "getGuiFarPlane";
+    static final String GUI_FAR_PLANE_DESC = "()F";
+    static final String CLIENT_HOOK_READS = com.retromod.shim.common.RebuiltApiClasses.ROOT + "forge/client/LegacyForgeClientHooks";
+    private static final int PUBLIC_STATIC = Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC;
+
+    /** Sends each {@code ForgeHooksClient} call to the host's public static {@code ClientHooks} method of the same name and descriptor. */
+    public static void registerClientHooks(RetromodTransformer transformer,
+            java.util.function.Function<String, org.objectweb.asm.tree.ClassNode> host) {
+        org.objectweb.asm.tree.ClassNode hooks = host.apply(CLIENT_HOOKS);
+        if (hooks == null) return;
+        boolean hasFarPlane = false;
+        for (org.objectweb.asm.tree.MethodNode method : hooks.methods) {
+            // NeoForge renamed the class and kept most hooks as they were. A reshaped hook, such as the armor texture one,
+            // matches no old call here, so the class is not renamed whole.
+            if ((method.access & PUBLIC_STATIC) != PUBLIC_STATIC) continue;
+            transformer.registerMethodRedirect(FORGE_HOOKS_CLIENT, method.name, method.desc, CLIENT_HOOKS, method.name, method.desc);
+            hasFarPlane |= method.name.equals(GUI_FAR_PLANE) && method.desc.equals(GUI_FAR_PLANE_DESC);
+        }
+        // NeoForge 1.21.11 and 26.x dropped the GUI far plane read, which old GUI and overlay code still calls.
+        if (!hasFarPlane) registerRebuiltGuiFarPlane(transformer, FORGE_HOOKS_CLIENT);
+        // The old armor texture hook asked the item's own override, then fell back; NeoForge's takes an armor layer instead.
+        // The 26.x armor bridge uses the same rebuilt read, which names Identifier, so hosts before 1.21.11 get a renamed copy.
+        com.retromod.shim.common.RebuiltApiClasses.registerTree(transformer, LegacyArmorHooksBridge.TEXTURES,
+                com.retromod.shim.common.RebuiltApiClasses.idNames());
+        transformer.registerMethodRedirect(FORGE_HOOKS_CLIENT, "getArmorTexture", LegacyArmorHooksBridge.OLD_HOOKS_TEXTURE,
+                LegacyArmorHooksBridge.TEXTURES, "hooksTexture", LegacyArmorHooksBridge.OLD_HOOKS_TEXTURE);
+    }
+
+    /**
+     * Forge hooks NeoForge kept with the same descriptor and meaning in another class or under another name:
+     * old owner, old name, new owner, new name.
+     */
+    static final String[][] MOVED_HOOKS = {
+            // A fluid's still, flowing and overlay sprites at a position; NeoForge 26.x has no sprite cache.
+            {FORGE_HOOKS_CLIENT, "getFluidSprites", "net/neoforged/neoforge/client/textures/FluidSpriteCache", "getFluidSprites"},
+            // Posts the creative tab contents event; NeoForge 26.x dropped the tab key, so only the old shape moves.
+            {FORGE_HOOKS_CLIENT, "onCreativeModeTabBuildContents", "net/neoforged/neoforge/event/EventHooks", "onCreativeModeTabBuildContents"},
+            // Whether a crop may grow, then the grown notice.
+            {FORGE_HOOKS, "onCropsGrowPre", COMMON_HOOKS, "canCropGrow"},
+            {FORGE_HOOKS, "onCropsGrowPost", COMMON_HOOKS, "fireCropGrowPost"},
+    };
+
+    /** Sends each moved hook to the public static method of its new name on this host, matched by the host's descriptor. */
+    public static void registerMovedHooks(RetromodTransformer transformer,
+            java.util.function.Function<String, org.objectweb.asm.tree.ClassNode> host) {
+        for (String[] move : MOVED_HOOKS) {
+            org.objectweb.asm.tree.ClassNode owner = host.apply(move[2]);
+            if (owner == null) continue;
+            for (org.objectweb.asm.tree.MethodNode method : owner.methods) {
+                if ((method.access & PUBLIC_STATIC) != PUBLIC_STATIC || !method.name.equals(move[3])) continue;
+                transformer.registerMethodRedirect(move[0], move[1], method.desc, move[2], move[3], method.desc);
+            }
+        }
+    }
+
+    /** Forge 26.2 and newer dropped {@code ForgeHooksClient.getGuiFarPlane()}, while the class itself stays. */
+    public static void registerForgeGuiFarPlane(RetromodTransformer transformer) {
+        registerForgeGuiFarPlane(transformer, com.retromod.core.ClassResourceInspector::read);
+    }
+
+    static void registerForgeGuiFarPlane(RetromodTransformer transformer,
+            java.util.function.Function<String, org.objectweb.asm.tree.ClassNode> host) {
+        if (ForgeHostMembers.lacksMethod(FORGE_HOOKS_CLIENT, GUI_FAR_PLANE, GUI_FAR_PLANE_DESC, ForgeHostShape.FIRST_CHECKED_VERSION, host)) {
+            registerRebuiltGuiFarPlane(transformer, FORGE_HOOKS_CLIENT);
+        }
+    }
+
+    /** Sends {@code owner.getGuiFarPlane()}, Forge's or NeoForge 1.21.1's, to the rebuilt read. */
+    public static void registerRebuiltGuiFarPlane(RetromodTransformer transformer, String owner) {
+        com.retromod.shim.common.RebuiltApiClasses.registerTree(transformer, CLIENT_HOOK_READS);
+        transformer.registerMethodRedirect(owner, GUI_FAR_PLANE, GUI_FAR_PLANE_DESC, CLIENT_HOOK_READS, GUI_FAR_PLANE, GUI_FAR_PLANE_DESC);
+    }
+
+    static final String BURN_TIME_DESC = "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/crafting/RecipeType;)I";
+    static final String FORGE_BURN_TIMES = com.retromod.shim.common.RebuiltApiClasses.ROOT + "forge/common/LegacyForgeBurnTimes";
+
+    /** Forge 26.2 dropped {@code ForgeHooks.getBurnTime}; the fuel values' Forge-patched read does the same work. */
+    public static void registerForgeBurnTime(RetromodTransformer transformer) {
+        if (!ForgeHostMembers.lacksMethod(FORGE_HOOKS, "getBurnTime", BURN_TIME_DESC, ForgeHostShape.FIRST_CHECKED_VERSION)) return;
+        // 26.3 moved fuel into an item component and dropped FuelValues, so the rebuilt read uses the component.
+        boolean fuelValues = com.retromod.core.ClassResourceInspector.read(FORGE_HOOKS) != null
+                ? com.retromod.core.ClassResourceInspector.exists("net/minecraft/world/level/block/entity/FuelValues")
+                : com.retromod.core.RetromodVersion.compareMcVersions(com.retromod.core.RetromodVersion.TARGET_MC_VERSION, "26.3") < 0;
+        if (!fuelValues) {
+            registerStackBurnTime(transformer);
+            return;
+        }
+        com.retromod.shim.common.RebuiltApiClasses.registerTree(transformer, FORGE_BURN_TIMES);
+        transformer.registerMethodRedirect(FORGE_HOOKS, "getBurnTime", BURN_TIME_DESC, FORGE_BURN_TIMES, "getBurnTime", BURN_TIME_DESC);
+    }
+
+    static final String FORGE_STACK = "net/minecraftforge/common/extensions/IForgeItemStack";
+    static final String COMPONENT_BURN_TIMES = com.retromod.shim.common.RebuiltApiClasses.ROOT + "forge/common/LegacyForgeComponentBurnTimes";
+
+    /** Forge 26.3 keeps the item's own burn time behind {@code stack.getBurnTime(type)} and the rest in the fuel component. */
+    static void registerStackBurnTime(RetromodTransformer transformer) {
+        String read = "(Lnet/minecraft/world/item/crafting/RecipeType;)I";
+        org.objectweb.asm.tree.ClassNode stack = com.retromod.core.ClassResourceInspector.read(FORGE_STACK);
+        boolean hasRead = stack != null ? stack.methods.stream().anyMatch(m -> m.name.equals("getBurnTime") && m.desc.equals(read))
+                : com.retromod.core.RetromodVersion.compareMcVersions(com.retromod.core.RetromodVersion.TARGET_MC_VERSION, "26.3") >= 0;
+        if (!hasRead) return;
+        com.retromod.shim.common.RebuiltApiClasses.registerTree(transformer, COMPONENT_BURN_TIMES);
+        transformer.registerMethodRedirect(FORGE_HOOKS, "getBurnTime", BURN_TIME_DESC, COMPONENT_BURN_TIMES, "getBurnTime", BURN_TIME_DESC);
+    }
+
     /** Unconditional registration for transform-shape tests. */
     static void registerRedirects(RetromodTransformer transformer, boolean tierCheck) {
         transformer.registerSyntheticClass(HELPER, generateHelper(tierCheck));

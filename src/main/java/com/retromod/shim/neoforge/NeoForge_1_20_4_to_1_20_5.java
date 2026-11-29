@@ -17,6 +17,8 @@ public class NeoForge_1_20_4_to_1_20_5 implements VersionShim {
 
     @Override
     public void registerRedirects(RetromodTransformer transformer) {
+        // Single vanilla members later hosts removed, each rebuilt where the host lacks it; the first chain here registers them.
+        com.retromod.shim.common.LegacyVanillaGapsOlderHosts.register(transformer);
         // 1.20.5 split Properties.copy into ofFullCopy and ofLegacyCopy; the legacy one copies what copy did.
         com.retromod.shim.common.LegacyBlockPropertiesBridge.register(transformer);
         com.retromod.shim.forge.LegacyEntityTemplateAdapter.register(transformer);
@@ -56,6 +58,8 @@ public class NeoForge_1_20_4_to_1_20_5 implements VersionShim {
         com.retromod.shim.common.LegacyDispenserBridge.register(transformer);
         com.retromod.shim.common.LegacyToolItemBridge.register(transformer);
         com.retromod.shim.common.Legacy1205MemberBridge.register(transformer);
+        // 1.20.5 made the model-view stack a Matrix4fStack; old code gets a PoseStack over it.
+        com.retromod.shim.common.LegacyRenderAccessBridge.registerOldModelView(transformer);
         // 1.20.5 priced trades in item costs, so the old item stack trade constructors are gone.
         com.retromod.shim.common.LegacyMerchantOfferBridge.register(transformer);
         // 1.20.5 also replaced the Gson loot serializers that custom loot functions and conditions used.

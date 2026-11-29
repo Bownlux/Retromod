@@ -103,11 +103,8 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
             "net/minecraft/world/level/BlockAndTintGetter",
             "net/minecraft/client/renderer/block/BlockAndTintGetter");
 
-        // ItemNameBlockItem folded into BlockItem in 26.x; same (Block, Item.Properties)
-        // ctor, so an extending mod loads. Place-time custom naming is lost.
-        transformer.registerClassRedirect(
-            "net/minecraft/world/item/ItemNameBlockItem",
-            "net/minecraft/world/item/BlockItem");
+        // ItemNameBlockItem, gone since 1.21.2: a block item with the same constructor, named after itself.
+        LegacyItemNameBlockItemBridge.register(transformer);
 
         // ResourceKey.location() -> identifier() in 26.x. A method rename, not a redirect:
         // the call site is a method reference (ResourceKey::location in Resourceful Lib's
@@ -204,13 +201,31 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
         LegacyQuadGettersBridge.register(transformer);
         LegacyOptionsBridge.register(transformer);
         LegacyGameDataShapesBridge.register(transformer);
+        // 1.20.2 made LootContext.Builder.create take an Optional table id.
+        LegacyLootContextCreateBridge.register(transformer);
         LegacyClientGapsBridge.register(transformer);
         LegacyScatteredMembersBridge.register(transformer);
+        // Window, screen click, list, option range and tooltip members old GUI mods call.
+        LegacyGuiMembersBridge.register(transformer);
+        // Old text draws, buffer-source graphics and sprite lookups, rebuilt on 26.x render classes.
+        LegacyStandInCallsBridge.register(transformer);
+        // Item transforms on a pose stack, prefixed dynamic textures, the culled translucent type and the blend equation.
+        LegacyRenderGapsBridge.register(transformer);
+        // Old shader program and uniform members, which link to inert stand-ins.
+        LegacyShaderMembersBridge.register(transformer);
         // Members 1.20.1 mods call that later versions removed: respawn points, game profiles, portal targets.
         Legacy1201MemberBridge.register(transformer);
+        // Registry tags, structure lookups, curses, permission levels and other calls 1.20.1 and 1.21.1 mods make.
+        LegacyGameplayCallsBridge.register(transformer);
+        // Command feedback, item comparison, skins and other members mods for 1.19.4 and older call.
+        LegacyEraCallsBridge.register(transformer);
         // Removed members the big content mods call, rebuilt on their replacements.
         LegacyContentCallsBridge.register(transformer);
+        // Single members that kept otherwise clean mods from linking: reach, food, packs, attacks, toasts and screens.
+        LegacyVanillaGapsBridge.register(transformer);
         LegacyDepthBlendBridge.registerDepthState(transformer);
+        // 26.1 also replaced the pipeline builder's blend shortcut, which 26.2's bridge already adapted.
+        LegacyRenderPipelineBuilderBridge.registerBlend(transformer);
         // The chunk's moved flag, the spawn entry codec and the villager type constants, for every loader on 26.1.
         LegacyWorldgenMembersBridge.registerOlder(transformer);
 
@@ -813,7 +828,8 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
                     "(" + level + "DDD)V", "(" + level + "DDD" + sprite + ")V");
             t.registerSuperConstructorRedirect(owner,
                     "(" + level + "DDDDDD)V", "(" + level + "DDDDDD" + sprite + ")V");
-            t.registerMethodRedirect(owner, "pickSprite",
+            // A particle's own constructor or provider names its class as the owner, as Lootr's chest particles do.
+            t.registerInheritedMethodRedirect(owner, "pickSprite",
                     "(Lnet/minecraft/client/particle/SpriteSet;)V",
                     poly, "pickSprite", "(Ljava/lang/Object;Ljava/lang/Object;)V");
         }
@@ -1369,7 +1385,12 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
     /** The ListTag getters 1.21.5 turned into Optional getters, each taking an int index. */
     static final List<NbtLookupCall> LIST_LOOKUPS = List.of(
             new NbtLookupCall("getString", "method_10608", "Ljava/lang/String;", "listGetString"),
-            new NbtLookupCall("getInt", "method_10600", "I", "listGetInt"));
+            new NbtLookupCall("getInt", "method_10600", "I", "listGetInt"),
+            new NbtLookupCall("getFloat", "method_10604", "F", "listGetFloat"),
+            new NbtLookupCall("getDouble", "method_10611", "D", "listGetDouble"),
+            // ListTag.getIntArray took a new intermediary id in 1.17; mods built for 1.16.5 still carry the old one.
+            new NbtLookupCall("getIntArray", "method_36111", "[I", "listGetIntArray"),
+            new NbtLookupCall("getIntArray", "method_10610", "[I", "listGetIntArray"));
 
     /** The NumericTag getters 1.21.5 renamed when it made NumericTag an interface; intermediary kept their ids. */
     static final List<NbtLookupCall> NUMERIC_LOOKUPS = List.of(

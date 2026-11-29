@@ -37,7 +37,10 @@ public class Forge_1_19_4_to_1_20 implements VersionShim {
                     "(" + material + extra + ")L" + properties + ";",
                     properties, "of", "()L" + properties + ";");
         }
-        transformer.registerStaticFieldNuller("net/minecraft/world/level/material/Material");
+        // On 26.1 and newer the vanilla gap bridge rebuilds Material, so its constants are real there.
+        if (!com.retromod.core.RetromodVersion.isUnobfuscatedTarget(com.retromod.core.RetromodVersion.TARGET_MC_VERSION)) {
+            transformer.registerStaticFieldNuller("net/minecraft/world/level/material/Material");
+        }
         transformer.registerClassRedirect(
             "net/minecraft/world/level/material/MaterialColor",
             "net/minecraft/world/level/material/MapColor"
@@ -48,6 +51,9 @@ public class Forge_1_19_4_to_1_20 implements VersionShim {
             "net/minecraft/world/level/storage/loot/LootContext$Builder",
             "net/minecraft/world/level/storage/loot/LootParams$Builder"
         );
+        // 1.20 kept a LootContext.Builder that builds a context from those params, which mods from 1.20 on and
+        // Retromod's own rebuilt classes call, so only older mods take the rename.
+        transformer.limitClassRedirectToModsBefore("net/minecraft/world/level/storage/loot/LootContext$Builder", "1.20");
         // Forge 1.20 replaced LivingSetAttackTargetEvent with LivingChangeTargetEvent, which
         // calls the target getNewTarget. A listener for the old event failed to register, and
         // Forge then rejected every automatic subscriber in the mod.

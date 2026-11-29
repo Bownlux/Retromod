@@ -57,6 +57,9 @@ import com.retromod.testmod.tests.Test84RefmapFollowsHandler;
 import com.retromod.testmod.tests.Test85RenamedMixinTarget;
 import com.retromod.testmod.tests.Test86OldGuiDrawing;
 import com.retromod.testmod.tests.Test89KeyBindingSubclass;
+import com.retromod.testmod.tests.Test91FollowOwnerGoal;
+import com.retromod.testmod.tests.Test94OldFabricBakedModel;
+import com.retromod.testmod.tests.Test95FabricBakedModelOnHost;
 import com.retromod.testmod.tests.Test27OwnOverrideMob;
 import com.retromod.testmod.tests.Test28LegacyProcedureMembers;
 import com.retromod.testmod.tests.Test29OwnDamageOverride;
@@ -140,11 +143,13 @@ public final class TestRunner {
         all.add(new Test81OwnLibraryCopy());
         all.add(new Test84RefmapFollowsHandler());
         all.add(new Test85RenamedMixinTarget());
+        all.add(new Test91FollowOwnerGoal());
         // Asked during client init, where a 26.x game has no model manager yet; baked again at world join.
         all.add(new Test67EarlyEntityModels());
         // These register content, so they have to run before the registries freeze after initialization.
         all.add(new Test32CrossClassRegistryId());
         all.add(new Test33EntityTypeBuildKey());
+        all.add(new Test94OldFabricBakedModel());
         return List.copyOf(all);
     }
 
@@ -174,6 +179,8 @@ public final class TestRunner {
         // The rebuilt armor trim atlas is uploaded once the client has loaded its own atlases.
         all.add(new Test31LegacyTrimAtlas());
         all.add(Test67EarlyEntityModels.bakesInWorld());
+        // Block models are loaded once a world is joined, and the old model reached them through a model resolver.
+        all.add(new Test95FabricBakedModelOnHost());
         return List.copyOf(all);
     }
 

@@ -89,6 +89,8 @@ public class RetromodTestModNeoForge {
         if (FMLEnvironment.dist.isClient()) ItemPropertyCase.register(modBus);
         // A mixin on a method 26.1 renamed, as many client mods hook resizeDisplay(). Client only.
         if (FMLEnvironment.dist.isClient()) RenamedMixinTargetCase.register();
+        // A first-person arm redirect in the 1.21.9 shape must still apply on 26.3's split renderer (#390).
+        if (FMLEnvironment.dist.isClient()) FirstPersonArmMixinCase.register();
         // Lootr's trigger shape: it implements CriterionTrigger and keeps its own listeners, which 26.2 removed.
         ListenerTriggerCase.register(modBus);
         // A loot function and condition type and a structure processor type, which 26.1 and 26.2 turned into map codec
@@ -148,6 +150,8 @@ public class RetromodTestModNeoForge {
                 serverResult(() -> LegacyEffectTickCase.run(level)));
         LOG.info("{} registry(key) and an entity's getServer() on a running server: {}", PREFIX,
                 serverResult(() -> SmallMembersCase.server(event.getServer())));
+        LOG.info("{} a projectile's mayInteract(level, pos) and an entity's sendSystemMessage after 1.21.2 and 1.21.5: {}", PREFIX,
+                serverResult(() -> VanillaGapsCase.server(level)));
         LOG.info("{} level height getters renamed in 1.21.2, called and overridden: {}", PREFIX,
                 serverResult(() -> LevelHeightCase.run(level)));
         LOG.info("{} a 1.21.1 CommandBuildContext of the mod's own builds an item argument and keeps only its items: {}",
@@ -559,6 +563,11 @@ public class RetromodTestModNeoForge {
         n++; passed += check(n, "#358 a library versioned only by its manifest is translated with this mod",
             () -> LibraryCalls.manifestVersionedLibraryTranslatedLike(RetromodTestModNeoForge.class,
                     "retromod-test-mod-neoforge"));
+        // Jade for 1.21.1 names only a NeoForge 21.0 floor. NeoForge 1.21.1 runs such a jar as it is, as
+        // it runs this mod.
+        n++; passed += check(n, "A jar NeoForge 1.21.1 runs as it is is translated exactly when this mod is",
+            () -> LibraryCalls.nativeJarTranslatedLike(RetromodTestModNeoForge.class,
+                    "retromod-test-mod-neoforge"));
         // A move for a library's users never applies to the jar that defines the class, as GeckoLib 4's own
         // jar was moved onto com.geckolib and its classes could not load.
         n++; passed += check(n, "A class this mod ships under a library name Retromod moves stays its own",
@@ -605,6 +614,7 @@ public class RetromodTestModNeoForge {
             return result.equals("success");
         });
         // Positions, a style's font, held-item results, and calls that lost arguments from 1.21.2 to 26.3.
+        n++; passed += check(n, "Direction.fromDelta finds a step's direction after 1.21.2", VanillaGapsCase::fromDelta);
         n++; passed += check(n, "small vanilla members removed or reshaped after 1.21.1", () -> {
             String result = SmallMembersCase.common();
             if (!result.equals("success")) LOG.warn("{} small vanilla members: {}", PREFIX, result);

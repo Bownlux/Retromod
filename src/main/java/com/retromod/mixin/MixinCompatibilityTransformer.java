@@ -353,10 +353,33 @@ public final class MixinCompatibilityTransformer {
         byte[] bridged = applyLegacyMemberBridges(translated);
         // The jar's own classes let a repair check what the mixin's code would load with it.
         bridged = new MixinHostDriftRepair(transformer.getFuzzyResolver(),
-                transformer.getMethodRedirects(), transformer.getClassRedirects(),
+                transformer.getMethodRedirects(), transformer.getClassRedirectsForCurrentMod(),
                 RetromodTransformer::readCurrentJarClassForAdapter).apply(bridged);
         bridged = retargetLambdaInjections(bridged);
-        return gateMissingShadows(softenMissingNewSites(deferStaticItemStacks(adaptValueIoHandlers(bridged))));
+        return fallBackMissingAccessors(
+                gateMissingShadows(softenMissingNewSites(deferStaticItemStacks(adaptValueIoHandlers(bridged)))));
+    }
+
+    /** Gives an accessor whose game member is gone a body of its own, after every repair has run. */
+    public byte[] fallBackMissingAccessors(byte[] classBytes) {
+        // Left abstract, it fails its whole interface mixin and the first call throws AbstractMethodError.
+        com.retromod.core.FuzzyMethodResolver host = transformer.getFuzzyResolver();
+        if (classBytes == null || host == null || !host.isIndexed()) return classBytes;
+        ClassNode outline = new ClassNode();
+        new ClassReader(classBytes).accept(outline, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        if (!isInterfaceMixin(outline)) return classBytes;
+        ClassNode classNode = new ClassNode();
+        new ClassReader(classBytes).accept(classNode, 0);
+        List<String> bridges = MixinMissingAccessorFallback.apply(classNode, host);
+        if (bridges.isEmpty()) return classBytes;
+        // The new bodies call these bridges, so they travel with the mod.
+        for (String bridge : bridges) {
+            com.retromod.core.SyntheticEmbedder.registerClassResource(transformer, bridge, RetromodTransformer.class);
+        }
+        // The bodies have no branches, so they need no stack map frames.
+        ClassWriter cw = new ClassWriter(0);
+        classNode.accept(cw);
+        return cw.toByteArray();
     }
 
     /** Moves an injection whose call the host moved into a lambda of the same method there, when the handler allows it. */
@@ -470,9 +493,9 @@ public final class MixinCompatibilityTransformer {
     }
 
     /**
-     * Removes accessors for fields the host removed. Their callers are pointed at runtime bridges
-     * by {@link MixinAccessorFieldMigration#rewriteCallSites}. The rules match Mojang names, so
-     * this runs after the remap like the other descriptor-sensitive repairs.
+     * Points accessors for fields the host removed at runtime bridges. Their callers are pointed at
+     * the same bridges by {@link MixinAccessorFieldMigration#rewriteCallSites}. The rules match Mojang
+     * names, so this runs after the remap like the other descriptor-sensitive repairs.
      */
     public byte[] migrateRemovedFieldAccessors(byte[] classBytes) {
         String host = com.retromod.core.RetromodVersion.TARGET_MC_VERSION;
@@ -481,10 +504,10 @@ public final class MixinCompatibilityTransformer {
         new ClassReader(classBytes).accept(classNode, 0);
         if (!isMixinClass(classNode)) return classBytes;
         List<MixinAccessorFieldMigration.FieldMigration> migrated = isInterfaceMixin(classNode)
-                ? MixinAccessorFieldMigration.removeMigratedAccessors(classNode, host)
+                ? MixinAccessorFieldMigration.bridgeInterfaceMixinAccessors(classNode, host)
                 : MixinAccessorFieldMigration.bridgeClassMixinAccessors(classNode, host);
         if (migrated.isEmpty()) return classBytes;
-        // A class mixin now calls the bridge itself, so the bridge travels with the mod.
+        // The mixin now calls the bridge itself, so the bridge travels with the mod.
         for (MixinAccessorFieldMigration.FieldMigration rule : migrated) {
             rule.bridgeClasses().forEach(bridge -> com.retromod.core.SyntheticEmbedder.registerClassResource(
                     transformer, bridge, RetromodTransformer.class));
@@ -520,7 +543,7 @@ public final class MixinCompatibilityTransformer {
         // must link on the host, so the repair needs the indexed host jar.
         com.retromod.core.FuzzyMethodResolver host = transformer.getFuzzyResolver();
         MixinLinkCheck linkCheck = host != null && host.isIndexed() ? new MixinLinkCheck(host,
-                transformer.getClassRedirects(), RetromodTransformer::readCurrentJarClassForAdapter) : null;
+                transformer.getClassRedirectsForCurrentMod(), RetromodTransformer::readCurrentJarClassForAdapter) : null;
         modified |= MixinMaterialRuleRepair.apply(classNode, linkCheck);
         // 26.3 resolves biomes through createResolver; an old head handler on the removed lookup moves onto it.
         modified |= MixinBiomeResolverRepair.apply(classNode);
@@ -663,7 +686,8 @@ public final class MixinCompatibilityTransformer {
         // uses that copy, so a mixin on it changes nothing the mod expects. Decided by the redirect, so offline and at
         // run time alike, where Retromod's jar also answers for the copy.
         for (String target : targets) {
-            if (target.startsWith("net/minecraft/") && reachesRebuiltClass(target) && !hostKeeps(target, hostHasClass)) {
+            if (target.startsWith("net/minecraft/") && reachesRebuiltClass(target) && !hostKeeps(target, hostHasClass)
+                    && !movesToSplitRenderer(target, hostHasClass)) {
                 return target;
             }
         }
@@ -720,8 +744,7 @@ public final class MixinCompatibilityTransformer {
                     break;
                 }
             }
-            String resolved = chain.get(chain.size() - 1);
-            if (!exists && !MixinFirstPersonRendererAdapter.movesAfterRemap(resolved, hostHasClass)) {
+            if (!exists && !movesToSplitRenderer(target, hostHasClass)) {
                 return target; // removed: neutralize this mixin
             }
         }
@@ -770,6 +793,18 @@ public final class MixinCompatibilityTransformer {
             resolved = chain.get(hop);
         }
         return resolved;
+    }
+
+    /**
+     * Whether the target, under any name its redirects pass through, is the old first-person renderer that the
+     * post-remap adapter moves to 26.3's split renderer. On 26.3 its redirects end at Retromod's rebuilt copy, so the
+     * last name alone hides it.
+     */
+    private boolean movesToSplitRenderer(String target, java.util.function.Predicate<String> hostHasClass) {
+        for (String name : redirectChain(target)) {
+            if (MixinFirstPersonRendererAdapter.movesAfterRemap(name, hostHasClass)) return true;
+        }
+        return false;
     }
 
     /** Whether the name is one of the classes Retromod rebuilds inside each mod that uses them. */

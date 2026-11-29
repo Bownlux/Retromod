@@ -20,6 +20,7 @@ public final class LegacyRenderAccessBridge {
 
     static final String SHADERS = RebuiltApiClasses.ROOT + "minecraft/client/renderer/LegacyShaders";
     static final String MODEL_VIEW = RebuiltApiClasses.ROOT + "minecraft/client/renderer/LegacyModelView";
+    static final String MODEL_VIEW_UPLOAD = RebuiltApiClasses.ROOT + "minecraft/client/renderer/LegacyModelViewUpload";
     static final String LEVEL_CALLS = RebuiltApiClasses.ROOT + "minecraft/client/renderer/LegacyLevelRenderCalls";
     static final String TEXTURE_CALLS = RebuiltApiClasses.ROOT + "minecraft/client/renderer/LegacyTextureCalls";
 
@@ -87,7 +88,7 @@ public final class LegacyRenderAccessBridge {
 
     static void register(RetromodTransformer t, Function<String, ClassNode> host) {
         if (lacks(host.apply(GAME_RENDERER), "getPositionTexShader", null, "1.21.2")) registerShaders(t);
-        if (lacks(host.apply(RENDER_SYSTEM), "getModelViewStack", "()" + POSE_STACK, "1.20.5")) registerModelView(t);
+        registerOldModelView(t, host);
         ClassNode minecraft = host.apply(MINECRAFT);
         ClassNode gameRenderer = host.apply(GAME_RENDERER);
         if (lacks(minecraft, "getMainRenderTarget", "()" + RENDER_TARGET, "26.2")
@@ -98,6 +99,62 @@ public final class LegacyRenderAccessBridge {
         ClassNode texture = host.apply(ABSTRACT_TEXTURE);
         if (lacks(texture, "setFilter", "(ZZ)V", "1.21.11") && has(texture, "getSampler", null, "26.1")) registerSetFilter(t);
         if (lacks(texture, "getId", "()I", "1.21.5") && has(texture, "getTexture", null, "1.21.5")) registerTextureId(t);
+    }
+
+    /** Core shaders 1.20.5 removed, each with the host shader built for the same vertex data: old getter, then the host's. */
+    static final String[][] RENAMED_SHADERS = {
+            // position_color_tex went with its vertex format; position_tex_color takes the same three elements.
+            {"getPositionColorTexShader", "getPositionTexColorShader"},
+            // The clouds shader is built for the same position, uv, color and normal format.
+            {"getPositionTexColorNormalShader", "getRendertypeCloudsShader"},
+            {"getRendertypeTranslucentNoCrumblingShader", "getRendertypeTranslucentShader"},
+    };
+    static final String SHADER_INSTANCE = "()Lnet/minecraft/client/renderer/ShaderInstance;";
+    static final String DEFAULT_FORMAT = "com/mojang/blaze3d/vertex/DefaultVertexFormat";
+    static final String VERTEX_FORMAT = "Lcom/mojang/blaze3d/vertex/VertexFormat;";
+    static final String BUFFER_BUILDER = "com/mojang/blaze3d/vertex/BufferBuilder";
+
+    /**
+     * The shaders 1.20.5 removed, on 1.21 and 1.21.1 where a shader for the same data remains, and the position_color_tex
+     * format on every host from 1.21. A 1.21 builder writes each element at its offset in the format, so the old call order still fits.
+     */
+    public static void registerRemovedCoreShaders(RetromodTransformer t) {
+        registerRemovedCoreShaders(t, ClassResourceInspector::read);
+    }
+
+    static void registerRemovedCoreShaders(RetromodTransformer t, Function<String, ClassNode> host) {
+        ClassNode gameRenderer = host.apply(GAME_RENDERER);
+        // 1.20.5 and 1.20.6 builders still wrote elements in call order, and 1.21.2 removed every getter.
+        boolean byElement = gameRenderer != null ? !lacks(host.apply(BUFFER_BUILDER), "setColor", "(IIII)Lcom/mojang/blaze3d/vertex/VertexConsumer;")
+                : targetAtLeast("1.21") && !targetAtLeast("1.21.2");
+        if (!byElement) return;
+        for (String[] shader : RENAMED_SHADERS) {
+            if (gameRenderer != null && (!lacks(gameRenderer, shader[0], SHADER_INSTANCE) || lacks(gameRenderer, shader[1], SHADER_INSTANCE))) continue;
+            t.registerMethodRedirect(GAME_RENDERER, shader[0], SHADER_INSTANCE, GAME_RENDERER, shader[1], SHADER_INSTANCE);
+        }
+        ClassNode formats = host.apply(DEFAULT_FORMAT);
+        boolean formatGone = gameRenderer == null
+                || formats != null && !hasField(formats, "POSITION_COLOR_TEX") && hasField(formats, "POSITION_TEX_COLOR");
+        if (formatGone) {
+            t.registerFieldRedirect(DEFAULT_FORMAT, "POSITION_COLOR_TEX", VERTEX_FORMAT, DEFAULT_FORMAT, "POSITION_TEX_COLOR", VERTEX_FORMAT);
+        }
+    }
+
+    /** From 1.21.5 the old getters have no shader object to answer with, as on 26.x: each answers null. */
+    public static void registerRemovedShaderGetters(RetromodTransformer t) {
+        registerRemovedShaderGetters(t, ClassResourceInspector::read);
+    }
+
+    static void registerRemovedShaderGetters(RetromodTransformer t, Function<String, ClassNode> host) {
+        if (!lacks(host.apply(GAME_RENDERER), "getPositionTexShader", null, "1.21.5")) return;
+        RebuiltApiClasses.registerTree(t, SHADERS);
+        for (String type : SHADER_TYPES) {
+            for (String name : SHADER_GETTERS) t.registerMethodRedirect(GAME_RENDERER, name, "()L" + type + ";", SHADERS, "none", "()Ljava/lang/Object;");
+        }
+    }
+
+    private static boolean hasField(ClassNode owner, String name) {
+        return owner.fields.stream().anyMatch(field -> field.name.equals(name));
     }
 
     /** Every old shader getter answers null, and the old light setup on a shader does nothing. */
@@ -114,6 +171,24 @@ public final class LegacyRenderAccessBridge {
             }
             t.registerRemovedMethodNeutralize(RENDER_SYSTEM, "setupShaderLights", "(L" + type + ";)V");
         }
+    }
+
+    /** The PoseStack model-view stack alone, for the shims from 1.20.5 to 1.21.11; each host answers from its own RenderSystem. */
+    public static void registerOldModelView(RetromodTransformer t) {
+        registerOldModelView(t, ClassResourceInspector::read);
+    }
+
+    static void registerOldModelView(RetromodTransformer t, Function<String, ClassNode> host) {
+        ClassNode renderSystem = host.apply(RENDER_SYSTEM);
+        if (!lacks(renderSystem, "getModelViewStack", "()" + POSE_STACK, "1.20.5")) return;
+        registerModelView(t);
+        // 1.20.5 to 1.21.1 still upload the matrix in applyModelViewMatrix, so the old stack's top goes back to the game there.
+        boolean uploads = renderSystem != null ? !lacks(renderSystem, "applyModelViewMatrix", "()V") : !targetAtLeast("1.21.2");
+        if (uploads) {
+            RebuiltApiClasses.registerTree(t, MODEL_VIEW_UPLOAD);
+            t.registerMethodRedirect(RENDER_SYSTEM, "applyModelViewMatrix", "()V", MODEL_VIEW_UPLOAD, "apply", "()V");
+        }
+        LegacyDrawGuard.register(t);
     }
 
     /** {@code getModelViewStack()} in its PoseStack form gets a stack that starts from the game's model-view matrix. */
@@ -157,6 +232,24 @@ public final class LegacyRenderAccessBridge {
         if (lacks(levelRenderer, "needsUpdate", "()V", "26.2") && has(levelRenderer, "sectionOcclusionGraph", null, "26.2")) {
             RebuiltApiClasses.registerTree(t, LEVEL_CALLS);
             t.registerMethodRedirect(LEVEL_RENDERER, "needsUpdate", "()V", LEVEL_CALLS, "needsUpdate", "(L" + LEVEL_RENDERER + ";)V", true);
+        }
+        registerSectionUpdates(t, levelRenderer, extractor);
+    }
+
+    /** The section and block update calls 26.2 moved from LevelRenderer to the level extractor, each only where it moved. */
+    static void registerSectionUpdates(RetromodTransformer t, ClassNode levelRenderer, ClassNode extractor) {
+        String blockDirty = "(" + BLOCK_POS + BLOCK_STATE + BLOCK_STATE + ")V";
+        // Old name and descriptor, then the extractor method the helper calls; the flagged setSectionDirty is private there.
+        String[][] moved = {{"setSectionDirty", "(III)V", "(III)V"}, {"setSectionDirty", "(IIIZ)V", "(III)V"},
+            {"setSectionDirtyWithNeighbors", "(III)V", "(III)V"}, {"setSectionRangeDirty", "(IIIIII)V", "(IIIIII)V"},
+            {"setBlocksDirty", "(IIIIII)V", "(IIIIII)V"}, {"setBlockDirty", blockDirty, blockDirty},
+            {"blockChanged", "(Lnet/minecraft/world/level/BlockGetter;" + BLOCK_POS + BLOCK_STATE + BLOCK_STATE + "I)V",
+                "(" + BLOCK_POS + "I)V"}};
+        for (String[] call : moved) {
+            if (!lacks(levelRenderer, call[0], call[1], "26.2") || !has(extractor, call[0], call[2], "26.2")) continue;
+            RebuiltApiClasses.registerTree(t, LEVEL_CALLS);
+            t.registerMethodRedirect(LEVEL_RENDERER, call[0], call[1], LEVEL_CALLS, call[0],
+                    "(L" + LEVEL_RENDERER + ";" + call[1].substring(1), true);
         }
     }
 

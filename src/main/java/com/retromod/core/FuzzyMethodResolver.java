@@ -479,6 +479,18 @@ public class FuzzyMethodResolver {
         });
     }
 
+    /** Whether the indexed class itself declares a field of this type, under any name. */
+    public boolean declaresFieldOfType(String owner, String descriptor) {
+        if (!indexed || owner == null) return false;
+        return fieldIndex.getOrDefault(owner, List.of()).stream().anyMatch(f -> f.descriptor().equals(descriptor));
+    }
+
+    /** Whether the indexed class itself declares a method with this descriptor, under any name; constructors are not counted. */
+    public boolean declaresMethodOfType(String owner, String descriptor) {
+        if (!indexed || owner == null) return false;
+        return methodIndex.getOrDefault(owner, List.of()).stream().anyMatch(m -> m.descriptor().equals(descriptor));
+    }
+
     /**
      * Walk up from {@code start} (superclasses and interfaces), returning true as soon as
      * {@code predicate} matches. The visited set keeps it terminating on a cyclic hierarchy.

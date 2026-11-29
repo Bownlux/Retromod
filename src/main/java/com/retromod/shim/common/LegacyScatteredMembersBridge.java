@@ -55,6 +55,25 @@ public final class LegacyScatteredMembersBridge {
     static final String CLIENT_LEVEL = "Lnet/minecraft/client/multiplayer/ClientLevel;";
     static final String POTION = "net/minecraft/world/item/alchemy/Potion";
     static final String POTION_NAME = "(Ljava/util/Optional;Ljava/lang/String;)Ljava/lang/String;";
+    static final String BLOCK_ENTITY = "net/minecraft/world/level/block/entity/BlockEntity";
+    static final String BLOCK_ENTITY_ITEMS = ROOT + "world/level/block/entity/LegacyBlockEntityItems";
+    static final String VALUE_OUTPUT = "Lnet/minecraft/world/level/storage/ValueOutput;";
+    static final String SAVE_TO_ITEM = "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/core/HolderLookup$Provider;)V";
+    static final String SAVE_TO_ITEM_1201 = "(Lnet/minecraft/world/item/ItemStack;)V";
+    static final String RELOADABLE_HOLDER = "net/minecraft/server/ReloadableServerRegistries$Holder";
+    static final String GETTER_LOOKUP = "()Lnet/minecraft/core/HolderGetter$Provider;";
+    static final String FULL_LOOKUP = "()Lnet/minecraft/core/HolderLookup$Provider;";
+    static final String SHULKER = "net/minecraft/world/entity/monster/Shulker";
+    static final String SHULKER_SHAPES = ROOT + "world/entity/monster/LegacyShulkerShapes";
+    static final String L_DIRECTION = "Lnet/minecraft/core/Direction;";
+    static final String L_AABB = "Lnet/minecraft/world/phys/AABB;";
+    /** The lid boxes a shulker box checks for room, as 1.21.1 and 1.20.1 took them, without a position. */
+    static final String[][] SHULKER_BOXES = {
+            {"getProgressAabb", "(F" + L_DIRECTION + "F)" + L_AABB},
+            {"getProgressDeltaAabb", "(F" + L_DIRECTION + "FF)" + L_AABB},
+            {"getProgressAabb", "(" + L_DIRECTION + "F)" + L_AABB},
+            {"getProgressDeltaAabb", "(" + L_DIRECTION + "FF)" + L_AABB}};
+    static final String HANGING_ENTITY = "net/minecraft/world/entity/decoration/HangingEntity";
     static final String SHEETS = "net/minecraft/client/renderer/Sheets";
     static final String SPRITE_ID = "Lnet/minecraft/client/resources/model/sprite/SpriteId;";
     /** Sheets getters 26.1 renamed from material to sprite, with their parameters; each is gated on the host having it. */
@@ -225,7 +244,7 @@ public final class LegacyScatteredMembersBridge {
         }
     }
 
-    /** Entity, villager and potion members of the game logic, rebuilt on their replacements. */
+    /** Entity, block entity, villager, potion and registry members of the game logic, rebuilt on their replacements. */
     static void registerGameplay(RetromodTransformer t, Function<String, ClassNode> host) {
         // The sweep effect became private to the attack.
         if (lacks(host.apply(PLAYER), "sweepAttack", "()V", "1.21.11")) {
@@ -253,6 +272,41 @@ public final class LegacyScatteredMembersBridge {
             String helper = ROOT + "world/item/LegacyPotionNames";
             RebuiltApiClasses.registerTree(t, helper);
             t.registerMethodRedirect(POTION, "getName", POTION_NAME, helper, "getName", POTION_NAME);
+        }
+        registerBlockEntityItems(t, host.apply(BLOCK_ENTITY));
+        // A reloadable holder's registries are a full lookup now, which still answers as the old getter provider.
+        ClassNode holder = host.apply(RELOADABLE_HOLDER);
+        if (lacks(holder, "lookup", GETTER_LOOKUP, "1.21.11") && (holder == null || hasMethod(holder, "lookup", FULL_LOOKUP))) {
+            t.registerMethodRedirect(RELOADABLE_HOLDER, "lookup", GETTER_LOOKUP, RELOADABLE_HOLDER, "lookup", FULL_LOOKUP);
+        }
+        // A shulker's lid box is placed at a position now, which a shulker box opening checks for room.
+        ClassNode shulker = host.apply(SHULKER);
+        boolean placedBoxes = shulker == null
+                || hasMethod(shulker, "getProgressAabb", "(F" + L_DIRECTION + "FLnet/minecraft/world/phys/Vec3;)" + L_AABB);
+        for (String[] box : SHULKER_BOXES) {
+            if (!placedBoxes || !lacks(shulker, box[0], box[1], "1.21.11")) continue;
+            RebuiltApiClasses.registerTree(t, SHULKER_SHAPES);
+            t.registerMethodRedirect(SHULKER, box[0], box[1], SHULKER_SHAPES, box[0], box[1]);
+        }
+        // A hanging entity's facing became synced entity data, read and written through its accessors.
+        ClassNode hanging = host.apply(HANGING_ENTITY);
+        if (hanging == null ? targetAtLeast("1.21.11")
+                : !hasField(hanging, "direction") && hasMethod(hanging, "setDirectionRaw", "(" + L_DIRECTION + ")V")) {
+            t.registerInheritedFieldAccessorRedirect(HANGING_ENTITY, "direction", L_DIRECTION, "getDirection",
+                    "()" + L_DIRECTION, "setDirectionRaw", "(" + L_DIRECTION + ")V");
+        }
+    }
+
+    /** {@code BlockEntity.saveToItem}, which went with the ValueOutput saves of 1.21.6; Lootr copies a chest's data with it. */
+    static void registerBlockEntityItems(RetromodTransformer t, ClassNode blockEntity) {
+        if (blockEntity != null && !hasMethod(blockEntity, "saveCustomOnly", "(" + VALUE_OUTPUT + ")V")) return;
+        for (String desc : new String[]{SAVE_TO_ITEM, SAVE_TO_ITEM_1201}) {
+            if (!lacks(blockEntity, "saveToItem", desc, "1.21.11")) continue;
+            RebuiltApiClasses.registerTree(t, BLOCK_ENTITY_ITEMS);
+            String helperDesc = "(L" + BLOCK_ENTITY + ";" + desc.substring(1);
+            t.registerMethodRedirect(BLOCK_ENTITY, "saveToItem", desc, BLOCK_ENTITY_ITEMS, "saveToItem", helperDesc, true);
+            // Mods call it on chests and the other container block entities.
+            t.registerInheritedMethodRedirect(BLOCK_ENTITY, "saveToItem", desc, BLOCK_ENTITY_ITEMS, "saveToItem", helperDesc);
         }
     }
 
