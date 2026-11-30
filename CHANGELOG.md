@@ -8,7 +8,7 @@ Seventh 1.4.0 snapshot.
 
 ### Added
 
-- Offers to load the mods Retromod just converted into the running game when Hotwire is installed on Fabric. Nothing loads until the player accepts Hotwire's plan, and anything Hotwire cannot load now waits for the usual restart.
+- Offers to load the mods Retromod just converted into the running game when Hotwire is installed on Fabric. With Hotwire installed, translated jars wait in `retromod-input/hotwire/` until the player answers. Nothing loads until the player accepts Hotwire's plan, and Retromod moves whatever Hotwire did not add into `mods/` when the game closes.
 
 ### Fixed
 

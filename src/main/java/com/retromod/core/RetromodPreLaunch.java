@@ -141,6 +141,9 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
                             null));
 
             createFoldersAndGuides(gameDir);
+            // Jars an earlier launch held for Hotwire and never installed, after a crash, go into mods/ now.
+            List<Path> leftovers = HotwireHold.release(gameDir);
+            preparedJars.addAll(leftovers);
 
             // On a 26.2+ client, prefer the still-present OpenGL backend so translated
             // old mods keep rendering (26.2 made Vulkan the default). No-op below 26.2,
@@ -184,13 +187,17 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
             // Fabric already loaded those jars, so their rebuilt copies go in when the game exits.
             FabricTranslationIdentity.installScheduledOnExit();
 
-            totalTransformed = fromPrimary + fromSecondary + fromCfFolder + retranslated;
+            totalTransformed = fromPrimary + fromSecondary + fromCfFolder + retranslated + leftovers.size();
 
             if (totalTransformed > 0) {
                 showRestartMessage();
                 // A rebuilt jar replaces a loaded one only when the game exits, so none can load now.
-                com.retromod.gui.RestartPrompt.markPending(totalTransformed,
-                        retranslated == 0 ? List.copyOf(preparedJars) : List.of());
+                List<Path> loadable = retranslated == 0 ? List.copyOf(preparedJars) : List.of();
+                // With Hotwire installed they wait outside mods/, so Hotwire can add them to this game.
+                if (!loadable.isEmpty() && FabricLoader.getInstance().isModLoaded("hotwire")) {
+                    loadable = HotwireHold.hold(gameDir, loadable);
+                }
+                com.retromod.gui.RestartPrompt.markPending(totalTransformed, loadable);
             }
 
             LOGGER.debug(RetromodLog.DETAIL, "Retromod finished its Fabric pre-launch work");

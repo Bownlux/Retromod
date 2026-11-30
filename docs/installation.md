@@ -31,7 +31,7 @@ Before testing a translated mod, copy the instance or back up every world you ca
 
 Fabric and Quilt check mod versions before Retromod runs. Old mods placed directly in `mods/` may stop the game before they can be transformed. Retromod moves each translated jar to `mods/` and keeps the original in `retromod-input/processed/`. The `write_translated_jars` setting has no effect on Fabric and Quilt.
 
-With [Hotwire](https://modrinth.com/mod/irenehotwire) installed on Fabric, the restart prompt first asks whether to load the translated mods into the running game. Nothing loads until you accept Hotwire's plan, and anything Hotwire cannot load now waits for the restart.
+With [Hotwire](https://modrinth.com/mod/irenehotwire) installed on Fabric, the restart prompt first asks whether to load the translated mods into the running game. The translated jars wait in `retromod-input/hotwire/` until you answer. Nothing loads until you accept Hotwire's plan, and Retromod moves whatever Hotwire did not add into `mods/` when the game closes.
 
 ## Forge and NeoForge
 

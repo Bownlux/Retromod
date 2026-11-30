@@ -53,9 +53,10 @@ public final class HotwireLoad {
 
     private static void plan(Object api, Object titleScreen, List<Path> jars, Runnable restart) {
         try {
-            // Hotwire's opening prompt must be shown before any change; the player answers it, then chooses Yes again.
+            // Hotwire's opening prompt must be accepted before any change; the player answers it, then chooses Yes again.
+            boolean promptWaiting = call("HotwireApi", api, "findOpeningPrompt") != null;
             call("HotwireApi", api, "showPrompt");
-            if (call("HotwireApi", api, "findOpeningPrompt") != null) return;
+            if (promptWaiting) return;
             Object request = type("ChangeRequest").getConstructor().newInstance();
             for (Path jar : jars) request = type("ChangeRequest").getMethod("jar", Path.class).invoke(request, jar);
             request = type("ChangeRequest").getMethod("tag", String.class).invoke(request, "retromod");
