@@ -777,6 +777,73 @@ public class RetromodTransformer implements ClassFileTransformer {
         return false;
     }
 
+    /**
+     * Whether a pattern rule may rename a call on {@code owner} to {@code rule}'s new name. The rules
+     * describe renamed game and loader members and rewrite only call sites. A mod method that overrides
+     * one of those is renamed with it, but a static or private one, an overload the game never had, or
+     * one on a class that extends no game class keeps its name, so its calls must keep that name too.
+     */
+    private boolean patternRuleReachesHost(int opcode, String owner, String name, String descriptor,
+            PatternHeuristics.PatternResult rule) {
+        Function<String, byte[]> provider = hierarchyClasses();
+        String current = owner;
+        boolean declaredByMod = false;
+        for (int depth = 0; current != null && depth < 64; depth++) {
+            if (isGameOrLoaderType(current)) {
+                if (current.startsWith("java/")) return false;
+                // A mod's own declaration is renamed only where it overrides the method the rule renames to.
+                return !declaredByMod || hostHasRenamedMethod(current, rule.newName(), rule.newDescriptor());
+            }
+            byte[] bytes = readClassBytes(current, provider);
+            // A mod class that cannot be read keeps the old rename for an instance call. A static
+            // call stays as written, because nothing proves the method it names is a game member.
+            if (bytes == null) return opcode != Opcodes.INVOKESTATIC;
+            ClassReader reader;
+            try {
+                reader = new ClassReader(bytes);
+            } catch (RuntimeException e) {
+                return false;
+            }
+            int access = declaredMethodAccess(reader, name, descriptor);
+            if (access >= 0 && (access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) != 0) return false;
+            if (access >= 0) declaredByMod = true;
+            current = reader.getSuperName();
+        }
+        return false;
+    }
+
+    /** Whether the host class has the renamed method; one that cannot be read keeps the rename as before. */
+    private boolean hostHasRenamedMethod(String hostClass, String newName, String newDescriptor) {
+        boolean readable = hostClassShapes.computeIfAbsent(hostClass, type -> Optional.ofNullable(readHostClassShape(type)))
+                .isPresent();
+        return !readable || hostHasMethod(hostClass, newName, newDescriptor);
+    }
+
+    /** The access flags of the method a class declares under the call's name, or -1 when it declares none. */
+    private int declaredMethodAccess(ClassReader reader, String name, String descriptor) {
+        int[] access = {-1};
+        String className = reader.getClassName();
+        Remapper remapper = cachedRemapper;
+        reader.accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(int flags, String method, String desc, String signature, String[] exceptions) {
+                if (access[0] >= 0 || method.startsWith("<")) return null;
+                boolean sameName = method.equals(name)
+                        || (remapper != null && remapper.mapMethodName(className, method, desc).equals(name));
+                String mapped = remapper == null ? desc : remapper.mapMethodDesc(desc);
+                boolean sameDesc = desc.equals(descriptor) || resolveDescriptor(desc).equals(descriptor)
+                        || mapped.equals(descriptor) || resolveDescriptor(mapped).equals(descriptor);
+                if (sameName && sameDesc) access[0] = flags;
+                return null;
+            }
+        }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return access[0];
+    }
+
+    private static boolean isGameOrLoaderType(String type) {
+        return !isModOwnedType(type) || type.startsWith("net/minecraftforge/") || type.startsWith("net/neoforged/");
+    }
+
     /** Whether a class declares the method a call names after the remap. */
     private boolean declaresMethod(ClassReader reader, String name, String descriptor) {
         // The jar's bytes are as the mod shipped them, so a declaration can still carry
@@ -8456,7 +8523,12 @@ public class RetromodTransformer implements ClassFileTransformer {
                     if (conv == null && !resolvedDesc.equals(h.getDesc())) {
                         conv = convertingRedirects.get(new MethodKey(resolvedOwner, h.getName(), h.getDesc()));
                     }
-                    if (conv == null || conv.argConvOpcode() != 0 || conv.retAdaptOpcode() != 0
+                    // A call that only drops a result the old method never had is the same reference
+                    // when the lambda returns nothing, as tag::remove does for a Consumer.
+                    boolean dropsResult = conv != null && (conv.retAdaptOpcode() == Opcodes.POP
+                            || conv.retAdaptOpcode() == Opcodes.POP2)
+                            && lambdaReturnsVoid(bootstrapMethodHandle, bootstrapMethodArguments);
+                    if (conv == null || conv.argConvOpcode() != 0 || (conv.retAdaptOpcode() != 0 && !dropsResult)
                             || conv.unwrapOwner() != null) continue;
                     // Editing a handle cannot change a constructor reference into a factory call.
                     if ("<init>".equals(h.getName()) != "<init>".equals(conv.name())) continue;
@@ -8514,6 +8586,13 @@ public class RetromodTransformer implements ClassFileTransformer {
             if (!Type.getReturnType(retargeted.getDesc()).equals(object) || !sam.getReturnType().equals(object)) return;
             if (instantiated.getReturnType().getSort() != Type.OBJECT || instantiated.getReturnType().equals(object)) return;
             arguments[2] = Type.getMethodType(object, instantiated.getArgumentTypes());
+        }
+
+        /** Whether a LambdaMetafactory call site implements a method that returns nothing. */
+        private boolean lambdaReturnsVoid(org.objectweb.asm.Handle bootstrap, Object[] arguments) {
+            return "java/lang/invoke/LambdaMetafactory".equals(bootstrap.getOwner()) && arguments.length > 2
+                    && arguments[2] instanceof Type instantiated && instantiated.getSort() == Type.METHOD
+                    && instantiated.getReturnType().getSort() == Type.VOID;
         }
 
         /**
@@ -8814,7 +8893,8 @@ public class RetromodTransformer implements ClassFileTransformer {
                     PatternHeuristics.PatternResult patternMatch = patterns.resolveMethod(owner, name, descriptor);
                     // A name the host still has is not stale, as the fuzzy resolver also checks.
                     if (patternMatch != null && patternMatch.confidence() >= 0.6
-                            && !hostHasMethod(owner, name, descriptor)) {
+                            && !hostHasMethod(owner, name, descriptor)
+                            && patternRuleReachesHost(opcode, owner, name, descriptor, patternMatch)) {
                         int patternOpcode = fixClassToInterfaceOpcode(opcode, patternMatch.newOwner());
                         boolean patternIsInterface = isInterfaceTarget(
                                 patternOpcode, opcode, patternMatch.newOwner(), isInterface);
@@ -9051,7 +9131,8 @@ public class RetromodTransformer implements ClassFileTransformer {
                     PatternHeuristics.PatternResult patternMatch = patterns.resolveMethod(owner, name, descriptor);
                     // A name the host still has is not stale, as the fuzzy resolver also checks.
                     if (patternMatch != null && patternMatch.confidence() >= 0.6
-                            && !hostHasMethod(owner, name, descriptor)) {
+                            && !hostHasMethod(owner, name, descriptor)
+                            && patternRuleReachesHost(opcode, owner, name, descriptor, patternMatch)) {
                         LOGGER.debug("[Retromod-Pattern] Resolved {}.{}{} -> {}.{}{} (rule: {}, confidence: {})",
                                 owner, name, descriptor,
                                 patternMatch.newOwner(), patternMatch.newName(), patternMatch.newDescriptor(),

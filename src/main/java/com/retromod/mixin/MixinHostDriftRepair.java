@@ -2094,7 +2094,7 @@ public final class MixinHostDriftRepair {
         if (name.isEmpty() || name.contains(";") || name.contains("*") || (name.startsWith("<") && !constructor)) {
             return null;
         }
-        if (paren >= 0 && !namesOnlyHostTypes(selector.substring(paren))) return null;
+        if (paren >= 0 && !namesOnlyHostTypes(selector.substring(paren), constructor)) return null;
         List<FuzzyMethodResolver.MethodInfo> matches = new ArrayList<>();
         // The host index keeps constructors apart from methods.
         for (FuzzyMethodResolver.MethodInfo method : constructor ? host.getConstructors(target) : host.getDeclaredMethods(target)) {
@@ -2110,6 +2110,16 @@ public final class MixinHostDriftRepair {
      * name, so a same-named host method proves nothing and the selector is left alone.
      */
     private boolean namesOnlyHostTypes(String descriptor) {
+        return namesOnlyHostTypes(descriptor, false);
+    }
+
+    /**
+     * As above; a constructor selector may also name a class the host removed, when Minecraft's
+     * own mappings name it, so it is no Yarn text. A class has one constructor to match, and the
+     * handler must still never read what changed, as with a ServerLevel constructor hook that names
+     * the ChunkProgressListener 26.x dropped.
+     */
+    private boolean namesOnlyHostTypes(String descriptor, boolean constructor) {
         Type[] types;
         try {
             Type method = Type.getMethodType(descriptor);
@@ -2122,9 +2132,25 @@ public final class MixinHostDriftRepair {
             Type element = type.getSort() == Type.ARRAY ? type.getElementType() : type;
             if (element.getSort() != Type.OBJECT) continue;
             String internal = element.getInternalName();
-            if (internal.startsWith("net/minecraft/") && !hostHasClassOrMove(internal)) return false;
+            if (internal.startsWith("net/minecraft/") && !hostHasClassOrMove(internal)
+                    && !(constructor && mojangClassNames().contains(internal))) {
+                return false;
+            }
         }
         return true;
+    }
+
+    private static volatile Set<String> mojangClassNames;
+
+    /** Every Mojang class name the intermediary table maps to, removed ones included. */
+    private static Set<String> mojangClassNames() {
+        Set<String> names = mojangClassNames;
+        if (names == null) {
+            names = new java.util.HashSet<>(
+                    com.retromod.mapping.IntermediaryToMojangMapper.getInstance().getClassMap().values());
+            mojangClassNames = names;
+        }
+        return names;
     }
 
     /** A class the host has, directly or through the registered class moves. */

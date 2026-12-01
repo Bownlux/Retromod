@@ -16,6 +16,7 @@ This page keeps the release history readable. The [full technical changelog](htt
 - Leaves Fabric mods alone when they list the running Minecraft version among several.
 - Answers more single members that kept otherwise working mods from loading on NeoForge and Forge 1.20.5 to 1.21.11 and on 26.x, including registry holder lookups, structure, file and chat calls, option enums, the old pack metadata read and jigsaw assembly, and stops the old screen background call from drawing a second background.
 - Loads Forge 1.20.1 custom ingredients on NeoForge 1.21.11 and newer, adds old Forge login messages to a joining client's configuration, and bridges structure modifier phases and the 1.21.1 `ArmorMaterials` class on newer NeoForge.
+- Repairs 1.21.1 mods that build item components with `EitherHolder`, register recipe serializers through a library, or call their own `render` helpers on 26.x.
 <!--s7-docs-->
 
 ### Snapshot 6, November 28, 2026

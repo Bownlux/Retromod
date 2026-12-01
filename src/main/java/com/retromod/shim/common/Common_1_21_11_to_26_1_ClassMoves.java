@@ -117,6 +117,8 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
         LegacyComponentContentsBridge.register(transformer);
         // Ingredient's old list codecs are gone; an old recipe serializer reads them from the ingredient codec.
         LegacyIngredientCodecsBridge.register(transformer);
+        // ItemStack.LIST_STREAM_CODEC and the profile codec without properties are gone; rebuilt from the host's codecs.
+        LegacyRemovedCodecsBridge.register(transformer);
         // RandomPatchConfiguration is gone; a mod's own patch feature keeps a rebuilt configuration.
         LegacyRandomPatchBridge.register(transformer);
         // 26.1 moved the firework recipes' ingredient constants and shape table into recipe data.

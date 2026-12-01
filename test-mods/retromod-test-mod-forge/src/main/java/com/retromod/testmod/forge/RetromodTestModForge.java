@@ -786,6 +786,8 @@ public class RetromodTestModForge {
         // #271: 26.1 removed EitherHolder.
         n++; passed += check(n, "#271 an EitherHolder built from a key reports that key",
             RemovedEitherHolder::keyReadsBack);
+        n++; passed += check(n, "#440 EitherHolder.codec writes a key and reads it back", RemovedEitherHolder::codecRoundTrips);
+        n++; passed += check(n, "#440 a mod helper named like a screen keeps its render", RemovedEitherHolder::ownScreenHelperRenders);
 
         // 26.1 renamed the atlas and texture Material to SpriteId and gave its name to an unrelated
         // record. A client class, so a dedicated server has nothing to check.

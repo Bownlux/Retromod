@@ -4,6 +4,7 @@
  */
 package com.retromod.legacyapi.minecraft.util.random;
 
+import com.mojang.serialization.Codec;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.random.Weighted;
 
@@ -14,6 +15,11 @@ import java.util.Optional;
 public final class WeightedEntryMembers {
 
     private WeightedEntryMembers() {}
+
+    /** {@code Weight.CODEC}: a whole number, where a negative one is a read error rather than a crash. */
+    public static Codec<Weight> weightCodec() {
+        return Codec.intRange(0, Integer.MAX_VALUE).xmap(Weight::of, Weight::asInt);
+    }
 
     /** {@code getTotalWeight(entries)}: the summed weights, refusing a sum past the largest int. */
     public static int getTotalWeight(List<?> entries) {

@@ -31,6 +31,9 @@ public class DedicatedServerTintGetterShim implements MinecraftVersionedApiShim 
 
     static final String CLIENT_TINT_GETTER = "net/minecraft/client/renderer/block/BlockAndTintGetter";
     static final String LIGHT_GETTER = "net/minecraft/world/level/BlockAndLightGetter";
+    static final String ANIMAL = "net/minecraft/world/entity/animal/Animal";
+    static final String ANIMAL_SPAWNS = RebuiltApiClasses.ROOT + "minecraft/world/entity/LegacyAnimalSpawns";
+    static final String CLIENT_BRIGHTNESS = "(L" + CLIENT_TINT_GETTER + ";Lnet/minecraft/core/BlockPos;)Z";
 
     @Override
     public String getShimName() {
@@ -54,10 +57,25 @@ public class DedicatedServerTintGetterShim implements MinecraftVersionedApiShim 
 
     @Override
     public void registerRedirects(RetromodTransformer transformer) {
-        if (appliesToHost(ClassResourceInspector.exists(CLIENT_TINT_GETTER),
-                ClassResourceInspector.exists(LIGHT_GETTER))) {
+        boolean clientTintGetter = ClassResourceInspector.exists(CLIENT_TINT_GETTER);
+        boolean lightGetter = ClassResourceInspector.exists(LIGHT_GETTER);
+        if (appliesToHost(clientTintGetter, lightGetter)) {
             transformer.registerClassRedirect(CLIENT_TINT_GETTER, LIGHT_GETTER);
+        } else if (clientTintGetter && lightGetter) {
+            registerClientAnimalSpawns(transformer);
         }
+    }
+
+    /**
+     * On a client the old type stays, and Animal.isBrightEnoughToSpawn takes the light getter from
+     * 26.1, so a mod animal's spawn rule calls a rebuilt check with the old signature instead. The
+     * check reads the light through the light getter, because a spawn rule gets a server level, which
+     * implements only that one.
+     */
+    static void registerClientAnimalSpawns(RetromodTransformer transformer) {
+        RebuiltApiClasses.registerTree(transformer, ANIMAL_SPAWNS);
+        transformer.registerInheritedMethodRedirect(ANIMAL, "isBrightEnoughToSpawn", CLIENT_BRIGHTNESS,
+                ANIMAL_SPAWNS, "isBrightEnoughToSpawn", CLIENT_BRIGHTNESS);
     }
 
     /**

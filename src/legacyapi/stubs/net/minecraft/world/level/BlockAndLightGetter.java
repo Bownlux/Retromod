@@ -2,4 +2,5 @@
 package net.minecraft.world.level;
 
 public interface BlockAndLightGetter extends BlockGetter {
+    int getRawBrightness(net.minecraft.core.BlockPos pos, int skyDarken);
 }

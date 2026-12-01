@@ -17,6 +17,9 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
     static <F, S> Codec<com.mojang.datafixers.util.Pair<F, S>> pair(Codec<F> first, Codec<S> second) {
         throw new UnsupportedOperationException();
     }
+    static <F, S> Codec<com.mojang.datafixers.util.Either<F, S>> either(Codec<F> first, Codec<S> second) {
+        throw new UnsupportedOperationException();
+    }
     static <T> Codec<T> withAlternative(Codec<T> primary, Codec<? extends T> alternative) {
         throw new UnsupportedOperationException();
     }

@@ -28,6 +28,11 @@ public final class LegacyTargetSelectorBridge {
 
     public static final String WRAPPER = "com/retromod/generated/LegacyTargetSelector";
     static final String GOAL = "net/minecraft/world/entity/ai/goal/target/NearestAttackableTargetGoal";
+    // Its subclasses that pass a predicate on to it changed the same way.
+    static final java.util.Set<String> GOALS = java.util.Set.of(GOAL,
+            "net/minecraft/world/entity/ai/goal/target/NonTameRandomTargetGoal",
+            "net/minecraft/world/entity/ai/goal/target/NearestAttackableWitchTargetGoal",
+            "net/minecraft/world/entity/ai/goal/target/NearestHealableRaiderTargetGoal");
     static final String CONDITIONS = "net/minecraft/world/entity/ai/targeting/TargetingConditions";
     static final String SELECTOR = CONDITIONS + "$Selector";
     private static final String PREDICATE = "java/util/function/Predicate";
@@ -48,7 +53,7 @@ public final class LegacyTargetSelectorBridge {
     public static byte[] apply(byte[] classBytes) {
         if (classBytes == null) return null;
         String text = new String(classBytes, StandardCharsets.ISO_8859_1);
-        if (!text.contains(GOAL) && !text.contains(CONDITIONS)) return classBytes;
+        if (!text.contains("TargetGoal") && !text.contains(CONDITIONS)) return classBytes;
         ClassNode node = new ClassNode();
         try {
             new ClassReader(classBytes).accept(node, 0);
@@ -73,7 +78,7 @@ public final class LegacyTargetSelectorBridge {
     }
 
     private static boolean takesPredicateLast(MethodInsnNode call) {
-        boolean goal = call.owner.equals(GOAL) && call.name.equals("<init>") && call.getOpcode() == INVOKESPECIAL;
+        boolean goal = GOALS.contains(call.owner) && call.name.equals("<init>") && call.getOpcode() == INVOKESPECIAL;
         boolean conditions = call.owner.equals(CONDITIONS) && call.name.equals("selector");
         return (goal || conditions) && call.desc.contains("L" + PREDICATE + ";)");
     }

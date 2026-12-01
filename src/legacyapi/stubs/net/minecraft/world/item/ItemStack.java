@@ -14,6 +14,7 @@ public final class ItemStack implements ItemInstance, DataComponentHolder, Mutab
     public static final MapCodec<ItemStack> MAP_CODEC = null;
     public static final Codec<ItemStack> CODEC = null;
     public static final Codec<ItemStack> OPTIONAL_CODEC = null;
+    public static final net.minecraft.network.codec.StreamCodec<net.minecraft.network.RegistryFriendlyByteBuf, ItemStack> STREAM_CODEC = null;
     public ItemStack(ItemLike item) { throw new UnsupportedOperationException(); }
     public ItemStack(ItemLike item, int count) { throw new UnsupportedOperationException(); }
     public ItemStack(net.minecraft.core.Holder<Item> item) { throw new UnsupportedOperationException(); }

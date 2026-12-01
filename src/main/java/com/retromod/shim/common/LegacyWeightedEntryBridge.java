@@ -109,6 +109,12 @@ public final class LegacyWeightedEntryBridge {
         classRedirect(t, names, OLD_WEIGHT, WEIGHT);
         // 1.21.5 turned the wrapper into the top-level Weighted record that host lists hold.
         classRedirect(t, names, OLD_WRAPPER, WEIGHTED);
+        // Weight.CODEC is built when it is read, so the rebuilt Weight loads without the codec library.
+        // The field is bridged under the old owner and the rebuilt one, whichever the read names by then.
+        for (String owner : new String[] {OLD_WEIGHT, WEIGHT}) {
+            t.registerStaticFieldBridge(names == null ? owner : names.mapType(owner), names == null ? "CODEC" : "field_29927",
+                    names == null ? MEMBERS : names.mapType(MEMBERS), "weightCodec", "()Lcom/mojang/serialization/Codec;", null, null);
+        }
         // The random picks took a weight function; the helpers keep the old sums and picks.
         redirect(t, names, WEIGHTED_RANDOM, "getTotalWeight", TOTAL, "getTotalWeight", TOTAL, false);
         redirect(t, names, WEIGHTED_RANDOM, "getWeightedItem", AT_INDEX, "getWeightedItem", AT_INDEX, false);

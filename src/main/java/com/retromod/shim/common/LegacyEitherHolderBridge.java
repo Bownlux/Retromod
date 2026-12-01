@@ -20,30 +20,7 @@ import java.util.List;
 
 import static org.objectweb.asm.Opcodes.*;
 
-/**
- * Keeps a 1.21.x mod's {@code EitherHolder} values working on 26.1, which removed the class.
- *
- * <p>Through 1.21.11 an item could name a registry entry before the registries loaded by wrapping
- * its key: {@code properties.component(DataComponents.DAMAGE_TYPE, new EitherHolder<>(key))}. 26.1
- * deleted {@code EitherHolder}, typed {@code DAMAGE_TYPE} as a plain {@code Holder}, and added
- * {@code Item.Properties.delayedHolderComponent(type, key)} for the key case. The old class then
- * fails with {@code NoClassDefFoundError} while the mod's item class initializes, which stops its
- * entry point.
- *
- * <p>{@code EitherHolder} becomes a generated stand-in with the constructors and accessors of both
- * its 1.21.1 and its 1.21.11 shape. A stand-in handed to {@code Item.Properties.component} is
- * unwrapped there: a holder is stored as the holder, and a key goes through
- * {@code delayedHolderComponent}, so the host resolves it once the registries load. The jukebox,
- * instrument, and trim material components took an {@code EitherHolder} in 1.21.11 and take a
- * {@code Holder} on 26.1, so they accept a stand-in that holds a holder. A stand-in that holds only
- * a key cannot become a holder at that point, and it fails with a message naming the key. The same
- * goes for {@code EitherHolder.codec} and {@code streamCodec}, which have no 26.1 counterpart.
- * The jukebox component is the exception: a stand-in that holds only a song key makes a placeholder
- * record, and handing that placeholder to {@code Item.Properties.component} becomes 26.1's
- * {@code jukeboxPlayable(key)}, which resolves the song once the registries load. 1.21.1's
- * two-argument {@code JukeboxPlayable(EitherHolder, boolean)} takes the same path; its tooltip flag
- * has no counterpart in the record and is dropped.
- */
+/** Keeps a 1.21.x mod's {@code EitherHolder} values, components, and codecs working on 26.1 and newer, which removed the class. */
 public final class LegacyEitherHolderBridge {
 
     public static final String STAND_IN = "com/retromod/generated/LegacyEitherHolder";
@@ -57,6 +34,8 @@ public final class LegacyEitherHolderBridge {
     static final String JUKEBOX_PLAYABLE = "net/minecraft/world/item/JukeboxPlayable";
     static final String INSTRUMENT = "net/minecraft/world/item/component/InstrumentComponent";
     static final String TRIM_MATERIAL = "net/minecraft/world/item/component/ProvidesTrimMaterial";
+    static final String DATA_COMPONENTS = "net/minecraft/core/component/DataComponents";
+    static final String CODECS = "com/retromod/legacyapi/minecraft/world/item/LegacyEitherHolderCodecs";
 
     static final String COMPONENT_DESC =
             "(L" + COMPONENT_TYPE + ";Ljava/lang/Object;)L" + PROPERTIES + ";";
@@ -85,12 +64,17 @@ public final class LegacyEitherHolderBridge {
             new HolderRecord(INSTRUMENT, "instrument"),
             new HolderRecord(TRIM_MATERIAL, "material")};
 
+    // The components whose value was an EitherHolder through 1.21.11 and is a plain Holder from 26.1.
+    private static final String[] PLAIN_HOLDER_COMPONENTS = {"DAMAGE_TYPE", "CHICKEN_VARIANT", "ZOMBIE_NAUTILUS_VARIANT"};
+
     private LegacyEitherHolderBridge() {}
 
     /** Registers on a host from 26.1 on, through each loader's 1.21.11 to 26.1 shim. */
     public static void register(RetromodTransformer t) {
         t.registerSyntheticClass(STAND_IN, generateStandIn());
         t.registerClassRedirect(EITHER_HOLDER, STAND_IN);
+        // EitherHolder.codec and streamCodec, which a mod's own data components are built with, are rebuilt in Java.
+        RebuiltApiClasses.registerTree(t, CODECS);
         // Keys are post-remap. A Fabric mod's intermediary holder can resolve only as far as EitherHolder
         // when the call is matched, so both spellings are keyed.
         for (String holder : List.of(L_STAND_IN, "L" + EITHER_HOLDER + ";")) {
@@ -166,9 +150,10 @@ public final class LegacyEitherHolderBridge {
     }
 
     /**
-     * The stand-in keeps the holder or the key in its own field rather than in an {@code Either},
-     * so the common paths need nothing beyond the two Minecraft types. Generated because its
-     * signatures name Minecraft types.
+     * The stand-in has the constructors and accessors of both the 1.21.1 and the 1.21.11 shape. It
+     * keeps the holder or the key in its own field rather than in an {@code Either}, so the common
+     * paths need nothing beyond the two Minecraft types. Generated because its signatures name
+     * Minecraft types.
      */
     static byte[] generateStandIn() {
         ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
@@ -207,9 +192,10 @@ public final class LegacyEitherHolderBridge {
             emitRecordAccessor(cw, record);
         }
         emitOldJukeboxFactory(cw);
-        emitUnsupported(cw, "codec", "(" + L_KEY + "Lcom/mojang/serialization/Codec;)"
+        emitTakesPlainHolder(cw);
+        emitCodec(cw, "codec", "(" + L_KEY + "Lcom/mojang/serialization/Codec;)"
                 + "Lcom/mojang/serialization/Codec;");
-        emitUnsupported(cw, "streamCodec", "(" + L_KEY + "Lnet/minecraft/network/codec/StreamCodec;)"
+        emitCodec(cw, "streamCodec", "(" + L_KEY + "Lnet/minecraft/network/codec/StreamCodec;)"
                 + "Lnet/minecraft/network/codec/StreamCodec;");
         emitEquals(cw);
         emitHashCode(cw);
@@ -436,8 +422,10 @@ public final class LegacyEitherHolderBridge {
     }
 
     /**
-     * {@code component(properties, type, value)}: a stand-in holding a holder stores the holder, one
-     * holding a key defers to the host's {@code delayedHolderComponent}, and any other value is
+     * {@code component(properties, type, value)}: for a component that 26.1 typed as a plain
+     * {@code Holder}, such as {@code DAMAGE_TYPE}, a stand-in holding a holder stores the holder and
+     * one holding a key defers to the host's {@code delayedHolderComponent}, which resolves it once
+     * the registries load. Any other value, a stand-in for a mod's own component among them, is
      * stored as given.
      */
     private static void emitComponent(ClassWriter cw) {
@@ -448,6 +436,10 @@ public final class LegacyEitherHolderBridge {
         Label byKey = new Label();
         m.visitVarInsn(ALOAD, 2);
         m.visitTypeInsn(INSTANCEOF, STAND_IN);
+        m.visitJumpInsn(IFEQ, plain);
+        // A mod's own component was built with EitherHolder.codec, so it keeps the stand-in itself.
+        m.visitVarInsn(ALOAD, 1);
+        m.visitMethodInsn(INVOKESTATIC, STAND_IN, "takesPlainHolder", "(L" + COMPONENT_TYPE + ";)Z", false);
         m.visitJumpInsn(IFEQ, plain);
         m.visitVarInsn(ALOAD, 2);
         m.visitTypeInsn(CHECKCAST, STAND_IN);
@@ -496,7 +488,31 @@ public final class LegacyEitherHolderBridge {
         m.visitEnd();
     }
 
-    /** {@code requireHolder(value, component)}: the holder, or an error naming the unresolved key. */
+    /** {@code takesPlainHolder(type)}: whether the component is one of {@link #PLAIN_HOLDER_COMPONENTS}. */
+    private static void emitTakesPlainHolder(ClassWriter cw) {
+        MethodVisitor m = cw.visitMethod(ACC_PRIVATE | ACC_STATIC, "takesPlainHolder", "(L" + COMPONENT_TYPE + ";)Z",
+                null, null);
+        m.visitCode();
+        Label plain = new Label();
+        for (String component : PLAIN_HOLDER_COMPONENTS) {
+            m.visitVarInsn(ALOAD, 0);
+            m.visitFieldInsn(GETSTATIC, DATA_COMPONENTS, component, "L" + COMPONENT_TYPE + ";");
+            m.visitJumpInsn(IF_ACMPEQ, plain);
+        }
+        m.visitInsn(ICONST_0);
+        m.visitInsn(IRETURN);
+        m.visitLabel(plain);
+        m.visitInsn(ICONST_1);
+        m.visitInsn(IRETURN);
+        m.visitMaxs(0, 0);
+        m.visitEnd();
+    }
+
+    /**
+     * {@code requireHolder(value, component)}: the holder, or an error naming the unresolved key. The
+     * instrument and trim material records took an {@code EitherHolder} in 1.21.11 and take a
+     * {@code Holder} on 26.1, and a key alone cannot become a holder before the registries load.
+     */
     private static void emitRequireHolder(ClassWriter cw) {
         MethodVisitor m = cw.visitMethod(ACC_PRIVATE | ACC_STATIC, "requireHolder",
                 "(" + L_STAND_IN + "Ljava/lang/String;)" + L_HOLDER, null, null);
@@ -624,17 +640,14 @@ public final class LegacyEitherHolderBridge {
         m.visitEnd();
     }
 
-    private static void emitUnsupported(ClassWriter cw, String name, String desc) {
+    /** {@code codec(registry, holders)} and {@code streamCodec(registry, holders)}: the rebuilt 1.21.x codec of the same name. */
+    private static void emitCodec(ClassWriter cw, String name, String desc) {
         MethodVisitor m = cw.visitMethod(ACC_PUBLIC | ACC_STATIC, name, desc, null, null);
         m.visitCode();
-        m.visitTypeInsn(NEW, "java/lang/UnsupportedOperationException");
-        m.visitInsn(DUP);
-        m.visitLdcInsn("Retromod cannot provide EitherHolder." + name + ", which Minecraft 26.1 removed"
-                + " with no replacement. Retromod has no replacement for this call yet. Report it with"
-                + " the mod and its version.");
-        m.visitMethodInsn(INVOKESPECIAL, "java/lang/UnsupportedOperationException", "<init>",
-                "(Ljava/lang/String;)V", false);
-        m.visitInsn(ATHROW);
+        m.visitVarInsn(ALOAD, 0);
+        m.visitVarInsn(ALOAD, 1);
+        m.visitMethodInsn(INVOKESTATIC, CODECS, name, desc, false);
+        m.visitInsn(ARETURN);
         m.visitMaxs(0, 0);
         m.visitEnd();
     }

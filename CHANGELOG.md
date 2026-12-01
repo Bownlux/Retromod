@@ -29,6 +29,16 @@ Seventh 1.4.0 snapshot.
 - Keeps the event type of a private client listener that a Forge mod registers by method reference, which NeoForge reads to subscribe it. Such mods stopped at construction on a NeoForge server.
 - Loads a class that extended 1.21.1's `ArmorMaterials` on 1.21.2 and newer, where that class became an interface.
 - Keeps NeoForge 1.21.x item and block registrations that pass their properties directly working on 26.1 and newer, which removed those forms.
+- Keeps a call to a mod's own static or private method, to its own overload of a screen method, or to a helper on a class that extends no Minecraft class, under the name the mod declared it with on 26.x. A rename meant for Minecraft's screens no longer reaches a mod helper whose class name ends in `Screen`, which crashed the first frame.
+- Rebuilds `EitherHolder.codec` and `EitherHolder.streamCodec` on 26.1 and newer from the host's codecs, so a mod's own item components built with them register, save and sync. A key-only value is written as its key, and reading still needs a registered entry, as on 1.21.x.
+- Keeps an `EitherHolder` value as it is in a mod's own item component, and unwraps it only for the damage type, chicken variant and zombie nautilus variant components, which 26.1 typed as a plain `Holder`.
+- Adapts a recipe serializer that a library's registrar casts after a supplier made it, such as a constructor reference, so the serializer registers on 26.x.
+- Rebuilds `ItemStack.LIST_STREAM_CODEC` and the game profile codec without properties on Forge and NeoForge 1.21.11 and newer and on Fabric 26.1 and newer, and `Weight.CODEC` on hosts without `Weight`.
+- Rewrites a loot table entry that drops `minecraft:air` as an empty entry on 1.21.11 and newer hosts, where such an entry stopped the world from loading.
+- Follows a mod's `ServerLevel` constructor hook onto the 26.x constructor when the hook reads none of the arguments 26.x dropped.
+- Wraps the entity predicate of the cat, raid and witch target goals in the 1.21.2 selector, as it already did for `NearestAttackableTargetGoal`.
+- Answers the calls a 1.21.1 mob makes as it is built, as its goals run, and as it turns into another type: the ground and flying navigation door settings, `isInWaterOrBubble`, `GoalUtils.mobRestricted` with a whole-number radius, both `getNearestEntity` lookups on a level, and `Mob.convertTo(type, keepEquipment)`.
+- Answers `ServerLevel.sendParticles` to one player with a single distance flag, `CompoundTag::remove` used as a method reference, and, on a client, an animal's old `isBrightEnoughToSpawn` call on 26.x.
 <!--s7-bullets-->
 
 Loading without a restart needs Hotwire, so it works only on Fabric.
@@ -40,6 +50,10 @@ Old custom ingredients work on NeoForge 1.21.11 and newer only. A subclass of Fo
 Forge 1.20.1 waited for the client's answers to login messages before the player joined. Retromod does not wait for them. No client has joined with these messages yet, so their arrival is not checked.
 
 From 1.21.5 a structure spawn override holds weighted entries, so an old modifier that reads or filters that list gets a `ClassCastException`. Structure spawns were not checked in game. The 1.21.1 `ArmorMaterials` records are rebuilt from 1.21.11 only, so NeoForge 1.21.2 to 1.21.10 still lack them.
+
+Envelope's mail crafting and pigeon delivery still reach members that 26.x rebuilt: the old `Recipe` defaults such as `getIngredients`, `StackedContents.canCraft`, `SimpleContainer.addListener`, `EntityType.loadEntityRecursive(tag, level, function)`, and `doHurtTarget(entity)` and `shouldDropLoot()`, which 1.21.2 gave a server level parameter. Sending mail, the payback tag menu, a charred pigeon's attack, and pigeon loot can fail or do nothing when they run. A real fix needs adapters from the old recipe interface to the 26.x recipe display and placement types, a listener hook on `SimpleContainer`, overrides that forward the 1.21.2 server level forms to the old ones, and a bridge for the reshaped entity loading call. Envelope's death mail and paper box fall mixins stay disabled, because their targets changed in ways Retromod cannot prove safe. Envelope was checked on a dedicated server with no player, so its menus, crafting, screens, debug overlay and natural pigeon spawning did not run.
+
+The list stream codec and the profile codec are not rebuilt on Forge and NeoForge 1.21.2 to 1.21.10 or on Fabric 1.21.2 to 1.21.11. Hosts from 1.21.2 to 1.21.10 were not checked for the loot air rule and do not get the rewrite.
 
 ## [1.4.0-snapshot.6] - 2026-11-28
 

@@ -125,7 +125,7 @@ class ModResourceMigrationsTest {
                 "item model atlas aliases", "26.x model element fields", "banner pattern tags", "armor equipment assets",
                 "trim material palettes",
                 "nested resource pack textures", "Forge data namespaces", "legacy worldgen features",
-                "legacy registry entries", "legacy number providers", "data content",
+                "legacy registry entries", "legacy number providers", "loot air entries", "data content",
                 "item definitions", "Forge model names on NeoForge", "key category names", "renamed vanilla tags", "26.3 worldgen folders",
                 "mod pack metadata", "data load gate", "dangling recipe advancements"), names);
     }

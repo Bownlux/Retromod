@@ -597,6 +597,9 @@ public class RetromodTestModNeoForge {
         n++; passed += check(n, "#271 an EitherHolder built from a key reports that key",
             RemovedRegistryTypes::eitherHolderKeyReadsBack);
         n++; passed += check(n, "#271 BuiltInRegistries.BLOCK_TYPE read", RemovedRegistryTypes::blockTypeRegistryReads);
+        n++; passed += check(n, "#440 EitherHolder.codec writes a key and reads it back",
+            RemovedRegistryTypes::eitherHolderCodecRoundTrips);
+        n++; passed += check(n, "#440 a mod helper named like a screen keeps its render", RemovedRegistryTypes::ownScreenHelperRenders);
 
         // #366: 1.21.2 turned Explosion into an interface, so a subclass failed to load.
         n++; passed += check(n, "#366 an Explosion subclass loads", () ->

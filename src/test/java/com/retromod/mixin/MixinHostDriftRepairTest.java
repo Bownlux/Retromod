@@ -1060,6 +1060,47 @@ class MixinHostDriftRepairTest {
     }
 
     @Test
+    void dropsCapturesOfRemovedMinecraftClassesFromAConstructorInject() throws IOException {
+        // #440: Envelope builds its mail service from ServerLevel's constructor, whose 1.21.1 selector names
+        // ChunkProgressListener and RandomSequences, two classes 26.x no longer has.
+        String level = "net/minecraft/server/level/ServerLevel";
+        String server = "Lnet/minecraft/server/MinecraftServer;";
+        String progress = "Lnet/minecraft/server/level/progress/ChunkProgressListener;";
+        String sequences = "Lnet/minecraft/world/RandomSequences;";
+        String liveCtor = "(" + server + "ZJ)V";
+        MixinHostDriftRepair levelHost = hostOf("level.jar", constructors(level, liveCtor),
+                constructors("net/minecraft/server/MinecraftServer", "()V"));
+        byte[] mixin = mixin("ServerLevelMixin", level, c -> {
+            MethodVisitor handler = inject(c, "onInit", "(" + server + progress + "ZJ" + sequences + CI + ")V",
+                    "<init>(" + server + progress + "ZJ" + sequences + ")V", "RETURN", 0);
+            handler.visitInsn(Opcodes.RETURN);
+            handler.visitMaxs(0, 8);
+            handler.visitEnd();
+        });
+
+        MethodNode handler = method(levelHost.apply(mixin), "onInit");
+
+        assertEquals("(" + CI + ")V", handler.desc, "the handler reads none of the constructor's arguments");
+        assertMixinAccepts(handler, liveCtor);
+    }
+
+    @Test
+    void leavesAMethodSelectorThatNamesAClassTheHostLacksAlone() throws IOException {
+        // Outside constructors such a selector may be Yarn text its refmap resolves, so it proves nothing.
+        String level = "net/minecraft/server/level/ServerLevel";
+        String progress = "Lnet/minecraft/server/level/progress/ChunkProgressListener;";
+        MixinHostDriftRepair levelHost = hostOf("level.jar", hostClass(level, "java/lang/Object", c -> method(c, 0, "tick", "(Z)V")));
+        byte[] mixin = mixin("ServerLevelMixin", level, c -> {
+            MethodVisitor handler = inject(c, "onTick", "(" + progress + CI + ")V", "tick(" + progress + ")V", "HEAD", 0);
+            handler.visitInsn(Opcodes.RETURN);
+            handler.visitMaxs(0, 3);
+            handler.visitEnd();
+        });
+
+        assertArrayEquals(mixin, levelHost.apply(mixin));
+    }
+
+    @Test
     void leavesAConstructorInjectAloneWhenTheHostHasTwoConstructors() throws IOException {
         MixinHostDriftRepair inventoryHost = hostOf("inventory.jar",
                 constructors(INVENTORY, INVENTORY_CTOR, "(I)V"));

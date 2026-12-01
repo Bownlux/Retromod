@@ -40,6 +40,7 @@ import com.retromod.testmod.tests.Test87DeferredRegistryIds;
 import com.retromod.testmod.tests.Test88ConstructorInjectFollowsHost;
 import com.retromod.testmod.tests.Test92GeckoLibBone;
 import com.retromod.testmod.tests.Test93OldMenuTypeConstructor;
+import com.retromod.testmod.tests.Test96OwnScreenHelperAndEitherCodec;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
@@ -63,7 +64,8 @@ public class RetromodTestModServer implements ModInitializer {
                 // Item stacks built here, before a 26.x world binds item components; checked once the server starts.
                 new Test73EarlyItemStacks(),
                 // Registers a block and items built before their ids, so before the registries freeze.
-                new Test87DeferredRegistryIds(), new Test93OldMenuTypeConstructor()));
+                new Test87DeferredRegistryIds(), new Test93OldMenuTypeConstructor(),
+                new Test96OwnScreenHelperAndEitherCodec()));
         try {
             // The server cases wait for the server to start, because they need its worlds.
             ServerLifecycleEvents.SERVER_STARTED.register(server -> TestPhases.run("server-started", List.of(
