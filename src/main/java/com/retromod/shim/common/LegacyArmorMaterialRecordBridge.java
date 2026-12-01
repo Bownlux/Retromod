@@ -38,6 +38,7 @@ public final class LegacyArmorMaterialRecordBridge {
 
     /** Registers on a 26.x host, whose armor materials are records with no registry. */
     public static void register(RetromodTransformer t) {
+        registerHolderSubclassBase(t);
         if (!hostDroppedTheRegistry()) return;
         SyntheticEmbedder.registerClassResource(t, SUPPORT, LegacyEquipmentSupport.class);
         t.registerSyntheticClass(CALLS, generateCalls());
@@ -59,6 +60,21 @@ public final class LegacyArmorMaterialRecordBridge {
         }
         // A layer only named the texture, which is now the equipment asset.
         t.registerClassRedirect(OLD_LAYER, LAYER);
+    }
+
+    static final String OLD_HOLDERS = "net/minecraft/world/item/ArmorMaterials";
+    static final String HOLDERS = "net/minecraft/world/item/equipment/ArmorMaterials";
+    static final String HOLDERS_BASE = "com/retromod/generated/LegacyArmorMaterialsHolder";
+
+    /** Lets a mod class extend 1.21.1's {@code ArmorMaterials} holder class after 1.21.2 made it an interface. */
+    static void registerHolderSubclassBase(RetromodTransformer t) {
+        ClassNode holders = ClassResourceInspector.read(HOLDERS);
+        boolean interfaceHost = holders != null
+                ? (holders.access & ACC_INTERFACE) != 0
+                : RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "1.21.2") >= 0;
+        if (!interfaceHost) return;
+        // A class cannot extend an interface, so it extends a plain base. Its other references still follow the move.
+        t.registerGeneratedLegacySubclassBase(OLD_HOLDERS, HOLDERS, HOLDERS_BASE, "java/lang/Object", "()V");
     }
 
     // Offline, where the host cannot be read, the version decides.

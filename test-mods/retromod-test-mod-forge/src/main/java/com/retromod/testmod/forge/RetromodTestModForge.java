@@ -245,8 +245,9 @@ public class RetromodTestModForge {
                     + "fail: {}: {}", PREFIX, t.getClass().getSimpleName(), t.getMessage());
         }
         // Old ingredient serializers registered through CraftingHelper, read by a data recipe once a server runs.
-        // Forge only: Retromod registers them in Forge 26.2's ingredient serializer registry.
-        if (!LegacyEventBaseCase.onNeoForge()) {
+        // Retromod registers them in Forge 26.2's ingredient serializer registry, and as NeoForge ingredient types
+        // where 1.21.2 removed Ingredient.Value. NeoForge 1.21.1 has no form of them.
+        if (!LegacyEventBaseCase.onNeoForge() || neoForgeRebuildsIngredients()) {
             try {
                 LegacyIngredientCase.register(
                         net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
@@ -928,6 +929,10 @@ public class RetromodTestModForge {
 
         // #412 and #408: Forge 1.18.2's one-argument MenuType and IItemRenderProperties, from the legacy118 source set.
         n++; passed += check(n, "#412 new MenuType(supplier) from a 1.18.2 mod", Era118Checks::menuTypeBuilds);
+        // Alex's Mobs and L_Ender's Cataclysm: a structure modifier's phase and spawn builders.
+        n++; passed += check(n, "a structure modifier's ADD phase and spawn override builders", StructurePhaseCase::phaseLinks);
+        // Zeta and TACZ: a login message with its login list and HandshakeHandler registers. Only a client receives it.
+        n++; passed += check(n, "a SimpleChannel login message with HandshakeHandler.indexFirst registers and its handler runs", LoginMessageCase::registersAndHandles);
         n++; passed += check(n, "#408 IItemRenderProperties becomes the client item extensions",
             Era118Checks::renderPropertiesAreClientExtensions);
 
@@ -968,6 +973,21 @@ public class RetromodTestModForge {
             }
         }
         return !fromCache;
+    }
+
+    /**
+     * Whether the host is NeoForge from 1.21.2, which removed Ingredient.Value and where Retromod rebuilds old
+     * ingredients. Kept here, as loading LegacyIngredientCase on an older NeoForge fails on its serializer.
+     */
+    private static boolean neoForgeRebuildsIngredients() {
+        try {
+            // Built from the class at run time, so the probe asks the host and not a translated name.
+            Class.forName(net.minecraft.world.item.crafting.Ingredient.class.getName() + "$Value", false,
+                    RetromodTestModForge.class.getClassLoader());
+            return false;
+        } catch (ClassNotFoundException removed) {
+            return true;
+        }
     }
 
     /**

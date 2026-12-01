@@ -32,8 +32,9 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 /**
- * Forge 1.20.1's custom ingredient serializers, which Forge 26.2 replaced with codecs from its own registry. One
- * registers while the mod constructs and one while recipe serializers register, and a data recipe uses the first.
+ * Forge 1.20.1's custom ingredient serializers, which Forge 26.2 replaced with codecs from its own registry and
+ * NeoForge with ingredient types, on an Ingredient it made final. One registers while the mod constructs and one
+ * while recipe serializers register, and a data recipe uses the first.
  * Recipes load with the server's data, so the results are in the log rather than the summary.
  */
 final class LegacyIngredientCase {
@@ -99,11 +100,14 @@ final class LegacyIngredientCase {
         json.addProperty("type", ID.toString());
         json.addProperty("item", "minecraft:stick");
         Ingredient read = read(json);
-        if (!(read instanceof LegacyIngredient legacy) || !"minecraft:stick".equals(legacy.item)) return false;
+        // On NeoForge the old ingredient is the custom part of a host ingredient, so only its matches are seen here.
+        boolean neoForge = LegacyEventBaseCase.onNeoForge();
+        if (!neoForge && (!(read instanceof LegacyIngredient legacy) || !"minecraft:stick".equals(legacy.item))) return false;
         if (!read.test(new ItemStack(Items.STICK)) || read.test(new ItemStack(Items.DIAMOND))) return false;
-        // The type comes back from the host's registry, the rest from the old toJson.
+        // The type comes back from the host's registry, under NeoForge's own key there, the rest from the old toJson.
         JsonElement written = write(read);
-        return written instanceof JsonObject object && ID.toString().equals(object.get("type").getAsString())
+        String typeKey = neoForge ? "neoforge:ingredient_type" : "type";
+        return written instanceof JsonObject object && ID.toString().equals(object.get(typeKey).getAsString())
                 && "minecraft:stick".equals(object.get("item").getAsString());
     }
 
@@ -111,7 +115,8 @@ final class LegacyIngredientCase {
     // interface after 1.20.1, so its result is read by reflection.
     private static Ingredient read(JsonObject json) throws Exception {
         Codec<Ingredient> codec = hostCodec();
-        if (codec == null) return Ingredient.fromJson(json);
+        // NeoForge reads an old mod's Ingredient.fromJson call through Retromod, which names the type NeoForge's way.
+        if (codec == null || LegacyEventBaseCase.onNeoForge()) return Ingredient.fromJson(json);
         DataResult<Ingredient> result = codec.parse(JsonOps.INSTANCE, json);
         return (Ingredient) resultOf(result).orElse(null);
     }

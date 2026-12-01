@@ -574,6 +574,10 @@ public class Forge_1_20_to_NeoForge_1_21 implements VersionShim {
             netShim + "$ToBooleanBiFunction");
         transformer.registerClassRedirect(
             "net/minecraftforge/network/NetworkDirection", netShim + "$NetworkDirection");
+        // Forge's login handlers took the handshake first; NetworkShim's task sends their messages while a client configures.
+        transformer.registerClassRedirect("net/minecraftforge/network/HandshakeHandler", netShim + "$HandshakeHandler");
+        transformer.registerClassRedirect("net/minecraftforge/network/HandshakeHandler$HandshakeConsumer",
+            netShim + "$HandshakeConsumer");
         // Forge 1.20.2 rebuilt networking and kept these two names for new classes, which Forge
         // 26.x still has, so only a mod written against the old API takes the shim there. NeoForge
         // has neither, so a mod of any version takes it.
@@ -823,6 +827,9 @@ public class Forge_1_20_to_NeoForge_1_21 implements VersionShim {
             "com.retromod.shim.forge.embedded.NetworkShim$ChannelBuilder",
             "com.retromod.shim.forge.embedded.NetworkShim$ForgeChannels",
             "com.retromod.shim.forge.embedded.NetworkShim$VanillaTargets",
+            "com.retromod.shim.forge.embedded.NetworkShim$LoginMessages",
+            "com.retromod.shim.forge.embedded.NetworkShim$HandshakeHandler",
+            "com.retromod.shim.forge.embedded.NetworkShim$HandshakeConsumer",
             "com.retromod.shim.forge.embedded.LegacyEventChannel",
             "com.retromod.shim.forge.embedded.LegacyEventChannel$NetworkEvent",
             "com.retromod.shim.forge.embedded.LegacyEventChannel$ServerCustomPayloadEvent",

@@ -128,6 +128,8 @@ public class RetromodTestModNeoForge {
         LegacyConfigCase.register(container, modBus);
         // A two-way payload handler, a chorus fruit teleport listener and a color command argument, all removed after 1.21.1.
         LegacyLoaderApiCase.register(modBus);
+        // Deeper and Darker's armor holder class and its registerSimpleItem(name, properties), which 1.21.2 and 26.1 removed.
+        ArmorHolderCase.register(modBus);
         runTests();
     }
 
@@ -136,6 +138,8 @@ public class RetromodTestModNeoForge {
         net.minecraft.server.level.ServerLevel level = event.getServer().overworld();
         LOG.info("{} #366 an Explosion subclass explodes, then finishes: {}", PREFIX,
                 serverResult(() -> LegacyExplosionCase.run(level)));
+        LOG.info("{} an item registered with registerSimpleItem(name, properties) exists: {}", PREFIX,
+                serverResult(ArmorHolderCase::simpleItemRegistered));
         LOG.info("{} #366 level.getGameRules().getBoolean(rule): {}", PREFIX,
                 serverResult(() -> LegacyExplosionCase.gameRuleRead(level)));
         LOG.info("{} #366 old item, fluid, and energy handlers through the old capabilities: {}", PREFIX,
@@ -652,6 +656,8 @@ public class RetromodTestModNeoForge {
         // Old mods get loot table ids back from BuiltInLootTables; this 1.21.1 mod keeps the keys it was built for.
         n++; passed += check(n, "BuiltInLootTables constants and all() stay registry keys for a 1.21.1 mod",
             LootTableKeysCase::constantsStayKeys);
+        // Deeper and Darker: a class that extends ArmorMaterials, which 1.21.2 made an interface.
+        n++; passed += check(n, "a class extending 1.21.1's ArmorMaterials builds", ArmorHolderCase::holderClassBuilds);
 
         LOG.info("{} SUMMARY: {}/{} passed", PREFIX, passed, n);
     }

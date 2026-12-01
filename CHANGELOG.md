@@ -23,11 +23,23 @@ Seventh 1.4.0 snapshot.
 - Answers a player's old model name and the old GUI 3D item lighting call on NeoForge and Forge 1.21.11 and on 26.x, and the old text and item hover tooltip draw on 26.x.
 - Sends Forge's slot under the mouse and reverse tag lookup to NeoForge's own getters where NeoForge has them, and Forge's block entity render box call to the block entity's own override or its renderer's box on NeoForge 1.21.1 to 26.3.
 - Answers reads of the client's old `itemColors` field with the rebuilt item color table on NeoForge 26.1 and newer and Forge 26.2 and newer.
+- Rebuilds Forge 1.20.1's custom ingredients and their serializers on NeoForge 1.21.11 and newer, where `Ingredient` is final. An old ingredient becomes a NeoForge custom ingredient, its serializer registers as an ingredient type under its old id, and `Ingredient.fromJson` reads its old `type` key.
+- Sends Forge 1.20.1 login messages to a joining client while it configures on NeoForge and Forge 26.x, and gives their handlers `HandshakeHandler`. A handler sees a login direction there and no sender, as on Forge. A login message that cannot be built, encoded, or handled because its code names a removed class or member is skipped.
+- Moves Forge's structure modifier phase and structure settings builders to NeoForge's.
+- Keeps the event type of a private client listener that a Forge mod registers by method reference, which NeoForge reads to subscribe it. Such mods stopped at construction on a NeoForge server.
+- Loads a class that extended 1.21.1's `ArmorMaterials` on 1.21.2 and newer, where that class became an interface.
+- Keeps NeoForge 1.21.x item and block registrations that pass their properties directly working on 26.1 and newer, which removed those forms.
 <!--s7-bullets-->
 
 Loading without a restart needs Hotwire, so it works only on Fabric.
 
 The old sky color is the biome's own, so it does not follow a dimension's sky or the weather. The old GUI 3D lighting call takes the game's lighting for 3D items, not the light directions the mod passed. The old hover draw shows text and item tooltips only, and an entity hover shows nothing. `ComponentArgument.textComponent()` reads text against the built-in registries, so a hover item that names a data pack enchantment does not parse. The old pack metadata read tells a data pack from a resource pack by the format number it is given, so any other number reads the pack as a resource pack. `addBig` answers the index of the last row, which is the new row unless the list grew in between. On 1.20.5 to 1.21.5 the game draws a screen's background in the screen's own render, so a mod screen whose render never calls the parent's render shows no background. An old option value that is neither a mod's option enum nor a game value with a caption shows its plain name. NeoForge still culls a block entity by its renderer's box, so a Forge block entity that draws outside its block through the old override is cut off at the block; a real fix needs a renderer extension that asks the old override. These members still do not link: `BuiltInRegistries.PAINTING_VARIANT`, which needs a view of the loaded world's painting registry; NeoForge's `FurnaceFuelBurnTimeEvent`, which NeoForge 26.3 removed and which needs a rebuilt event posted from the fuel lookup; `Camera.setup`; `VillagerHeadModel`; `ChunkProgressListener`; and a player's old model name, skin location and portal search on NeoForge 1.21.1, where the 26.x helpers do not link.
+
+Old custom ingredients work on NeoForge 1.21.11 and newer only. A subclass of Forge's `CompoundIngredient` has nothing to extend. Code that passes a mod's own ingredient where an `Ingredient` is expected still fails to verify, and so does a serializer that implements the old interface through the mod's own base class, or a call to its `write` from another class. A serializer registered after NeoForge registers ingredient types, such as in common setup, is not registered. On NeoForge 26.3 a data recipe that uses an old ingredient stays out, as on Forge 26.3.
+
+Forge 1.20.1 waited for the client's answers to login messages before the player joined. Retromod does not wait for them. No client has joined with these messages yet, so their arrival is not checked.
+
+From 1.21.5 a structure spawn override holds weighted entries, so an old modifier that reads or filters that list gets a `ClassCastException`. Structure spawns were not checked in game. The 1.21.1 `ArmorMaterials` records are rebuilt from 1.21.11 only, so NeoForge 1.21.2 to 1.21.10 still lack them.
 
 ## [1.4.0-snapshot.6] - 2026-11-28
 

@@ -5382,6 +5382,10 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (postProcessFlags.contains(com.retromod.shim.forge.LegacyIngredientSerializerBridge.FLAG)) {
             repaired = com.retromod.shim.forge.LegacyIngredientSerializerBridge.apply(repaired);
         }
+        // Only on NeoForge from 1.21.11, where an old serializer reads ingredients that are no longer Ingredients.
+        if (postProcessFlags.contains(com.retromod.shim.forge.LegacyNeoIngredientBridge.FLAG)) {
+            repaired = com.retromod.shim.forge.LegacyNeoIngredientBridge.apply(repaired);
+        }
         // Only when a 1.21.6+ host registered the ValueIO save helper, so older hosts are untouched.
         if (com.retromod.shim.common.LegacyValueIoOverrideAdapter.isRegistered(syntheticClasses::containsKey)) {
             repaired = com.retromod.shim.common.LegacyValueIoOverrideAdapter.apply(repaired,

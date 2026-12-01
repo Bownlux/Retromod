@@ -76,6 +76,11 @@ public final class ForgeNeoForgeApiBridge {
             {"server/permission/handler/DefaultPermissionHandler", "server/permission/handler/DefaultPermissionHandler"},
             {"server/permission/exceptions/UnregisteredPermissionException", "server/permission/exceptions/UnregisteredPermissionException"},
             {"common/world/StructureModifier", "common/world/StructureModifier"},
+            // A structure modifier's phase and spawn override builders, the same on NeoForge 21.1 to 26.3.
+            {"common/world/StructureModifier$Phase", "common/world/StructureModifier$Phase"},
+            {"common/world/StructureSettingsBuilder", "common/world/StructureSettingsBuilder"},
+            {"common/world/StructureSettingsBuilder$StructureSpawnOverrideBuilder",
+                    "common/world/StructureSettingsBuilder$StructureSpawnOverrideBuilder"},
             // A mod's own biome modifier: the same interface, phases, and builders. Its serializer
             // becomes a MapCodec as it registers (LegacyLootModifierCodecs).
             {"common/world/BiomeModifier", "common/world/BiomeModifier"},
@@ -238,6 +243,8 @@ public final class ForgeNeoForgeApiBridge {
         registerStrictIngredient(transformer, ForgeNeoForgeApiBridge::hostHasClass);
         registerHolderTagCheck(transformer);
         registerCombinedIngredients(transformer, ForgeNeoForgeApiBridge::hostHasClass);
+        // Forge's own ingredients and their serializers become NeoForge custom ingredients and ingredient types.
+        LegacyNeoIngredientBridge.register(transformer);
         LOGGER.debug(RetromodLog.DETAIL, "Bridged {} renamed Forge API classes and the Forge capability system", moved);
     }
 
