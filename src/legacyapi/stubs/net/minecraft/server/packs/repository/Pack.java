@@ -19,6 +19,11 @@ public class Pack {
         default net.minecraft.server.packs.PackMetadataResources openMetadata(PackLocationInfo location) { throw new UnsupportedOperationException(); }
     }
 
+    public static Metadata readPackMetadata(PackLocationInfo location, ResourcesSupplier resources,
+            net.minecraft.server.packs.metadata.pack.PackFormat format, PackType type) { throw new UnsupportedOperationException(); }
+    public static final class Metadata {
+        private Metadata() {}
+    }
     public enum Position {
         TOP, BOTTOM
     }

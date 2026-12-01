@@ -56,4 +56,5 @@ public class Minecraft {
     public void setScreenAndShow(net.minecraft.client.gui.screens.Screen screen) { throw new UnsupportedOperationException(); }
     public static void fillReport(Minecraft minecraft, net.minecraft.client.resources.language.LanguageManager languages, String version, Options options, net.minecraft.CrashReport report) { throw new UnsupportedOperationException(); }
     public net.minecraft.client.resources.language.LanguageManager getLanguageManager() { throw new UnsupportedOperationException(); }
+    public net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher getBlockEntityRenderDispatcher() { throw new UnsupportedOperationException(); }
 }

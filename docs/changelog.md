@@ -14,6 +14,7 @@ This page keeps the release history readable. The [full technical changelog](htt
 
 - With Hotwire installed on Fabric, Retromod offers to load the mods it just translated into the running game instead of restarting.
 - Leaves Fabric mods alone when they list the running Minecraft version among several.
+- Answers more single members that kept otherwise working mods from loading on NeoForge and Forge 1.20.5 to 1.21.11 and on 26.x, including registry holder lookups, structure, file and chat calls, option enums, the old pack metadata read and jigsaw assembly, and stops the old screen background call from drawing a second background.
 <!--s7-docs-->
 
 ### Snapshot 6, November 28, 2026

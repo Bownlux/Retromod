@@ -13,4 +13,5 @@ public interface RegistryAccess extends HolderLookup.Provider {
         public ImmutableRegistryAccess(java.util.List<? extends Registry<?>> registries) { throw new UnsupportedOperationException(); }
         public <E> Optional<Registry<E>> lookup(ResourceKey<? extends Registry<? extends E>> key) { throw new UnsupportedOperationException(); }
     }
+    static Frozen fromRegistryOfRegistries(Registry<? extends Registry<?>> registries) { throw new UnsupportedOperationException(); }
 }

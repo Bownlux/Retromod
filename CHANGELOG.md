@@ -13,9 +13,21 @@ Seventh 1.4.0 snapshot.
 ### Fixed
 
 - Leaves a Fabric mod alone when its list of Minecraft versions, such as `["~26.1", "~26.2", "~26.3"]`, includes the running one. Retromod read only the first entry, so it rebuilt such a mod as if it were older.
+- Carries the 26.x answers for old structure, liquid placement, spawner entry, NBT file, id check, color, chat type, skull, portal, spawn packet, level event, chunk status, skin, profiler and event loop calls back to NeoForge and Forge hosts from 1.20.5 to 1.21.11, each only where its helper links on that host.
+- Renames the registry's old holder, tag and stream getters to their 1.21.2 names on NeoForge and Forge hosts from 1.21.2 to 1.21.11, as 26.x already did.
+- Stops the old one-argument screen background call from drawing the background a second time on 26.x, where it stopped a plain screen with `Can only blur once per frame`, and answers it the same way on NeoForge and Forge 1.20.5 to 1.21.11.
+- Answers a list's old top on NeoForge and Forge 1.20.5 to 1.21.11, and the old key mapping checks and category name on 1.21.9 to 1.21.11.
+- Rebuilds `OptionEnum`, which 1.21.11 removed, so a mod's own enum of option values loads, and answers `forOptionEnum`, the old `createButton` that took a plain change callback, and the row index `addBig` returned.
+- Answers `Vec3.fromRGB24`, a biome's sky color, the old void form of priming TNT, a display entity's culling box, `ComponentArgument.textComponent()`, the empty text contents, `Util.getOrThrow`, the array list shuffle, `CommandSource.sendMessage` and the line render type constant, each through its replacement.
+- Answers 1.21.1's pack metadata read, which took the format number alone, and 1.21.1's jigsaw assembly, which took one maximum distance.
+- Answers a player's old model name and the old GUI 3D item lighting call on NeoForge and Forge 1.21.11 and on 26.x, and the old text and item hover tooltip draw on 26.x.
+- Sends Forge's slot under the mouse and reverse tag lookup to NeoForge's own getters where NeoForge has them, and Forge's block entity render box call to the block entity's own override or its renderer's box on NeoForge 1.21.1 to 26.3.
+- Answers reads of the client's old `itemColors` field with the rebuilt item color table on NeoForge 26.1 and newer and Forge 26.2 and newer.
 <!--s7-bullets-->
 
-Loading without a restart needs Hotwire, so it works only on Fabric. It has not been tried in a game with Hotwire yet.
+Loading without a restart needs Hotwire, so it works only on Fabric.
+
+The old sky color is the biome's own, so it does not follow a dimension's sky or the weather. The old GUI 3D lighting call takes the game's lighting for 3D items, not the light directions the mod passed. The old hover draw shows text and item tooltips only, and an entity hover shows nothing. `ComponentArgument.textComponent()` reads text against the built-in registries, so a hover item that names a data pack enchantment does not parse. The old pack metadata read tells a data pack from a resource pack by the format number it is given, so any other number reads the pack as a resource pack. `addBig` answers the index of the last row, which is the new row unless the list grew in between. On 1.20.5 to 1.21.5 the game draws a screen's background in the screen's own render, so a mod screen whose render never calls the parent's render shows no background. An old option value that is neither a mod's option enum nor a game value with a caption shows its plain name. NeoForge still culls a block entity by its renderer's box, so a Forge block entity that draws outside its block through the old override is cut off at the block; a real fix needs a renderer extension that asks the old override. These members still do not link: `BuiltInRegistries.PAINTING_VARIANT`, which needs a view of the loaded world's painting registry; NeoForge's `FurnaceFuelBurnTimeEvent`, which NeoForge 26.3 removed and which needs a rebuilt event posted from the fuel lookup; `Camera.setup`; `VillagerHeadModel`; `ChunkProgressListener`; and a player's old model name, skin location and portal search on NeoForge 1.21.1, where the 26.x helpers do not link.
 
 ## [1.4.0-snapshot.6] - 2026-11-28
 

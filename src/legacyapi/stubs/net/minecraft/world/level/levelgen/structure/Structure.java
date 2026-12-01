@@ -2,4 +2,8 @@
 package net.minecraft.world.level.levelgen.structure;
 
 public abstract class Structure {
+    public static final class GenerationContext {
+    }
+    public static final class GenerationStub {
+    }
 }

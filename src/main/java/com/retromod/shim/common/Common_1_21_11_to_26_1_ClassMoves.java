@@ -223,6 +223,8 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
         LegacyContentCallsBridge.register(transformer);
         // Single members that kept otherwise clean mods from linking: reach, food, packs, attacks, toasts and screens.
         LegacyVanillaGapsBridge.register(transformer);
+        // More single members old mods call, each answered where its helper links on the host.
+        LegacyLinkGapsBridge.register(transformer);
         LegacyDepthBlendBridge.registerDepthState(transformer);
         // 26.1 also replaced the pipeline builder's blend shortcut, which 26.2's bridge already adapted.
         LegacyRenderPipelineBuilderBridge.registerBlend(transformer);
