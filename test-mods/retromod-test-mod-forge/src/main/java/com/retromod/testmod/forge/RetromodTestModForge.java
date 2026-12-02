@@ -247,6 +247,9 @@ public class RetromodTestModForge {
         // Old ingredient serializers registered through CraftingHelper, read by a data recipe once a server runs.
         // Retromod registers them in Forge 26.2's ingredient serializer registry, and as NeoForge ingredient types
         // where 1.21.2 removed Ingredient.Value. NeoForge 1.21.1 has no form of them.
+        // Farmer's Delight's block alias and compound ingredient, and Alex's Mobs' dyeable items, checked once a server runs.
+        LoadingGapCases.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus(),
+                !LegacyEventBaseCase.onNeoForge() || neoForgeRebuildsIngredients());
         if (!LegacyEventBaseCase.onNeoForge() || neoForgeRebuildsIngredients()) {
             try {
                 LegacyIngredientCase.register(

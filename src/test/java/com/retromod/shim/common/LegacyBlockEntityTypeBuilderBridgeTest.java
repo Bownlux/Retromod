@@ -61,12 +61,36 @@ class LegacyBlockEntityTypeBuilderBridgeTest {
     }
 
     @Test
-    @DisplayName("A host that still has the builder is left alone")
+    @DisplayName("A host that still has the builder is left alone, and 1.21.2 to 1.21.11 take the generated one")
     void olderHostsKeepTheBuilder() {
-        RetromodVersion.TARGET_MC_VERSION = "1.21.11";
+        RetromodVersion.TARGET_MC_VERSION = "1.21.1";
         RetromodTransformer transformer = RetromodTransformer.getInstance();
         transformer.clearRedirectsForTesting();
         LegacyBlockEntityTypeBuilderBridge.register(transformer);
         assertNull(transformer.getClassRedirects().get(LegacyBlockEntityTypeBuilderBridge.OLD_BUILDER));
+
+        RetromodVersion.TARGET_MC_VERSION = "1.21.11";
+        LegacyBlockEntityTypeBuilderBridge.register(transformer);
+        assertEquals(LegacyBlockEntityTypeBuilderBridge.BUILDER,
+                transformer.getClassRedirects().get(LegacyBlockEntityTypeBuilderBridge.OLD_BUILDER),
+                "1.21.2 removed the builder");
+    }
+
+    @Test
+    @DisplayName("A readable host decides by its builder and by whether the set constructor is public")
+    void readableHostDecides() {
+        assertTrue(LegacyBlockEntityTypeBuilderBridge.hostNeedsBuilder(type(org.objectweb.asm.Opcodes.ACC_PUBLIC), false, "1.21.1"));
+        assertFalse(LegacyBlockEntityTypeBuilderBridge.hostNeedsBuilder(type(org.objectweb.asm.Opcodes.ACC_PUBLIC), true, "26.3"),
+                "a host that still has the builder keeps it");
+        assertFalse(LegacyBlockEntityTypeBuilderBridge.hostNeedsBuilder(type(org.objectweb.asm.Opcodes.ACC_PRIVATE), false, "26.3"),
+                "the generated builder could not call a private constructor");
+    }
+
+    /** A block entity type class with the set constructor at this access. */
+    private static org.objectweb.asm.tree.ClassNode type(int access) {
+        org.objectweb.asm.tree.ClassNode node = new org.objectweb.asm.tree.ClassNode();
+        node.methods.add(new org.objectweb.asm.tree.MethodNode(access, "<init>",
+                LegacyBlockEntityTypeBuilderBridge.TYPE_CONSTRUCTOR, null, null));
+        return node;
     }
 }

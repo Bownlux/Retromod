@@ -31,6 +31,8 @@ public final class Mc26_2To26_3CoreMoves {
         registerRemovedToolBases(t);
         // SignItem and BedItem went the same way; rebuilt, a mod's signs and beds still place.
         LegacyRemovedBlockItems.register(t);
+        // A sign block entity's default text is the shared empty text now.
+        LegacySignTextBridge.register(t);
         // TryFindWaterGoal was removed; old water mobs get a rebuilt goal of the same shape.
         LegacyTryFindWaterGoalBridge.register(t);
         // DirtPathBlock became PathBlock, which also names the block a path turns back into.

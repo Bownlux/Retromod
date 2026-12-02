@@ -39,6 +39,17 @@ Seventh 1.4.0 snapshot.
 - Wraps the entity predicate of the cat, raid and witch target goals in the 1.21.2 selector, as it already did for `NearestAttackableTargetGoal`.
 - Answers the calls a 1.21.1 mob makes as it is built, as its goals run, and as it turns into another type: the ground and flying navigation door settings, `isInWaterOrBubble`, `GoalUtils.mobRestricted` with a whole-number radius, both `getNearestEntity` lookups on a level, and `Mob.convertTo(type, keepEquipment)`.
 - Answers `ServerLevel.sendParticles` to one player with a single distance flag, `CompoundTag::remove` used as a method reference, and, on a client, an animal's old `isBrightEnoughToSpawn` call on 26.x.
+- Answers Forge's `ForgeRegistry.addAlias` on NeoForge with NeoForge's own registry alias, and lets a class that casts a registry to `ForgeRegistry` only for that call pass a vanilla registry.
+- Builds 1.21.1 sign items, potions and boat items, and block entity types from `BlockEntityType.Builder`, on NeoForge and Forge 1.21.2 to 1.21.11 where the host shows the new shapes, as Retromod already did on 26.x.
+- Builds a 1.21.1 smithing template from its old constructor on NeoForge and Forge 1.21.2 and newer and on Fabric 26.1 and newer, and lets a boat item subclass pass the old chest flag and boat type to its super constructor.
+- Keeps the dig and shield tool ability constants that NeoForge removed by 1.21.11, answered through `ItemAbility.get`.
+- Builds a 1.20.1 `CustomRecipe` subclass and its special recipe factory, which both took the recipe id, on NeoForge 1.20.2 to 1.21.11 and Forge 1.21.2 to 1.21.11.
+- Rebuilds Forge's `CompoundIngredient` on NeoForge 1.21.11 and newer for mods that subclass it.
+- Lets an old private method that returns a chest boat as a `Boat` load on 1.21.2 and newer, and keeps the vanilla `Boat.Type` constants readable.
+- Answers 1.20.5 to 1.21.1 `ArmorMaterial.getDefense(type)` and `ArmorItem.getMaterial()` on hosts where armor became item components.
+- Answers `SignBlockEntity.createDefaultSignText()`, which 26.3 removed, with the empty sign text.
+- Removes service file entries whose provider's package the jar does not contain from Forge and NeoForge mods, which NeoForge 1.21.11 refused with `InvalidModuleDescriptorException`.
+- Gives a Forge 1.20.1 item that implements `DyeableLeatherItem` the dye color interface on NeoForge 1.20.5 to 1.21.1.
 <!--s7-bullets-->
 
 Loading without a restart needs Hotwire, so it works only on Fabric.
@@ -54,6 +65,8 @@ From 1.21.5 a structure spawn override holds weighted entries, so an old modifie
 Envelope's mail crafting and pigeon delivery still reach members that 26.x rebuilt: the old `Recipe` defaults such as `getIngredients`, `StackedContents.canCraft`, `SimpleContainer.addListener`, `EntityType.loadEntityRecursive(tag, level, function)`, and `doHurtTarget(entity)` and `shouldDropLoot()`, which 1.21.2 gave a server level parameter. Sending mail, the payback tag menu, a charred pigeon's attack, and pigeon loot can fail or do nothing when they run. A real fix needs adapters from the old recipe interface to the 26.x recipe display and placement types, a listener hook on `SimpleContainer`, overrides that forward the 1.21.2 server level forms to the old ones, and a bridge for the reshaped entity loading call. Envelope's death mail and paper box fall mixins stay disabled, because their targets changed in ways Retromod cannot prove safe. Envelope was checked on a dedicated server with no player, so its menus, crafting, screens, debug overlay and natural pigeon spawning did not run.
 
 The list stream codec and the profile codec are not rebuilt on Forge and NeoForge 1.21.2 to 1.21.10 or on Fabric 1.21.2 to 1.21.11. Hosts from 1.21.2 to 1.21.10 were not checked for the loot air rule and do not get the rewrite.
+
+The other `ForgeRegistry` members, such as `getID`, `getValue` and `freeze`, are not bridged on NeoForge. Old recipe serializers that read a tag's items while the recipe loads, and `forge:conditional` recipes, still fail to load on 1.21.2 and newer, and on 26.3, which loads recipes with the registries, such a recipe stops the server. An armor material registered through a deferred register is bound after items on NeoForge, so an armor item that reads its material while it is built still stops loading. `FurnaceFuelBurnTimeEvent` is not rebuilt on NeoForge 26.3, where burn time is the `cooking_fuel` item component that the furnace reads directly. A rebuild needs a hook on the furnace's fuel lookup. A private method that returns a chest boat is retyped only when no method reference or nestmate class names it, so one named by a method reference or called from an inner class still fails. A boat item subclass's base item places an oak boat, a rebuilt smithing template drops its old upgrade description, since 1.21.2 titles a template by its item name, and a `CompoundIngredient` subclass cannot be sent to a client or written into a recipe on NeoForge. The 1.21.2 to 1.21.10 shapes were not checked against a host jar, so each factory registers only where the host shows its new shape.
 
 ## [1.4.0-snapshot.6] - 2026-11-28
 

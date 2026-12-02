@@ -114,6 +114,8 @@ public final class LegacyEquipmentBridge {
             "com/retromod/generated/LegacyDyeableHorseArmorItem", "horse");
 
     static final String DYEABLE = "com/retromod/generated/LegacyDyeableLeatherItem";
+    private static final String ARMOR_ITEM_BASE = "com/retromod/generated/LegacyArmorItem";
+    private static final String OLD_ARMOR_ITEM_NAME = "net/minecraft/world/item/ArmorItem";
     private static final String STACK = "net/minecraft/world/item/ItemStack";
 
     /** Classes of jars written against the old interfaces, whose vanilla constants become views. */
@@ -145,6 +147,15 @@ public final class LegacyEquipmentBridge {
         // applies the matching component. A 1.20.5 to 1.21.1 tool that set its damage through
         // createAttributes keeps that attribute but gets no tool component. Dyeable armor loses
         // its color layer.
+        // A 1.20.5 to 1.21.1 call reads defense per type from the record's map, and an old armor item's material from its build.
+        transformer.registerMethodRedirect(RECORD_ARMOR, "getDefense", "(L" + ARMOR_TYPE + ";)I",
+                SUPPORT, "armorDefense", "(Ljava/lang/Object;Ljava/lang/Object;)I", true);
+        if (transformer.getSyntheticClasses().containsKey(ARMOR_ITEM_BASE)) {
+            for (String owner : List.of(OLD_ARMOR_ITEM_NAME, ARMOR_ITEM_BASE)) {
+                transformer.registerInheritedMethodRedirect(owner, "getMaterial", "()Lnet/minecraft/core/Holder;",
+                        SUPPORT, "armorMaterial", "(Ljava/lang/Object;)Ljava/lang/Object;");
+            }
+        }
         BASES.forEach((base, key) -> {
             if (transformer.getSyntheticClasses().containsKey(base)) {
                 String[] interfaces = base.contains("Dyeable") ? new String[]{DYEABLE} : new String[0];
@@ -178,6 +189,14 @@ public final class LegacyEquipmentBridge {
                     "com/retromod/generated/Legacy" + removed, "net/minecraft/world/item/Item",
                     "(" + PROPERTIES + ")V");
         }
+    }
+
+    /** The old dyeable interface alone, for a 1.20.5 to 1.21.1 host, where the armor material bridge owns the armor classes. */
+    public static void registerDyeableInterface(RetromodTransformer transformer) {
+        if (transformer.getSyntheticClasses().containsKey(DYEABLE)) return;
+        SyntheticEmbedder.registerClassResource(transformer, SUPPORT, LegacyEquipmentSupport.class);
+        transformer.registerSyntheticClass(DYEABLE, generateDyeableInterface());
+        transformer.registerClassRedirect("net/minecraft/world/item/DyeableLeatherItem", DYEABLE);
     }
 
     /** The old dyeable interface, with each color method answered by the support class. */

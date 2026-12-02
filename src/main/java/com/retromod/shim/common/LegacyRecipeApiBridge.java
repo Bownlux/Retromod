@@ -47,6 +47,8 @@ public final class LegacyRecipeApiBridge {
     private static final String RECIPE_TYPE = CRAFTING + "RecipeType";
     private static final String INGREDIENT = CRAFTING + "Ingredient";
     private static final String SHAPED = CRAFTING + "ShapedRecipe";
+    static final String CUSTOM_RECIPE = CRAFTING + "CustomRecipe";
+    private static final String BOOK_CRAFTING_CATEGORY = CRAFTING + "CraftingBookCategory";
     private static final String CONTAINER = "net/minecraft/world/Container";
     private static final String LEVEL = "net/minecraft/world/level/Level";
     private static final String STACK = "net/minecraft/world/item/ItemStack";
@@ -138,6 +140,19 @@ public final class LegacyRecipeApiBridge {
                 CRAFTING + "AbstractCookingRecipe", CRAFTING + "SingleItemRecipe", CRAFTING + "CustomRecipe")) {
             t.registerMethodRedirect(owner, "getId", "()" + id, CALLS, "getId", "(L" + RECIPE + ";)" + id, true);
         }
+        // 1.20.2 also took the id out of CustomRecipe's constructor, so a subclass's super call drops it.
+        // From 26.1 the constructor took no category either, and LegacyRecipeSubclassAdapter rebuilds the call.
+        if (customRecipeTakesCategoryOnly(ClassResourceInspector.read(CUSTOM_RECIPE), RetromodVersion.TARGET_MC_VERSION)) {
+            for (String idType : new java.util.LinkedHashSet<>(List.of(ID, host.id()))) {
+                t.registerSuperConstructorAdapter(CUSTOM_RECIPE, "(L" + idType + ";L" + BOOK_CRAFTING_CATEGORY + ";)V",
+                        "(L" + BOOK_CRAFTING_CATEGORY + ";)V", mv -> {
+                            mv.visitInsn(SWAP);
+                            mv.visitInsn(POP);
+                        });
+            }
+        }
+        // Its special recipe factory took the id too, so a lambda for it is rebuilt on the one-argument factory.
+        LegacyRecipeFactoryLambdas.register(t);
         registerSerializerCalls(t, host);
         // Forge's IShapedRecipe gave shaped recipes getRecipeWidth and getRecipeHeight; NeoForge has only the vanilla names.
         if (lacksForgeShapedSize()) {
@@ -251,6 +266,16 @@ public final class LegacyRecipeApiBridge {
         boolean provider = recipe.methods.stream().anyMatch(m -> m.name.equals("assemble") && m.desc.contains(PROVIDER));
         String id = ClassResourceInspector.exists(IDENTIFIER) ? IDENTIFIER : ID;
         return new HostShape(ClassResourceInspector.exists(RECIPE_INPUT), recipeBook, provider, id);
+    }
+
+    /** Whether the host's CustomRecipe is built from a book category alone; offline, 1.20.2 to 1.21.11. */
+    static boolean customRecipeTakesCategoryOnly(ClassNode customRecipe, String hostVersion) {
+        String categoryOnly = "(L" + BOOK_CRAFTING_CATEGORY + ";)V";
+        if (customRecipe != null) {
+            return customRecipe.methods.stream().anyMatch(m -> m.name.equals("<init>") && m.desc.equals(categoryOnly));
+        }
+        return RetromodVersion.compareMcVersions(hostVersion, "1.20.2") >= 0
+                && RetromodVersion.compareMcVersions(hostVersion, "26.1") < 0;
     }
 
     static HostShape offlineShape(String host) {

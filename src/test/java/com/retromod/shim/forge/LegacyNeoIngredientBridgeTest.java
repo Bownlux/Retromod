@@ -65,7 +65,8 @@ class LegacyNeoIngredientBridgeTest {
         assertEquals(BASE, redirects.get(OLD_ABSTRACT));
         assertEquals(ITEM_VALUE, redirects.get(INGREDIENT + "$ItemValue"));
         assertEquals(TAG_VALUE, redirects.get(INGREDIENT + "$TagValue"));
-        for (String rebuilt : List.of(SERIALIZER, SERIALIZERS, BASE, VALUE, ITEM_VALUE, TAG_VALUE,
+        assertEquals(COMPOUND, redirects.get(OLD_COMPOUND), "a mod's own compound ingredient subclass needs a class to extend");
+        for (String rebuilt : List.of(SERIALIZER, SERIALIZERS, BASE, VALUE, ITEM_VALUE, TAG_VALUE, COMPOUND,
                 "com/retromod/legacyapi/neoforge/crafting/LegacyNeoIngredientCodec")) {
             assertTrue(transformer.getSyntheticClasses().containsKey(rebuilt), rebuilt + " is embedded");
         }
@@ -85,6 +86,32 @@ class LegacyNeoIngredientBridgeTest {
         McReflect.setForceForge(true);
         register(true);
         assertNull(transformer.getClassRedirects().get(OLD_SERIALIZER), "Forge keeps its own bridge");
+    }
+
+    @Test
+    @DisplayName("A subclass of Forge's CompoundIngredient extends the rebuilt one, whose constructor takes the children")
+    void compoundIngredientSubclassExtendsTheRebuiltOne() throws Exception {
+        register(true);
+        String list = "(Ljava/util/List;)V";
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(V17, ACC_SUPER, "mod/CommonSetup$2", null, OLD_COMPOUND, null);
+        MethodVisitor init = cw.visitMethod(0, "<init>", list, null, null);
+        init.visitCode();
+        init.visitVarInsn(ALOAD, 0);
+        init.visitVarInsn(ALOAD, 1);
+        init.visitMethodInsn(INVOKESPECIAL, OLD_COMPOUND, "<init>", list, false);
+        init.visitInsn(RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        cw.visitEnd();
+
+        ClassNode node = transform(cw.toByteArray(), "mod/CommonSetup$2");
+        assertEquals(COMPOUND, node.superName);
+        ClassNode rebuilt = node(transformer.getSyntheticClasses().get(COMPOUND));
+        assertEquals(BASE, rebuilt.superName);
+        assertNotNull(method(rebuilt, "<init>", list), "the subclass's super call must link");
+        assertNotNull(method(rebuilt, "getChildren", "()Ljava/util/Collection;"),
+                "the animal food setters read a compound's children");
     }
 
     @Test

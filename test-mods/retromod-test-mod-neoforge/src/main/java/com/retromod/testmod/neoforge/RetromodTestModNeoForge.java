@@ -130,6 +130,8 @@ public class RetromodTestModNeoForge {
         LegacyLoaderApiCase.register(modBus);
         // Deeper and Darker's armor holder class and its registerSimpleItem(name, properties), which 1.21.2 and 26.1 removed.
         ArmorHolderCase.register(modBus);
+        // A potion, block entity builder, smithing template and boat item built with their 1.21.1 constructors.
+        Legacy1212ItemsCase.register(modBus);
         runTests();
     }
 
@@ -140,6 +142,8 @@ public class RetromodTestModNeoForge {
                 serverResult(() -> LegacyExplosionCase.run(level)));
         LOG.info("{} an item registered with registerSimpleItem(name, properties) exists: {}", PREFIX,
                 serverResult(ArmorHolderCase::simpleItemRegistered));
+        LOG.info("{} a potion, block entity builder, smithing template and boat item from 1.21.1 constructors register: {}", PREFIX,
+                serverResult(Legacy1212ItemsCase::registered));
         LOG.info("{} #366 level.getGameRules().getBoolean(rule): {}", PREFIX,
                 serverResult(() -> LegacyExplosionCase.gameRuleRead(level)));
         LOG.info("{} #366 old item, fluid, and energy handlers through the old capabilities: {}", PREFIX,

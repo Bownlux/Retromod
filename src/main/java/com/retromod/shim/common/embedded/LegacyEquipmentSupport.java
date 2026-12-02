@@ -49,6 +49,9 @@ public final class LegacyEquipmentSupport {
     // constructed on the same thread, then until the components event.
     private static final ThreadLocal<Object[]> PENDING_ARMOR = new ThreadLocal<>();
     private static final Map<Object, Object[]> DEFERRED_ARMOR = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    // The material each old armor item was built with, which its getMaterial() answers.
+    private static final ThreadLocal<Object> LAST_ARMOR_MATERIAL = new ThreadLocal<>();
+    private static final Map<Object, Object> ARMOR_MATERIALS = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static final java.util.Set<String> LISTENING_BUSES = java.util.concurrent.ConcurrentHashMap.newKeySet();
     // A 1.20.5 to 1.21.1 tool gave createAttributes its damage and speed, then only its tier to
     // its constructor. The two numbers wait here, on the thread building the tool.
@@ -92,6 +95,7 @@ public final class LegacyEquipmentSupport {
             else if (arg != properties && material == null && arg != null) material = arg;
         }
         if (type == null || material == null) return properties;
+        LAST_ARMOR_MATERIAL.set(material);
         // From 1.20.5 to 1.21.1 an armor item named its material by registry holder.
         Class<?> holderClass = Class.forName("net.minecraft.core.Holder", false, loader);
         if (holderClass.isInstance(material)) {
@@ -291,8 +295,27 @@ public final class LegacyEquipmentSupport {
         }
     }
 
+    /** The old {@code ArmorItem.getMaterial()}: the material, or its holder, the item was built with. */
+    public static Object armorMaterial(Object item) {
+        return ARMOR_MATERIALS.get(item);
+    }
+
+    /** The old {@code ArmorMaterial.getDefense(type)}: the record's defense for that armor type, or 0. */
+    public static int armorDefense(Object material, Object type) {
+        try {
+            Object defense = call(material, "defense");
+            Object value = defense instanceof Map<?, ?> byType ? byType.get(type) : null;
+            return value instanceof Number number ? number.intValue() : 0;
+        } catch (Exception unreadable) {
+            return 0;
+        }
+    }
+
     /** Called by the armor base once the item exists: its components wait for its material. */
     public static void constructed(Object item) {
+        Object material = LAST_ARMOR_MATERIAL.get();
+        LAST_ARMOR_MATERIAL.remove();
+        if (material != null) ARMOR_MATERIALS.put(item, material);
         Object[] pending = PENDING_ARMOR.get();
         if (pending == null) return;
         PENDING_ARMOR.remove();

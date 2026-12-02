@@ -152,7 +152,7 @@ class LegacyItemAbilitiesBridgeTest {
     }
 
     @Test
-    @DisplayName("Offline, a Forge 26.2 target gets the shield getters and a 26.3 target gets every removed constant")
+    @DisplayName("Offline, a 26.2 target gets the constants its loader already dropped and a 26.3 target gets every removed constant")
     void offlineForgeTargetsFollowTheVersion() {
         String saved = com.retromod.core.RetromodVersion.TARGET_MC_VERSION;
         try {
@@ -161,9 +161,9 @@ class LegacyItemAbilitiesBridgeTest {
             LegacyItemAbilitiesBridge.register(transformer, LegacyItemAbilitiesBridge.FORGE, null);
             assertEquals(List.of("DEFAULT_SHIELD_ACTIONS", "SHIELD_BLOCK"), forgeRedirects());
             LegacyItemAbilitiesBridge.register(transformer, null);
-            assertTrue(transformer.getFieldRedirects().keySet().stream()
-                    .noneMatch(key -> key.owner().equals("net/neoforged/neoforge/common/ItemAbilities")),
-                    "NeoForge 26.2 keeps its shield ability");
+            assertEquals(List.of("AXE_DIG", "DEFAULT_PICKAXE_ACTIONS", "DEFAULT_SHIELD_ACTIONS", "DEFAULT_SWORD_ACTIONS",
+                    "HOE_DIG", "PICKAXE_DIG", "SHIELD_BLOCK", "SHOVEL_DIG", "SWORD_DIG"), neoForgeRedirects(),
+                    "NeoForge 1.21.11 to 26.2 lack the dig and shield constants, and keep the strip and till ones");
 
             transformer.clearRedirectsForTesting();
             com.retromod.core.RetromodVersion.TARGET_MC_VERSION = "26.3";
@@ -172,6 +172,12 @@ class LegacyItemAbilitiesBridgeTest {
         } finally {
             com.retromod.core.RetromodVersion.TARGET_MC_VERSION = saved;
         }
+    }
+
+    private List<String> neoForgeRedirects() {
+        return transformer.getFieldRedirects().keySet().stream()
+                .filter(key -> key.owner().equals("net/neoforged/neoforge/common/ItemAbilities"))
+                .map(key -> key.name()).sorted().toList();
     }
 
     private List<String> forgeRedirects() {

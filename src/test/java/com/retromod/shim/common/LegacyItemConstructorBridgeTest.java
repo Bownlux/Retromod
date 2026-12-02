@@ -58,12 +58,90 @@ class LegacyItemConstructorBridgeTest {
     @Test
     @DisplayName("an older host keeps the constructor it still has")
     void olderHostIsUntouched() {
-        LegacyItemConstructorBridge.register(transformer, "1.21.4");
+        LegacyItemConstructorBridge.register(transformer, "1.21.1");
 
         MethodInsnNode call = constructionCall(transformedMaker(signMaker()));
         assertEquals(Opcodes.INVOKESPECIAL, call.getOpcode());
         assertEquals(LegacyItemConstructorBridge.SIGN_ITEM, call.owner);
         assertTrue(transformer.getSyntheticClasses().isEmpty());
+    }
+
+    @Test
+    @DisplayName("from 1.21.2 the sign, potion and boat items go through the factories, without a wall-standing factory before 1.21.11")
+    void reshapedHostsBefore261UseTheFactories() {
+        LegacyItemConstructorBridge.register(transformer, "1.21.4");
+
+        MethodInsnNode call = constructionCall(transformedMaker(signMaker()));
+        assertEquals(Opcodes.INVOKESTATIC, call.getOpcode());
+        assertEquals(LegacyItemConstructorBridge.INTERNAL, call.owner);
+        ClassNode factories = new ClassNode();
+        new ClassReader(transformer.getSyntheticClasses().get(LegacyItemConstructorBridge.INTERNAL)).accept(factories, 0);
+        assertEquals(java.util.Set.of("signItem", "potion", "boatItem", "boatEntityType"),
+                factories.methods.stream().map(m -> m.name).collect(java.util.stream.Collectors.toSet()),
+                "a factory for the old wall-standing order would name a constructor 1.21.4 lacks");
+        assertVerifies(transformer.getSyntheticClasses().get(LegacyItemConstructorBridge.INTERNAL));
+    }
+
+    @Test
+    @DisplayName("a readable 1.21.x host registers only the factories whose new shape it shows")
+    void readableHostRegistersWhatItShows() {
+        java.util.Map<String, ClassNode> host = new java.util.HashMap<>();
+        host.put(LegacyItemConstructorBridge.SIGN_ITEM, withConstructor(LegacyItemConstructorBridge.NEW_SIGN_DESC));
+        host.put(LegacyItemConstructorBridge.POTION, withConstructor(LegacyItemConstructorBridge.OLD_POTION_DESC));
+        host.put(LegacyItemConstructorBridge.STANDING_ITEM, withConstructor(LegacyItemConstructorBridge.OLD_STANDING_DESC));
+        host.put(LegacyItemConstructorBridge.BOAT_ITEM, new ClassNode());
+        host.put(LegacyItemConstructorBridge.ENTITY_TYPE, new ClassNode());
+
+        LegacyItemConstructorBridge.registerBefore261(transformer, "1.21.11", host::get);
+
+        assertEquals(LegacyItemConstructorBridge.INTERNAL, constructionCall(transformedMaker(signMaker())).owner);
+        ClassNode factories = new ClassNode();
+        new ClassReader(transformer.getSyntheticClasses().get(LegacyItemConstructorBridge.INTERNAL)).accept(factories, 0);
+        assertEquals(java.util.Set.of("signItem", "boatItem", "boatEntityType"),
+                factories.methods.stream().map(m -> m.name).collect(java.util.stream.Collectors.toSet()),
+                "a host that keeps the old potion and wall-standing constructors needs no factory for them");
+    }
+
+    @Test
+    @DisplayName("a 1.21.1 boat item subclass takes the oak boat entity type in its super call, and Boat.Type.MANGROVE still reads")
+    void boatItemSubclassTakesTheEntityType() {
+        LegacyItemConstructorBridge.register(transformer, "26.3");
+        String sub = "mod/DDBoatItem";
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, sub, null, LegacyItemConstructorBridge.BOAT_ITEM, null);
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Z" + LegacyItemConstructorBridge.ITEM_PROPS + ")V", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitVarInsn(Opcodes.ILOAD, 1);
+        mv.visitFieldInsn(Opcodes.GETSTATIC, LegacyItemConstructorBridge.OLD_BOAT_TYPE, "MANGROVE",
+                "L" + LegacyItemConstructorBridge.OLD_BOAT_TYPE + ";");
+        mv.visitVarInsn(Opcodes.ALOAD, 2);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, LegacyItemConstructorBridge.BOAT_ITEM, "<init>",
+                LegacyItemConstructorBridge.OLD_BOAT_DESC, false);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+
+        ClassNode out = new ClassNode();
+        new ClassReader(transformer.transformClass(cw.toByteArray(), sub)).accept(out, 0);
+        MethodNode init = out.methods.stream().filter(m -> m.name.equals("<init>")).findFirst().orElseThrow();
+        MethodInsnNode superCall = null;
+        for (AbstractInsnNode insn : init.instructions) {
+            if (insn instanceof MethodInsnNode call && call.name.equals("<init>")) superCall = call;
+        }
+        assertEquals(LegacyItemConstructorBridge.NEW_BOAT_DESC, superCall.desc);
+        assertEquals(Opcodes.SWAP, superCall.getPrevious().getOpcode(), "the entity type moves under the properties");
+        ClassNode standIn = new ClassNode();
+        new ClassReader(transformer.getSyntheticClasses().get(LegacyItemConstructorBridge.BOAT_TYPE)).accept(standIn, 0);
+        assertTrue(standIn.fields.stream().anyMatch(f -> f.name.equals("MANGROVE")), "an old mod reads the vanilla types");
+        assertVerifies(transformer.getSyntheticClasses().get(LegacyItemConstructorBridge.BOAT_TYPE));
+    }
+
+    private static ClassNode withConstructor(String desc) {
+        ClassNode node = new ClassNode();
+        node.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "<init>", desc, null, null));
+        return node;
     }
 
     @Test

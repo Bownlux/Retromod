@@ -298,7 +298,7 @@ public final class ForgeNeoForgeApiBridge {
     /**
      * Forge's compound, intersection and difference factories are NeoForge's, which return an
      * {@code Ingredient}. NeoForge's {@code Ingredient} is final, so a mod's own subclass of the old
-     * compound has nothing to extend and is not bridged.
+     * compound extends the compound {@link LegacyNeoIngredientBridge} rebuilds on NeoForge 1.21.11 and newer.
      */
     static void registerCombinedIngredients(RetromodTransformer transformer,
             java.util.function.Predicate<String> hostHasClass) {

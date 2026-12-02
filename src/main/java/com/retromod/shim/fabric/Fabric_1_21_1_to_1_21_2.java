@@ -242,6 +242,8 @@ public class Fabric_1_21_1_to_1_21_2 implements VersionShim {
             // this bridge from their 1.20.5 and 1.21.2 shims; Fabric has no earlier Mojang-named shim for it.
             com.retromod.shim.common.LegacyHolderConstantBridge.register(transformer);
             com.retromod.shim.common.LegacyItemConstructorBridge.register(transformer);
+            // SmithingTemplateItem's constructor took item properties in place of feature flags.
+            com.retromod.shim.common.LegacySmithingTemplateBridge.register(transformer);
             // Entity, goal and level members 1.20.5 and 1.21.2 changed. NeoForge and Forge
             // register the 1.20.5 bridge from their 1.20.5 shims, which Fabric lacks.
             com.retromod.shim.common.Legacy1205MemberBridge.register(transformer);

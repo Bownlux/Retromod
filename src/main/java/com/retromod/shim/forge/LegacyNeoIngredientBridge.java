@@ -31,6 +31,8 @@ public final class LegacyNeoIngredientBridge {
 
     static final String OLD_SERIALIZER = "net/minecraftforge/common/crafting/IIngredientSerializer";
     static final String OLD_ABSTRACT = "net/minecraftforge/common/crafting/AbstractIngredient";
+    static final String OLD_COMPOUND = "net/minecraftforge/common/crafting/CompoundIngredient";
+    static final String NEO_COMPOUND = "net/neoforged/neoforge/common/crafting/CompoundIngredient";
     static final String INGREDIENT = "net/minecraft/world/item/crafting/Ingredient";
     static final String CUSTOM = "net/neoforged/neoforge/common/crafting/ICustomIngredient";
     static final String IDENTIFIER = "net/minecraft/resources/Identifier";
@@ -47,6 +49,8 @@ public final class LegacyNeoIngredientBridge {
     static final String VALUE = ROOT + "LegacyNeoIngredientValue";
     static final String ITEM_VALUE = ROOT + "LegacyNeoItemValue";
     static final String TAG_VALUE = ROOT + "LegacyNeoTagValue";
+    static final String COMPOUND = ROOT + "LegacyNeoCompoundIngredient";
+    private static final String COMPOUND_OF = "([Lnet/minecraft/world/item/crafting/Ingredient;)Lnet/minecraft/world/item/crafting/Ingredient;";
 
     private static final String LEGACY_LOG = LegacyLog.class.getName().replace('.', '/');
     private static final ModConstructorHooks.Call WATCH =
@@ -87,6 +91,11 @@ public final class LegacyNeoIngredientBridge {
         t.registerClassRedirect(OLD_ABSTRACT, BASE);
         // An old ingredient that extended Ingredient itself, which NeoForge made final, extends the same base.
         t.registerSuperclassRebaseSkippingMixins(INGREDIENT, BASE);
+        // Forge's compound ingredient becomes a subclassable one on the same base. Its factory stays NeoForge's,
+        // which ForgeNeoForgeApiBridge registers under the old name and this keeps under the new one.
+        RebuiltApiClasses.registerTree(t, COMPOUND);
+        t.registerClassRedirect(OLD_COMPOUND, COMPOUND);
+        t.registerMethodRedirect(COMPOUND, "of", COMPOUND_OF, NEO_COMPOUND, "of", COMPOUND_OF);
         // 1.21.2 removed Ingredient.Value and its item and tag forms, which an old ingredient's values are built from.
         if (!hostHas(host, INGREDIENT + "$Value")) {
             for (String value : List.of(VALUE, ITEM_VALUE, TAG_VALUE)) RebuiltApiClasses.registerTree(t, value);

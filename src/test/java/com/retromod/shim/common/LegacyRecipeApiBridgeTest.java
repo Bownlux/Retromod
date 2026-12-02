@@ -223,6 +223,43 @@ class LegacyRecipeApiBridgeTest {
     }
 
     @Test
+    @DisplayName("A 1.20.1 CustomRecipe subclass drops its id from the super call on 1.20.2 to 1.21.11, and 26.1 is left to its adapter")
+    void customRecipeSuperCallDropsTheId() {
+        String category = "L" + CRAFTING + "CraftingBookCategory;";
+        for (String[] host : new String[][] {{"1.21.1", ID}, {"1.21.11", IDENTIFIER}}) {
+            RetromodTransformer transformer = bridged(host[0]);
+            MethodNode init = method(transform(transformer, customRecipe(host[1]), "mod/FoodServingRecipe"),
+                    "<init>", "(" + host[1] + category + ")V");
+            MethodInsnNode superCall = null;
+            for (AbstractInsnNode insn : init.instructions) {
+                if (insn instanceof MethodInsnNode call && call.name.equals("<init>")) superCall = call;
+            }
+            assertEquals("(" + category + ")V", superCall.desc, host[0] + " builds a custom recipe from its category");
+            assertEquals(POP, superCall.getPrevious().getOpcode(), "the id under the category is dropped");
+        }
+        assertFalse(LegacyRecipeApiBridge.customRecipeTakesCategoryOnly(null, "26.1"));
+        assertFalse(LegacyRecipeApiBridge.customRecipeTakesCategoryOnly(null, "1.20.1"));
+    }
+
+    /** {@code class FoodServingRecipe extends CustomRecipe { FoodServingRecipe(id, category) { super(id, category); } }}. */
+    private static byte[] customRecipe(String id) {
+        String desc = "(" + id + "L" + CRAFTING + "CraftingBookCategory;)V";
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(V17, ACC_PUBLIC | ACC_SUPER | ACC_ABSTRACT, "mod/FoodServingRecipe", null, CRAFTING + "CustomRecipe", null);
+        MethodVisitor mv = cw.visitMethod(ACC_PUBLIC, "<init>", desc, null, null);
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitVarInsn(ALOAD, 1);
+        mv.visitVarInsn(ALOAD, 2);
+        mv.visitMethodInsn(INVOKESPECIAL, CRAFTING + "CustomRecipe", "<init>", desc, false);
+        mv.visitInsn(RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    @Test
     @DisplayName("The recipe API is bridged from 1.20.5 on, in each host's shape")
     void hostRange() {
         assertNull(LegacyRecipeApiBridge.offlineShape("1.20.4"));
