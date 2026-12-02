@@ -1,0 +1,29 @@
+name: "Item interactions mod and Shimmer"
+bundle: true
+badge: copper
+host_mc: "26.3"
+loader: "fabric"
+retromod: "1.4.0-snapshot.6"
+mods:
+  - name: "Item interactions mod"
+    version: "2.2.7"
+    source_mc: "26.1.2"
+    link: "https://modrinth.com/mod/item-interactions-mod"
+  - name: "Shimmer"
+    version: "0.3.0"
+    source_mc: "1.20.1"
+    link: "https://modrinth.com/mod/shimmer"
+  - name: "Item interactions (resource pack)"
+    version: "2.0"
+    source_mc: "1.21.5"
+    link: "https://modrinth.com/resourcepack/item-interactions/version/2.0"
+  - name: "Blooming Blocks (resource pack)"
+    version: "2.2"
+    source_mc: "1.19.2"
+    link: "https://www.curseforge.com/minecraft/texture-packs/blooming-blocks"
+summary: "Shimmer only writes a config file and stays inert, Item Interactions mod items show particles, but turn invisible when hidden"
+details: "Largely me actually testing the mods PedroGamih reported in #450. Shimmer: [transform check](https://gist.github.com/ttaute/f46c00e0563c2a9c6d84c01491a1997f) It writes its config file in the config folder and otherwise stays inert. I added Blooming Blocks as a resource pack with Shimmer features to test it, and I can't find any bloom in Amethyst caves. I don't have Sodium or Iris installed on ... full log in the linked issue."
+reporter: "ttaute"
+date: "2026-12-02"
+issue: 451
+
