@@ -15,6 +15,7 @@ import com.retromod.testmod121.tests.Test81OldSingletonLootEntry;
 import com.retromod.testmod121.tests.Test82OldLootReads;
 import com.retromod.testmod121.tests.Test85OldPlacementTypes;
 import com.retromod.testmod121.tests.Test90FirstPersonArmMixin;
+import com.retromod.testmod121.tests.Test97OldRecipeCounterAndListener;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.server.MinecraftServer;
@@ -73,6 +74,8 @@ public final class TestRunner {
                 new Test85OldPlacementTypes()));
         // Retromod bridges the old recipe lookups on Fabric from 26.1, once the mod's names are remapped to Mojang's.
         if (!hostVersion().startsWith("1.")) tests.add(new Test57LegacyRecipeLookups(server));
+        // The recipe defaults, the counter and the listeners are bridged on Fabric from 26.1 as well.
+        if (!hostVersion().startsWith("1.")) tests.add(new Test97OldRecipeCounterAndListener(server));
         runPhase("server-started", tests);
     }
 

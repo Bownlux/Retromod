@@ -50,6 +50,13 @@ Seventh 1.4.0 snapshot.
 - Answers `SignBlockEntity.createDefaultSignText()`, which 26.3 removed, with the empty sign text.
 - Removes service file entries whose provider's package the jar does not contain from Forge and NeoForge mods, which NeoForge 1.21.11 refused with `InvalidModuleDescriptorException`.
 - Gives a Forge 1.20.1 item that implements `DyeableLeatherItem` the dye color interface on NeoForge 1.20.5 to 1.21.1.
+- Gives an old mod's own recipe types the `getIngredients`, `getRemainingItems` and `getResultItem` members that 1.21.2 took off `Recipe`, and answers `getRemainingItems` called on a game recipe type. A recipe's own `super.getRemainingItems` gets the game's default remainders.
+- Points an old mod's `StackedContents` at `StackedItemContents`, which took its job in 1.21.2, and answers the old `canCraft`, `getBiggestCraftableStack` and stacking index calls. An old recipe is counted through its own ingredient list.
+- Uses an old recipe's own `getResultItem` when another mod asks a game recipe type for its result.
+- Rebuilds `SimpleContainer` listeners on 26.1 and newer for the containers an old mod makes or extends. A listener that uses something the host lacks is skipped with a note in the log.
+- Answers the 1.21.1 `EntityType.loadEntityRecursive(tag, level, function)` and `EntityType.by(tag)` through the loads and the registry the host has, from 1.21.11.
+- Answers `InteractionResult.SUCCESS_NO_ITEM_USED`, which 1.21.2 removed, as a success that used no item.
+- Calls an old mob's `doHurtTarget` and `shouldDropLoot` overrides again, which 1.21.2 and 1.21.9 replaced with forms that take a server level. An override that uses something the host lacks falls back to the game's own method and says so once in the log.
 <!--s7-bullets-->
 
 Loading without a restart needs Hotwire, so it works only on Fabric.
@@ -67,6 +74,8 @@ Envelope's mail crafting and pigeon delivery still reach members that 26.x rebui
 The list stream codec and the profile codec are not rebuilt on Forge and NeoForge 1.21.2 to 1.21.10 or on Fabric 1.21.2 to 1.21.11. Hosts from 1.21.2 to 1.21.10 were not checked for the loot air rule and do not get the rewrite.
 
 The other `ForgeRegistry` members, such as `getID`, `getValue` and `freeze`, are not bridged on NeoForge. Old recipe serializers that read a tag's items while the recipe loads, and `forge:conditional` recipes, still fail to load on 1.21.2 and newer, and on 26.3, which loads recipes with the registries, such a recipe stops the server. An armor material registered through a deferred register is bound after items on NeoForge, so an armor item that reads its material while it is built still stops loading. `FurnaceFuelBurnTimeEvent` is not rebuilt on NeoForge 26.3, where burn time is the `cooking_fuel` item component that the furnace reads directly. A rebuild needs a hook on the furnace's fuel lookup. A private method that returns a chest boat is retyped only when no method reference or nestmate class names it, so one named by a method reference or called from an inner class still fails. A boat item subclass's base item places an oak boat, a rebuilt smithing template drops its old upgrade description, since 1.21.2 titles a template by its item name, and a `CompoundIngredient` subclass cannot be sent to a client or written into a recipe on NeoForge. The 1.21.2 to 1.21.10 shapes were not checked against a host jar, so each factory registers only where the host shows its new shape.
+
+A listener added to a container that the old mod did not create, such as one the game made, is not called. The recipe members cover Forge and NeoForge from 1.21.2, the item counter from 1.21.4, and Fabric from 26.1. Fabric 1.21.2 to 1.21.11 hosts are not covered. The entity load and lookup bridges need a host from 1.21.11 on. An old mod whose version Retromod cannot read keeps the generic `StackedContents` and its old counter calls fail.
 
 ## [1.4.0-snapshot.6] - 2026-11-28
 

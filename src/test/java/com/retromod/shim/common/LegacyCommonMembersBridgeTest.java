@@ -39,7 +39,108 @@ class LegacyCommonMembersBridgeTest {
         LegacyCommonMembersBridge.Shape all = new LegacyCommonMembersBridge.Shape(true, true, true, true, true, true, true, true, true, true, true, true);
         ClassNode helper = read(LegacyCommonMembersBridge.generate(all));
         for (MethodNode m : helper.methods) new Analyzer<>(new BasicVerifier()).analyze(helper.name, m);
-        assertEquals(15, helper.methods.size(), "one helper per old member");
+        assertEquals(16, helper.methods.size(), "one helper per old member, and the remainders' super call default");
+    }
+
+    @Test
+    @DisplayName("Kiwi's shapeless recipe: an override's super.getRemainingItems takes the game's default and does not loop")
+    void remaindersSuperCallTakesTheDefault(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Throwable {
+        Map<String, byte[]> host = BridgeHarness.compile(dir.resolve("new"), recipeWorld(false));
+        Map<String, byte[]> mod = BridgeHarness.only(BridgeHarness.compile(dir.resolve("old"), recipeWorld(true)), "mod/");
+        Map<String, byte[]> out = BridgeHarness.transform("26.3", t -> LegacyCommonMembersBridge.register(t, name -> {
+            byte[] bytes = host.get(name);
+            if (bytes == null) return null;
+            ClassNode node = new ClassNode();
+            new org.objectweb.asm.ClassReader(bytes).accept(node, org.objectweb.asm.ClassReader.SKIP_CODE);
+            return node;
+        }), mod, host);
+        BridgeHarness.Run run = new BridgeHarness.Run(host, out);
+
+        assertEquals("[bucket, ]", run.call("mod/ToolRecipe", "craft"), "the super call answers with the game's remainders");
+        assertEquals("[keep, keep]", run.call("mod/ToolRecipe", "asked"), "a call through the game type still reaches the override");
+    }
+
+    // 1.21.1 (old) and 26.3 (new) crafting recipes, and a mod recipe built on ShapelessRecipe the way Kiwi's is.
+    private static Map<String, String> recipeWorld(boolean old) {
+        Map<String, String> s = new java.util.HashMap<>();
+        s.put("net/minecraft/world/item/ItemStack.java", """
+                package net.minecraft.world.item;
+                public final class ItemStack {
+                    public static final ItemStack EMPTY = new ItemStack("");
+                    public final String name;
+                    public ItemStack(String name) { this.name = name; }
+                    public String toString() { return name; }
+                }""");
+        s.put("net/minecraft/core/NonNullList.java", """
+                package net.minecraft.core;
+                public class NonNullList<E> extends java.util.ArrayList<E> {
+                    public static <E> NonNullList<E> withSize(int size, E fill) {
+                        NonNullList<E> list = new NonNullList<>();
+                        for (int i = 0; i < size; i++) list.add(fill);
+                        return list;
+                    }
+                }""");
+        s.put("net/minecraft/world/item/crafting/RecipeInput.java", """
+                package net.minecraft.world.item.crafting;
+                public interface RecipeInput { net.minecraft.world.item.ItemStack getItem(int slot); int size(); }""");
+        s.put("net/minecraft/world/item/crafting/CraftingInput.java", """
+                package net.minecraft.world.item.crafting;
+                import net.minecraft.world.item.ItemStack;
+                public class CraftingInput implements RecipeInput {
+                    final java.util.List<ItemStack> items;
+                    public CraftingInput(java.util.List<ItemStack> items) { this.items = items; }
+                    public ItemStack getItem(int slot) { return items.get(slot); }
+                    public int size() { return items.size(); }
+                }""");
+        s.put("net/minecraft/world/item/crafting/ShapelessRecipe.java", """
+                package net.minecraft.world.item.crafting;
+                public class ShapelessRecipe implements CraftingRecipe {}""");
+        if (old) {
+            s.put("net/minecraft/world/item/crafting/Recipe.java", """
+                    package net.minecraft.world.item.crafting;
+                    public interface Recipe<T extends RecipeInput> {
+                        default net.minecraft.core.NonNullList<net.minecraft.world.item.ItemStack> getRemainingItems(T input) { return null; }
+                    }""");
+            s.put("net/minecraft/world/item/crafting/CraftingRecipe.java", """
+                    package net.minecraft.world.item.crafting;
+                    public interface CraftingRecipe extends Recipe<CraftingInput> {}""");
+            s.put("mod/ToolRecipe.java", """
+                    package mod;
+                    import net.minecraft.core.NonNullList;
+                    import net.minecraft.world.item.ItemStack;
+                    import net.minecraft.world.item.crafting.*;
+                    public class ToolRecipe extends ShapelessRecipe {
+                        boolean noContainers;
+                        @Override public NonNullList<ItemStack> getRemainingItems(CraftingInput input) {
+                            return noContainers ? NonNullList.withSize(input.size(), new ItemStack("keep")) : super.getRemainingItems(input);
+                        }
+                        static CraftingInput input() { return new CraftingInput(java.util.List.of(new ItemStack("milk_bucket"), new ItemStack("wheat"))); }
+                        public static String craft() { return String.valueOf(new ToolRecipe().getRemainingItems(input())); }
+                        public static String asked() {
+                            ToolRecipe recipe = new ToolRecipe();
+                            recipe.noContainers = true;
+                            CraftingRecipe crafting = recipe;
+                            return String.valueOf(crafting.getRemainingItems(input()));
+                        }
+                    }""");
+        } else {
+            s.put("net/minecraft/world/item/crafting/Recipe.java", """
+                    package net.minecraft.world.item.crafting;
+                    public interface Recipe<T extends RecipeInput> {}""");
+            s.put("net/minecraft/world/item/crafting/CraftingRecipe.java", """
+                    package net.minecraft.world.item.crafting;
+                    import net.minecraft.core.NonNullList;
+                    import net.minecraft.world.item.ItemStack;
+                    public interface CraftingRecipe extends Recipe<CraftingInput> {
+                        default NonNullList<ItemStack> getRemainingItems(CraftingInput input) { return defaultCraftingReminder(input); }
+                        static NonNullList<ItemStack> defaultCraftingReminder(CraftingInput input) {
+                            NonNullList<ItemStack> left = NonNullList.withSize(input.size(), ItemStack.EMPTY);
+                            for (int i = 0; i < input.size(); i++) if (input.getItem(i).name.endsWith("_bucket")) left.set(i, new ItemStack("bucket"));
+                            return left;
+                        }
+                    }""");
+        }
+        return s;
     }
 
     @Test

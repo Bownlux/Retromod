@@ -240,7 +240,15 @@ public class RenderApiBridge26xTest {
         assertNotNull(ca);
         assertEquals(INVOKESTATIC, ca.getOpcode(), "receiver-as-arg0 auto-devirtualize");
 
+        // InteractionResult's own SUCCESS_NO_ITEM_USED (field_51370), which Envelope's mailbox answers with.
+        List<AbstractInsnNode> noItem = transformBody("()L" + ir + ";", mv -> {
+            mv.visitFieldInsn(GETSTATIC, ir, "field_51370", "L" + ir + ";");
+            mv.visitInsn(ARETURN);
+        });
+        assertNotNull(firstCall(noItem, poly, "successNoItemUsed"), "the removed constant becomes a success without an item");
+
         // Fail-safes without Minecraft on the classpath.
+        assertNull(com.retromod.polyfill.minecraft.RetroItemInteractionResult.successNoItemUsed());
         assertNull(com.retromod.polyfill.minecraft.RetroItemInteractionResult.success());
         assertFalse(com.retromod.polyfill.minecraft.RetroItemInteractionResult.consumesAction(new Object()));
         Object recv = new Object();

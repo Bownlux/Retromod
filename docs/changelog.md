@@ -18,6 +18,7 @@ This page keeps the release history readable. The [full technical changelog](htt
 - Loads Forge 1.20.1 custom ingredients on NeoForge 1.21.11 and newer, adds old Forge login messages to a joining client's configuration, and bridges structure modifier phases and the 1.21.1 `ArmorMaterials` class on newer NeoForge.
 - Repairs 1.21.1 mods that build item components with `EitherHolder`, register recipe serializers through a library, or call their own `render` helpers on 26.x.
 - Carries the 1.21.2 item, potion, smithing template and block entity constructor bridges to NeoForge and Forge 1.21.2 to 1.21.11, and bridges more Forge 1.20.1 registry, recipe and armor calls on NeoForge.
+- Repairs a 1.21.1 mod's own recipe types, item counting, container listeners, saved entity loading and mob overrides on newer hosts.
 <!--s7-docs-->
 
 ### Snapshot 6, November 28, 2026

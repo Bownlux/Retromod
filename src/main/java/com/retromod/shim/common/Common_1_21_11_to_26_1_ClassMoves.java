@@ -119,6 +119,8 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
         LegacyIngredientCodecsBridge.register(transformer);
         // ItemStack.LIST_STREAM_CODEC and the profile codec without properties are gone; rebuilt from the host's codecs.
         LegacyRemovedCodecsBridge.register(transformer);
+        // SimpleContainer lost its listeners; an old mod's containers get them back.
+        LegacyContainerListenerBridge.register(transformer);
         // RandomPatchConfiguration is gone; a mod's own patch feature keeps a rebuilt configuration.
         LegacyRandomPatchBridge.register(transformer);
         // 26.1 moved the firework recipes' ingredient constants and shape table into recipe data.
@@ -876,6 +878,8 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
             t.registerMethodRedirect(owner, "result", "()L" + newOwner + ";",
                     poly, "result", "(Ljava/lang/Object;)Ljava/lang/Object;");
         }
+        // InteractionResult's own SUCCESS_NO_ITEM_USED went in 1.21.2; a success without an item replaces it.
+        t.registerFieldRedirect(newOwner, "SUCCESS_NO_ITEM_USED", "L" + newOwner + ";", poly, "successNoItemUsed", "()Ljava/lang/Object;");
     }
 
     /**
@@ -923,6 +927,8 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
             t.registerMethodRedirect(owner, "method_55645", "()L" + newOwner + ";",
                     poly, "result", "(Ljava/lang/Object;)Ljava/lang/Object;");
         }
+        // InteractionResult's own SUCCESS_NO_ITEM_USED (field_51370) went in 1.21.2, so the 26.x table has no name for it.
+        t.registerFieldRedirect(newOwner, "field_51370", "L" + newOwner + ";", poly, "successNoItemUsed", "()Ljava/lang/Object;");
     }
 
     /**

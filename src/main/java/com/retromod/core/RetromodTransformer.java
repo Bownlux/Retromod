@@ -5285,6 +5285,12 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (fallFlag || hurtFlag) {
             repaired = com.retromod.shim.common.LegacyEntityOverrideAdapter.apply(repaired, fallFlag, hurtFlag, modSourceVersion);
         }
+        // Only where the host gave doHurtTarget or shouldDropLoot a server level: old calls and overrides take it.
+        boolean hurtTargetFlag = postProcessFlags.contains(com.retromod.shim.common.LegacyServerLevelOverrideAdapter.HURT_FLAG);
+        boolean dropLootFlag = postProcessFlags.contains(com.retromod.shim.common.LegacyServerLevelOverrideAdapter.LOOT_FLAG);
+        if (hurtTargetFlag || dropLootFlag) {
+            repaired = com.retromod.shim.common.LegacyServerLevelOverrideAdapter.apply(repaired, modSourceVersion, hurtTargetFlag, dropLootFlag);
+        }
         // Only where the GeckoLib 4 bridge registered its textures (1.21.11+): GeckoLib 4's own texture, buffer and query code.
         if (postProcessFlags.contains(com.retromod.shim.api.common.LegacyGeckoLib4Bridge.FLAG)) {
             repaired = com.retromod.shim.api.common.LegacyGeckoLib4Adapter.apply(repaired, modSourceVersion,

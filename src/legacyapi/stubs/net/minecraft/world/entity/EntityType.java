@@ -2,6 +2,12 @@
 package net.minecraft.world.entity;
 
 public class EntityType<T extends Entity> {
+    // 1.21.11 and 26.1 shape.
+    public static Entity loadEntityRecursive(net.minecraft.nbt.CompoundTag tag, net.minecraft.world.level.Level level, EntitySpawnReason reason,
+            EntityProcessor processor) { throw new UnsupportedOperationException(); }
+    // 26.2 and 26.3 shape.
+    public static Entity loadEntityRecursive(net.minecraft.nbt.CompoundTag tag, net.minecraft.world.level.Level level, EntitySpawnRequest request,
+            EntityProcessor processor) { throw new UnsupportedOperationException(); }
     public net.minecraft.core.Holder.Reference<EntityType<?>> builtInRegistryHolder() { throw new UnsupportedOperationException(); }
     public static void updateCustomEntityTag(net.minecraft.world.level.Level level, LivingEntity user, Entity entity,
             net.minecraft.world.item.component.TypedEntityData<EntityType<?>> data) { throw new UnsupportedOperationException(); }

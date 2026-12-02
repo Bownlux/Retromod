@@ -10,6 +10,7 @@ import net.minecraft.resources.ResourceKey;
 public interface Registry<T> extends Iterable<T>, HolderOwner<T> {
     Optional<HolderSet.Named<T>> get(net.minecraft.tags.TagKey<T> tag);
     T getValue(Identifier id);
+    default Optional<T> getOptional(Identifier id) { throw new UnsupportedOperationException(); }
     Identifier getKey(T value);
     boolean containsKey(Identifier id);
     Set<Identifier> keySet();

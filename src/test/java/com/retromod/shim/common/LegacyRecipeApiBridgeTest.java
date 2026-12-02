@@ -183,6 +183,58 @@ class LegacyRecipeApiBridgeTest {
     }
 
     @Test
+    @DisplayName("A mod's recipe interface gets back the 1.21.1 Recipe members its own code calls on it")
+    void recipeInterfaceGetsOldRecipeMembers() {
+        RetromodTransformer transformer = bridged("26.3");
+        ClassNode codecRecipe = transform(transformer, recipeInterface(), "mod/CodecRecipe");
+
+        String list = "Lnet/minecraft/core/NonNullList;";
+        assertCalls(codecRecipe, "getIngredients", "()" + list, "net/minecraft/core/NonNullList.create");
+        assertCalls(codecRecipe, "getRemainingItems", "(L" + CRAFTING + "RecipeInput;)" + list,
+                LegacyRecipeApiBridge.DEFAULTS + ".remainingItems");
+        MethodNode result = method(codecRecipe, "getResultItem", "(Lnet/minecraft/core/HolderLookup$Provider;)" + STACK);
+        assertNotNull(result, "declared, so a call on the interface links to each recipe's own override");
+        assertNotEquals(0, result.access & ACC_ABSTRACT);
+        assertTrue(transformer.getSyntheticClasses().containsKey(LegacyRecipeApiBridge.DEFAULTS), "the default travels with the mod");
+    }
+
+    @Test
+    @DisplayName("A crafting recipe type answers the old getRemainingItems through its crafting input form")
+    void craftingRecipeRemainingItemsUseTheCraftingForm() {
+        RetromodTransformer transformer = bridged("26.3");
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(V17, ACC_PUBLIC | ACC_ABSTRACT | ACC_INTERFACE, "mod/TableRecipe", null, "java/lang/Object",
+                new String[]{CRAFTING + "CraftingRecipe"});
+        cw.visitEnd();
+        ClassNode table = transform(transformer, cw.toByteArray(), "mod/TableRecipe");
+
+        assertCalls(table, "getRemainingItems", "(L" + CRAFTING + "RecipeInput;)Lnet/minecraft/core/NonNullList;",
+                "mod/TableRecipe.getRemainingItems");
+    }
+
+    @Test
+    @DisplayName("An old call to getRemainingItems on a game recipe type asks the recipe through the rebuilt default")
+    void gameRecipeRemainingItemsCall() {
+        RetromodTransformer transformer = bridged("26.3");
+        String list = "Lnet/minecraft/core/NonNullList;";
+        String input = "L" + CRAFTING + "RecipeInput;";
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(V17, ACC_PUBLIC, "mod/Mailing", null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(ACC_PUBLIC | ACC_STATIC, "leftover", "(" + RECIPE + input + ")" + list, null, null);
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitVarInsn(ALOAD, 1);
+        mv.visitMethodInsn(INVOKEINTERFACE, CRAFTING + "Recipe", "getRemainingItems", "(" + input + ")" + list, true);
+        mv.visitInsn(ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        ClassNode mailing = transform(transformer, cw.toByteArray(), "mod/Mailing");
+
+        assertCalls(mailing, "leftover", "(" + RECIPE + input + ")" + list, LegacyRecipeApiBridge.DEFAULTS + ".remainingItems");
+    }
+
+    @Test
     @DisplayName("A recipe interface of a mod built for 1.21.2 or newer is left as written")
     void newerRecipeInterfaceStays() {
         RetromodTransformer transformer = bridged("26.3");
@@ -190,6 +242,7 @@ class LegacyRecipeApiBridgeTest {
         try {
             ClassNode codecRecipe = transform(transformer, recipeInterface(), "mod/CodecRecipe");
             assertNull(method(codecRecipe, "placementInfo", "()L" + CRAFTING + "PlacementInfo;"));
+            assertNull(method(codecRecipe, "getIngredients", "()Lnet/minecraft/core/NonNullList;"), "a newer mod calls no old default");
         } finally {
             transformer.setModSourceVersion(null);
         }

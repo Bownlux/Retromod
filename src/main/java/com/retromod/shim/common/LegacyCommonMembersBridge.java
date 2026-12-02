@@ -48,6 +48,7 @@ public final class LegacyCommonMembersBridge {
     static final String BOAT = MC + "world/entity/vehicle/boat/Boat";
     static final String CHEST_BOAT = MC + "world/entity/vehicle/boat/ChestBoat";
     private static final String CRAFTING = MC + "world/item/crafting/CraftingRecipe";
+    private static final String CRAFTING_INPUT = MC + "world/item/crafting/CraftingInput";
     private static final String BLOCK = MC + "world/level/block/Block";
     private static final String CUSTOM_DATA = MC + "world/item/component/CustomData";
     private static final String DYED = MC + "world/item/component/DyedItemColor";
@@ -124,9 +125,18 @@ public final class LegacyCommonMembersBridge {
                     "(L" + LIVING + ";" + args + ")V");
         }
         if (shape.remainders()) {
-            t.registerInheritedMethodRedirect(CRAFTING, "getRemainingItems",
-                    "(L" + MC + "world/item/crafting/RecipeInput;)L" + MC + "core/NonNullList;", HELPER, "remainingItems",
-                    "(L" + CRAFTING + ";L" + MC + "world/item/crafting/RecipeInput;)L" + MC + "core/NonNullList;");
+            String old = "(L" + MC + "world/item/crafting/RecipeInput;)L" + MC + "core/NonNullList;";
+            String helper = "(L" + CRAFTING + ";L" + MC + "world/item/crafting/RecipeInput;)L" + MC + "core/NonNullList;";
+            t.registerInheritedMethodRedirect(CRAFTING, "getRemainingItems", old, HELPER, "remainingItems", helper);
+            // A recipe built on a game crafting recipe may call super.getRemainingItems, which the inherited redirect leaves
+            // alone; it takes the game's default, never the recipe's own override again.
+            if (has(host.apply(CRAFTING), "defaultCraftingReminder", "(L" + CRAFTING_INPUT + ";)L" + MC + "core/NonNullList;")) {
+                for (String owner : new String[] {MC + "world/item/crafting/ShapedRecipe", MC + "world/item/crafting/ShapelessRecipe",
+                        MC + "world/item/crafting/CustomRecipe"}) {
+                    t.registerMethodRedirect(owner, "getRemainingItems", old, HELPER, "remainingItems", helper, true);
+                }
+                t.registerSuperCallHelper(HELPER, "remainingItems", helper, "superRemainingItems");
+            }
         }
         if (shape.lootTables()) {
             // getLootTable lives on BlockBehaviour, so a call naming either type, or a mod block, takes the helper.
@@ -419,6 +429,13 @@ public final class LegacyCommonMembersBridge {
             m.visitMethodInsn(INVOKEINTERFACE, CRAFTING, "getRemainingItems", "(L" + input + ";)L" + MC + "core/NonNullList;", true);
             m.visitInsn(ARETURN);
             end(m);
+            // A super call's default: the game's crafting remainders, without asking the recipe.
+            MethodVisitor sup = start(cw, "superRemainingItems", "(L" + CRAFTING + ";L" + MC + "world/item/crafting/RecipeInput;)L" + MC + "core/NonNullList;");
+            sup.visitVarInsn(ALOAD, 1);
+            sup.visitTypeInsn(CHECKCAST, input);
+            sup.visitMethodInsn(INVOKESTATIC, CRAFTING, "defaultCraftingReminder", "(L" + input + ";)L" + MC + "core/NonNullList;", true);
+            sup.visitInsn(ARETURN);
+            end(sup);
         }
         if (shape.lootTables()) {
             // A block without a loot table answered the empty table's key, which callers looked up as usual.

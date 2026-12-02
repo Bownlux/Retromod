@@ -10,6 +10,8 @@ public class Item implements ItemLike {
     public ItemStack getDefaultInstance() { throw new UnsupportedOperationException(); }
     public boolean canFitInsideContainerItems() { throw new UnsupportedOperationException(); }
     public final ItemStackTemplate getCraftingRemainder() { throw new UnsupportedOperationException(); }
+    public static int getId(Item item) { throw new UnsupportedOperationException(); }
+    public static Item byId(int id) { throw new UnsupportedOperationException(); }
 
     public static class Properties {
         public Properties setId(net.minecraft.resources.ResourceKey<Item> id) { throw new UnsupportedOperationException(); }

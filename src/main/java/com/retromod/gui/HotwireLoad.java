@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeUnit;
 
 /** Loads the mods Retromod just converted into the running game through Hotwire's public API, once the player accepts. */
 public final class HotwireLoad {
@@ -21,6 +22,8 @@ public final class HotwireLoad {
     // Hotwire is reached only by name, so Retromod ships none of its code and loads without it.
     private static final String API = "dev.moon.hotwire.api.";
     private static volatile boolean installed;
+    // A player who has not accepted Hotwire's prompt by then gets the restart message instead.
+    private static final long PROMPT_WAIT_NANOS = TimeUnit.MINUTES.toNanos(5);
 
     private HotwireLoad() {}
 
@@ -53,19 +56,69 @@ public final class HotwireLoad {
 
     private static void plan(Object api, Object titleScreen, List<Path> jars, Runnable restart) {
         try {
-            // Hotwire's opening prompt must be accepted before any change; the player answers it, then chooses Yes again.
+            // Hotwire's license requires its opening prompt before any change. Retromod's next screen would cover it,
+            // so while the player has not accepted it, the change waits for them.
             boolean promptWaiting = call("HotwireApi", api, "findOpeningPrompt") != null;
             call("HotwireApi", api, "showPrompt");
-            if (promptWaiting) return;
-            Object request = type("ChangeRequest").getConstructor().newInstance();
-            for (Path jar : jars) request = type("ChangeRequest").getMethod("jar", Path.class).invoke(request, jar);
-            request = type("ChangeRequest").getMethod("tag", String.class).invoke(request, "retromod");
-            // Hotwire completes every future on the game thread, so its answers can open screens directly.
-            ((CompletableFuture<?>) type("HotwireApi").getMethod("planChange", type("ChangeRequest")).invoke(api, request))
-                    .whenComplete((plan, error) -> showPlan(plan, error, titleScreen, restart));
+            if (promptWaiting) {
+                planOnceAccepted(api, titleScreen, jars, restart);
+                return;
+            }
+            requestPlan(api, titleScreen, jars, restart);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             fallBack("Hotwire's API failed: " + describe(e), restart);
         }
+    }
+
+    private static void requestPlan(Object api, Object titleScreen, List<Path> jars, Runnable restart)
+            throws ReflectiveOperationException {
+        Object request = type("ChangeRequest").getConstructor().newInstance();
+        for (Path jar : jars) request = type("ChangeRequest").getMethod("jar", Path.class).invoke(request, jar);
+        request = type("ChangeRequest").getMethod("tag", String.class).invoke(request, "retromod");
+        // Hotwire completes every future on the game thread, so its answers can open screens directly.
+        ((CompletableFuture<?>) type("HotwireApi").getMethod("planChange", type("ChangeRequest")).invoke(api, request))
+                .whenComplete((plan, error) -> showPlan(plan, error, titleScreen, restart));
+    }
+
+    /** Waits off the game thread until the player accepts Hotwire's prompt, then plans the change on the game thread. */
+    private static void planOnceAccepted(Object api, Object titleScreen, List<Path> jars, Runnable restart) {
+        Thread waiter = new Thread(() -> {
+            boolean accepted = waitForAcceptedPrompt(api);
+            try {
+                // Hotwire's futures complete on the game thread, so this one brings the next step back there.
+                ((CompletableFuture<?>) call("HotwireApi", api, "awaitIdle")).whenComplete((idle, error) -> {
+                    if (!accepted) {
+                        fallBack("the player did not accept Hotwire's opening prompt", restart);
+                        return;
+                    }
+                    try {
+                        requestPlan(api, titleScreen, jars, restart);
+                    } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                        fallBack("Hotwire's API failed: " + describe(e), restart);
+                    }
+                });
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                // The held jars still move into mods/ when the game closes.
+                LOGGER.info("Retromod did not load the mods with Hotwire: {}. They load after a restart.", describe(e));
+            }
+        }, "Retromod Hotwire prompt");
+        waiter.setDaemon(true);
+        waiter.start();
+    }
+
+    private static boolean waitForAcceptedPrompt(Object api) {
+        long end = System.nanoTime() + PROMPT_WAIT_NANOS;
+        try {
+            while (System.nanoTime() < end) {
+                if (call("HotwireApi", api, "findOpeningPrompt") == null) return true;
+                Thread.sleep(250);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            LOGGER.warn("Retromod could not read Hotwire's opening prompt: {}", describe(e));
+        }
+        return false;
     }
 
     private static void showPlan(Object plan, Throwable error, Object titleScreen, Runnable restart) {
