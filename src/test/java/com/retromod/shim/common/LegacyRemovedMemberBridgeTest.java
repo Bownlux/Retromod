@@ -55,6 +55,14 @@ class LegacyRemovedMemberBridgeTest {
     }
 
     @Test
+    @DisplayName("Hand slots read a living entity's two hands and nothing for others, and local control reads the new name (#443)")
+    void handSlotsAndLocalControlAnswerOnTheNewHost(@TempDir Path dir) throws Throwable {
+        BridgeHarness.Run run = run(dir, "26.3");
+        assertEquals("main,off", run.call("mod/Calls", "hands"), "Gravity Changer's anchor check reads the hands this way");
+        assertEquals(true, run.call("mod/Calls", "authority"));
+    }
+
+    @Test
     @DisplayName("A render call runs on the client's task queue, names follow the HUD, and GUI lighting setups are dropped")
     void clientCallsAnswerOnTheNewHost(@TempDir Path dir) throws Throwable {
         BridgeHarness.Run run = run(dir, "26.3");
@@ -107,9 +115,19 @@ class LegacyRemovedMemberBridgeTest {
         s.put("net/minecraft/world/item/ItemStack.java", """
                 package net.minecraft.world.item;
                 public final class ItemStack { public String name() { return ""; } }""");
+        s.put("net/minecraft/world/entity/Entity.java", """
+                package net.minecraft.world.entity;
+                public class Entity {
+                    public Iterable<net.minecraft.world.item.ItemStack> getHandSlots() { return null; }
+                    public boolean isControlledByLocalInstance() { return false; }
+                    public boolean isInWaterOrBubble() { return false; }
+                    public static Entity plain() { return null; }
+                    public static Entity living() { return null; }
+                    public static Entity get() { return null; }
+                }""");
         s.put("net/minecraft/world/entity/LivingEntity.java", """
                 package net.minecraft.world.entity;
-                public class LivingEntity {
+                public class LivingEntity extends Entity {
                     public Iterable<net.minecraft.world.item.ItemStack> getArmorSlots() { return null; }
                     public static LivingEntity get() { return null; }
                 }""");
@@ -128,9 +146,6 @@ class LegacyRemovedMemberBridgeTest {
         s.put("net/minecraft/world/entity/ai/navigation/PathNavigation.java", """
                 package net.minecraft.world.entity.ai.navigation;
                 public abstract class PathNavigation {}""");
-        s.put("net/minecraft/world/entity/Entity.java", """
-                package net.minecraft.world.entity;
-                public class Entity { public boolean isInWaterOrBubble() { return false; } public static Entity get() { return null; } }""");
         s.put("net/minecraft/world/entity/PathfinderMob.java", """
                 package net.minecraft.world.entity;
                 public class PathfinderMob { public static PathfinderMob get() { return null; } }""");
@@ -237,6 +252,13 @@ class LegacyRemovedMemberBridgeTest {
                         return names.toString();
                     }
                     public static String owner() { return OwnableEntity.get().getOwnerUUID().toString(); }
+                    public static String hands() {
+                        StringBuilder names = new StringBuilder();
+                        for (ItemStack stack : Entity.living().getHandSlots()) names.append(names.length() == 0 ? "" : ",").append(stack.name());
+                        for (ItemStack stack : Entity.plain().getHandSlots()) names.append(",").append(stack.name());
+                        return names.toString();
+                    }
+                    public static boolean authority() { return Entity.living().isControlledByLocalInstance(); }
                     public static int abgr() { return net.minecraft.util.FastColor.ABGR32.color(0x80, 0x33, 0x22, 0x11); }
                     public static int abgrRed() { return net.minecraft.util.FastColor.ABGR32.red(abgr()); }
                     public static String nearest() { return net.minecraft.core.Direction.getNearest(net.minecraft.world.phys.Vec3.up()).name(); }
@@ -304,14 +326,25 @@ class LegacyRemovedMemberBridgeTest {
         s.put("net/minecraft/world/entity/EquipmentSlot.java", """
                 package net.minecraft.world.entity;
                 public enum EquipmentSlot { MAINHAND, OFFHAND, FEET, LEGS, CHEST, HEAD, BODY, SADDLE }""");
+        s.put("net/minecraft/world/entity/Entity.java", """
+                package net.minecraft.world.entity;
+                public class Entity {
+                    public final boolean isLocalInstanceAuthoritative() { return true; }
+                    public boolean isInWater() { return true; }
+                    public static Entity plain() { return new Entity(); }
+                    public static Entity living() { return new LivingEntity(); }
+                    public static Entity get() { return new Entity(); }
+                }""");
         s.put("net/minecraft/world/entity/LivingEntity.java", """
                 package net.minecraft.world.entity;
                 import net.minecraft.world.item.ItemStack;
-                public class LivingEntity implements OwnableEntity {
+                public class LivingEntity extends Entity implements OwnableEntity {
                     private static int made;
                     // The first entity made stands far from the origin, every later one near it.
                     private final double distance = made++ == 0 ? 9 : 1;
                     public ItemStack getItemBySlot(EquipmentSlot slot) { return new ItemStack(slot.name().toLowerCase()); }
+                    public ItemStack getMainHandItem() { return new ItemStack("main"); }
+                    public ItemStack getOffhandItem() { return new ItemStack("off"); }
                     public EntityReference<LivingEntity> getOwnerReference() { return new EntityReference<>(); }
                     public double distanceToSqr(double x, double y, double z) { return distance; }
                     public String toString() { return distance < 2 ? "near" : "far"; }
@@ -338,9 +371,6 @@ class LegacyRemovedMemberBridgeTest {
         s.put("net/minecraft/core/Vec3i.java", """
                 package net.minecraft.core;
                 public class Vec3i { public final int x, y, z; public Vec3i(int x, int y, int z) { this.x = x; this.y = y; this.z = z; } }""");
-        s.put("net/minecraft/world/entity/Entity.java", """
-                package net.minecraft.world.entity;
-                public class Entity { public boolean isInWater() { return true; } public static Entity get() { return new Entity(); } }""");
         s.put("net/minecraft/world/entity/PathfinderMob.java", """
                 package net.minecraft.world.entity;
                 public class PathfinderMob { public static PathfinderMob get() { return new PathfinderMob(); } }""");

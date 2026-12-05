@@ -162,6 +162,8 @@ public class RetromodTestModNeoForge {
                 serverResult(() -> VanillaGapsCase.server(level)));
         LOG.info("{} level height getters renamed in 1.21.2, called and overridden: {}", PREFIX,
                 serverResult(() -> LevelHeightCase.run(level)));
+        LOG.info("{} #443 shadows of isAboveGround() and float getGravity() apply where the host changed them: {}", PREFIX,
+                serverResult(() -> GrownShadowCase.run(level)));
         LOG.info("{} a 1.21.1 CommandBuildContext of the mod's own builds an item argument and keeps only its items: {}",
                 PREFIX, serverResult(() -> CommandContextCase.run(event.getServer())));
         LOG.info("{} Registry.getTags() streams (tag key, named set) pairs to a mod built before 1.21.2 (server started): {}",

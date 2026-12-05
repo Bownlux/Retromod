@@ -48,6 +48,12 @@ public final class LegacyEntityMembers {
                 living.getItemBySlot(EquipmentSlot.CHEST), living.getItemBySlot(EquipmentSlot.HEAD));
     }
 
+    /** {@code getHandSlots()}: a living entity's main hand and off hand stacks, and none for any other entity. */
+    public static Iterable<ItemStack> getHandSlots(Object entity) {
+        if (!(entity instanceof LivingEntity living)) return List.of();
+        return List.of(living.getMainHandItem(), living.getOffhandItem());
+    }
+
     /** {@code LivingEntity.getSlotForHand(hand)}, static until 1.21.9: the hand's own equipment slot. */
     public static EquipmentSlot getSlotForHand(InteractionHand hand) {
         return hand.asEquipmentSlot();

@@ -67,6 +67,12 @@ public class RetromodTransformer implements ClassFileTransformer {
     private final Map<String, String> legacyOnlyInterfaceRewrites = new ConcurrentHashMap<>();
     /** Class redirects a library translated with the mod turns off, by old class name: a class that library defines. */
     private final Map<String, String> libraryYieldingClassRedirects = new ConcurrentHashMap<>();
+    /** Yarn class names a mod built from the version given keeps as written in its mixin selectors, its refmap keys. */
+    private final Map<String, String> selectorKeptDevNames = new ConcurrentHashMap<>();
+    /** Of those, the old names a copy of the library bundled in the mod's jar also turns off. */
+    private final Set<String> bundleYieldingClassRedirects = ConcurrentHashMap.newKeySet();
+    /** The classes each mod jar and the jars it bundles define, read once per jar when a yield first asks. */
+    private final Map<java.nio.file.Path, Set<String>> modFamilyClasses = new ConcurrentHashMap<>();
     /** Helper methods whose super calls go to another method on the same helper, by that name. */
     private final Map<MethodKey, String> superCallHelperNames = new ConcurrentHashMap<>();
     /** The Minecraft version the mod being transformed was built for, or null when unknown. */
@@ -1507,6 +1513,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         modJar = jar;
         modJarPredates113 = null;
         modLibraries = SyntheticLibraries.NONE;
+        modFamilyClasses.clear();
     }
 
     /** Whether the current mod's jar is a 1.12-era build whatever its mods.toml declares; read once per mod. */
@@ -1556,6 +1563,20 @@ public class RetromodTransformer implements ClassFileTransformer {
         // declares no version keeps every shim, even where its metadata format alone implies a floor, such as 1.20.5
         // for neoforge.mods.toml, so the same jar takes the same redirects on every path.
         return modSourceVersion() == null ? null : getModBuildVersion();
+    }
+
+    /** Keeps {@code devName} as written in the mixin selectors of mods built for {@code firstModVersion} or later. */
+    public void keepDevNameInNewerSelectors(String devName, String firstModVersion) {
+        // A Fabric mod's bytecode never names a Yarn class; a newer mod names one only in selectors its refmap looks up.
+        selectorKeptDevNames.put(devName, firstModVersion);
+    }
+
+    /** Whether the current mod's mixin selectors keep {@code name} as written instead of taking its class redirect. */
+    public boolean keepsDevNameInSelector(String name) {
+        if (selectorKeptDevNames.isEmpty()) return false;
+        String firstModVersion = selectorKeptDevNames.get(name);
+        String source = firstModVersion == null ? null : limitVersion();
+        return source != null && RetromodVersion.compareMcVersions(source, firstModVersion) >= 0;
     }
 
     /** Applies a class redirect, and every redirect keyed on that class, only to mods built before {@code firstVersionWithout}. */
@@ -1610,6 +1631,14 @@ public class RetromodTransformer implements ClassFileTransformer {
         libraryYieldingClassRedirects.put(oldName, libraryClass);
     }
 
+    /** As {@link #yieldClassRedirectToLibrary}, and also in a mod whose jar bundles a jar defining {@code libraryClass}. */
+    public void yieldClassRedirectToBundledLibrary(String oldName, String libraryClass) {
+        if (!admitsType(oldName)) return;
+        libraryYieldingClassRedirects.put(oldName, libraryClass);
+        // Used when no copy is installed: the loader then runs the bundled copy, so the mod and its jars keep its names.
+        bundleYieldingClassRedirects.add(oldName);
+    }
+
     /** Whether the current mod keeps {@code name} instead of taking the class redirect keyed on it. */
     private boolean keepsOldName(String name) {
         return keepsOldName(name, transformedJarDefines);
@@ -1640,7 +1669,18 @@ public class RetromodTransformer implements ClassFileTransformer {
     private boolean yieldsToLibrary(String name, Predicate<String> jarDefines) {
         if (libraryYieldingClassRedirects.isEmpty()) return false;
         String libraryClass = libraryYieldingClassRedirects.get(name);
-        return libraryClass != null && (jarDefines.test(libraryClass) || currentModLibraries().defines(libraryClass));
+        if (libraryClass == null) return false;
+        if (jarDefines.test(libraryClass) || currentModLibraries().defines(libraryClass)) return true;
+        return bundleYieldingClassRedirects.contains(name) && modFamilyDefines(libraryClass);
+    }
+
+    /** Whether the jar of the mod being translated, or a jar it bundles, defines {@code name}. */
+    private boolean modFamilyDefines(String name) {
+        // Knot and FML load the bundled jars beside the mod, so the mod's classes and each bundled jar's get one answer.
+        ModContext own = threadModContext.get();
+        java.nio.file.Path jar = own != null ? own.jar : modJar;
+        if (jar == null) return false;
+        return modFamilyClasses.computeIfAbsent(jar, BundledJarClasses::familyClassNames).contains(name);
     }
 
     /** The translated jars the current mod was linked with; a thread's own mod has none. */
@@ -4470,6 +4510,9 @@ public class RetromodTransformer implements ClassFileTransformer {
         superKeepingClassRedirects.clear();
         hostParentCache.clear();
         libraryYieldingClassRedirects.clear();
+        bundleYieldingClassRedirects.clear();
+        modFamilyClasses.clear();
+        selectorKeptDevNames.clear();
         superCallHelperNames.clear();
         modSourceVersion = null;
         modBuildVersion = null;
@@ -5165,6 +5208,10 @@ public class RetromodTransformer implements ClassFileTransformer {
         }
         // Each block hook whose parameters the host changed keeps an old override running and an old super call linking.
         repaired = com.retromod.shim.common.LegacyBlockOverridesAdapter.apply(repaired, postProcessFlags);
+        // Only on intermediary hosts from 1.20.5: old world saved data gets the save the host calls.
+        if (postProcessFlags.contains(com.retromod.shim.fabric.Pre1_20_5SavedDataBridge.FLAG)) {
+            repaired = com.retromod.shim.fabric.Pre1_20_5SavedDataBridge.apply(repaired);
+        }
         // Only where Fabric API's elytra interface is gone: an item that implements it gets the glider component.
         if (postProcessFlags.contains(com.retromod.shim.fabric.LegacyFabricElytraItemBridge.FLAG)) {
             repaired = com.retromod.shim.fabric.LegacyFabricElytraItemBridge.apply(repaired);
@@ -9996,6 +10043,7 @@ public class RetromodTransformer implements ClassFileTransformer {
                 newerOnlyClassRedirects.remove(owner);
                 superKeepingClassRedirects.remove(owner);
                 libraryYieldingClassRedirects.remove(owner);
+                bundleYieldingClassRedirects.remove(owner);
                 implementedInterfaceRewrites.remove(owner);
                 legacyOnlyInterfaceRewrites.remove(owner);
                 implementedMethodBridges.remove(owner);

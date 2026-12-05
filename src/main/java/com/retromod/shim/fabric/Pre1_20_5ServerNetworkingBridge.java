@@ -6,6 +6,9 @@ package com.retromod.shim.fabric;
 
 import com.retromod.core.ClassResourceInspector;
 import com.retromod.core.RetromodTransformer;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.slf4j.Logger;
@@ -25,7 +28,9 @@ import org.slf4j.LoggerFactory;
  * handler lambdas to the bridge interface's {@code Object} parameters, because a lambda built
  * with the old parameter types does not implement that method. The bridge itself is unchanged:
  * where it cannot reach the typed payload API it logs the channel and leaves it inactive, so the
- * mod starts but its own packets are not delivered.
+ * mod starts but its own packets are not delivered. {@code createS2CPacket(Identifier, buf)} builds
+ * no packet the same way and returns null, which only a caller that checks for it, such as Cardinal
+ * Components 5, gets past.
  */
 public final class Pre1_20_5ServerNetworkingBridge {
 
@@ -40,6 +45,8 @@ public final class Pre1_20_5ServerNetworkingBridge {
     private static final String BUF = "Lnet/minecraft/class_2540;";
     private static final String OBJECT = "Ljava/lang/Object;";
 
+    static final String PACKETS = "com/retromod/generated/LegacyChannelPackets";
+    static final String OLD_CREATE = "(" + ID + BUF + ")Lnet/minecraft/class_2596;";
     static final String OLD_REGISTER = "(" + ID + "L" + OLD_HANDLER + ";)Z";
     static final String OLD_SEND = "(" + PLAYER + ID + BUF + ")V";
     static final String OLD_RECEIVE = "(Lnet/minecraft/server/MinecraftServer;" + PLAYER
@@ -70,7 +77,30 @@ public final class Pre1_20_5ServerNetworkingBridge {
         }
         transformer.registerMethodRedirect(SERVER_NETWORKING, "send", OLD_SEND,
                 BRIDGE, "serverSend", "(" + OBJECT.repeat(3) + ")V");
+        // A packet built for a channel is not built either; its caller gets null, which Cardinal Components 5 checks for.
+        transformer.registerSyntheticClass(PACKETS, generatePackets());
+        transformer.registerMethodRedirect(SERVER_NETWORKING, "createS2CPacket", OLD_CREATE, PACKETS, "createS2CPacket",
+                OLD_CREATE);
         transformer.registerLambdaSamRetype(HANDLER, "receive", OLD_RECEIVE, ERASED_RECEIVE);
+    }
+
+    /** {@code static Packet createS2CPacket(Identifier channel, PacketByteBuf buf)}: drops the buffer and builds no packet. */
+    static byte[] generatePackets() {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER, PACKETS, null, "java/lang/Object",
+                null);
+        MethodVisitor create = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "createS2CPacket", OLD_CREATE, null,
+                null);
+        create.visitCode();
+        create.visitVarInsn(Opcodes.ALOAD, 0);
+        create.visitVarInsn(Opcodes.ALOAD, 1);
+        create.visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE, "dropServerPacket", "(" + OBJECT + OBJECT + ")V", false);
+        create.visitInsn(Opcodes.ACONST_NULL);
+        create.visitInsn(Opcodes.ARETURN);
+        create.visitMaxs(0, 0);
+        create.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
     }
 
     private static boolean hasMethod(ClassNode owner, String name, String descriptor) {

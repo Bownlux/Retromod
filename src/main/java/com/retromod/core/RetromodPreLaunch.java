@@ -364,7 +364,9 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
                 // Gson text adapters 1.20.3 ended (to 1.21.11, where the serializer is gone), and
                 // Fabric API's screen handler, networking, resource condition and loot table event
                 // calls, loot table ids that became keys, the Gson loot serializers, the EntitySelector
-                // constructor, item stack NBT, and KeyDispatchDataCodec's codec and of(Codec).
+                // constructor, item stack NBT, world saved data types and saves, the entity members that moved
+                // or became record accessors, calls through a registry that became plain, and KeyDispatchDataCodec's
+                // codec and of(Codec).
                 // Each probes the host, so it no-ops where the old shape still exists. They are
                 // independent, so one failing to register must not cost the others.
                 java.util.List<java.util.function.Consumer<RetromodTransformer>> contentBridges = java.util.List.of(
@@ -388,6 +390,10 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
                         com.retromod.shim.fabric.Pre1_20_5LootDeserializersBridge::register,
                         com.retromod.shim.fabric.Pre1_20_5EntitySelectorBridge::register,
                         com.retromod.shim.fabric.Pre1_20_5ItemStackTagBridge::register,
+                        com.retromod.shim.fabric.Pre1_20_5SavedDataBridge::register,
+                        com.retromod.shim.fabric.Pre1_20_5EntityMembersBridge::register,
+                        t -> com.retromod.shim.common.LegacyDefaultedRegistryCalls.register(t,
+                                com.retromod.shim.common.LegacyDefaultedRegistryCalls.INTERMEDIARY),
                         com.retromod.shim.common.LegacyKeyDispatchCodecBridge::registerIntermediary);
                 for (java.util.function.Consumer<RetromodTransformer> bridge : contentBridges) {
                     try {

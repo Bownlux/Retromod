@@ -336,20 +336,21 @@ public class Corpus26xDescriptorAdaptationTest {
     }
 
     @Test
-    @DisplayName("NBT 1.21.5 refactor: contains(String,int)->contains(String) (drop int)")
-    void nbtContainsArgDrop() {
+    @DisplayName("NBT 1.21.5 refactor: contains(String,int) keeps its type check through NbtCompatLookup")
+    void nbtContainsKeepsTheTypeCheck() {
         List<AbstractInsnNode> insns = transformBody("(Lnet/minecraft/nbt/CompoundTag;Ljava/lang/String;)V", mv -> {
             mv.visitVarInsn(ALOAD, 0);
             mv.visitVarInsn(ALOAD, 1);
-            mv.visitInsn(ICONST_3); // the tag-type-hint int
+            mv.visitInsn(ICONST_3); // the tag type the old call checked
             mv.visitMethodInsn(INVOKEVIRTUAL, "net/minecraft/nbt/CompoundTag", "contains",
                     "(Ljava/lang/String;I)Z", false);
             mv.visitInsn(POP);
         });
-        MethodInsnNode c = firstCall(insns, "net/minecraft/nbt/CompoundTag");
-        assertNotNull(c);
-        assertEquals("(Ljava/lang/String;)Z", c.desc, "the type-hint int is dropped");
-        assertTrue(hasOpcodeBefore(insns, POP, c), "the trailing int is popped before the call");
+        MethodInsnNode c = firstCall(insns, "com/retromod/polyfill/registry/NbtCompatLookup");
+        assertNotNull(c, "Cardinal Components 5 tells its list format from its compound format by the type");
+        assertEquals("compoundContains", c.name);
+        assertEquals("(Ljava/lang/Object;Ljava/lang/String;I)Z", c.desc, "the type stays an argument");
+        assertNull(firstCall(insns, "net/minecraft/nbt/CompoundTag"), "no call drops the type");
     }
 
     @Test

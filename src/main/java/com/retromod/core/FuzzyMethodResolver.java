@@ -903,6 +903,17 @@ public class FuzzyMethodResolver {
             "Lnet/minecraft/resources/ResourceKey;", "Lnet/minecraft/core/Registry;",
             "Lnet/minecraft/core/DefaultedRegistry;");
 
+    private static final String DEFAULTED_REGISTRY = "Lnet/minecraft/core/DefaultedRegistry;";
+    private static final String REGISTRY = "Lnet/minecraft/core/Registry;";
+
+    /** The same registry field under its own name, now a plain {@code Registry}, as 1.20.5 made {@code BuiltInRegistries.POTION}. */
+    private FieldInfo sameRegistryAsPlainRegistry(String owner, String name, String descriptor, Boolean isStatic) {
+        // DefaultedRegistry extends Registry, so the value is the same registry read at its supertype.
+        if (!descriptor.equals(DEFAULTED_REGISTRY) || !hasField(owner, name, REGISTRY)) return null;
+        if (isStatic != null && staticFields.contains(owner + "." + name) != isStatic) return null;
+        return new FieldInfo(owner, name, REGISTRY, 100);
+    }
+
     // A tag key names one tag, so a renamed match is another tag: ItemTags.TOOLS scored as WOOL.
     // Correct renames come from LegacyMemberRenames, which runs before any fuzzy match.
     private static final String TAG_KEY = "Lnet/minecraft/tags/TagKey;";
@@ -934,7 +945,7 @@ public class FuzzyMethodResolver {
         // A key or registry names exactly one thing. A similar name on the same class is another
         // registry or biome, never a rename: Registries.BLOCK_TYPE, gone on 26.3, scored as BLOCK
         // and turned a block type register into a second block register.
-        if (IDENTITY_FIELD_TYPES.contains(descriptor)) return null;
+        if (IDENTITY_FIELD_TYPES.contains(descriptor)) return sameRegistryAsPlainRegistry(owner, name, descriptor, isStatic);
         if (NEVER_GUESSED_FIELDS.contains(owner + "." + name)) return null;
 
         String cacheKey = owner + "." + name + "." + descriptor + "." + isStatic + (callers == null ? "" : "@" + callers);

@@ -49,6 +49,11 @@ public final class LegacyRegistryNbtBridge {
     static final String SERVER = "net/minecraft/server/MinecraftServer";
     static final String SAVED_DATA = "net/minecraft/world/level/saveddata/SavedData";
     static final String FACTORY = SAVED_DATA + "$Factory";
+    static final String FIX_TYPES = "net/minecraft/util/datafix/DataFixTypes";
+    /** Builds 1.20.5's factory for the 1.20.2 to 1.20.4 constructor, whose loader read only the tag. */
+    static final String TAG_ONLY_FACTORY = "com/retromod/generated/LegacySavedDataFactories";
+    static final String TAG_ONLY_LOADER = TAG_ONLY_FACTORY + "$Loader";
+    static final String TAG_ONLY_INIT = "(Ljava/util/function/Supplier;Ljava/util/function/Function;L" + FIX_TYPES + ";)V";
     static final String STORAGE = "net/minecraft/world/level/storage/DimensionDataStorage";
     static final String DATA_PACKET = "net/minecraft/network/protocol/game/ClientboundBlockEntityDataPacket";
     static final String RANDOMIZABLE = "net/minecraft/world/level/block/entity/RandomizableContainerBlockEntity";
@@ -188,6 +193,12 @@ public final class LegacyRegistryNbtBridge {
         // A direct save of any world data, such as Create's copy of a mod's data, passes the current registries.
         transformer.registerMethodRedirect(SAVED_DATA, "save", OLD_DATA_SAVE,
                 HELPER, "dataSave", "(L" + SAVED_DATA + ";" + OLD_DATA_SAVE.substring(1), true);
+        // 1.20.2 to 1.20.4 built the factory with a loader of the tag alone; 1.20.5's takes the registries too.
+        transformer.registerSyntheticClass(TAG_ONLY_FACTORY, LegacySavedDataFactoryShim.generateTagOnlyTypeFactory(
+                TAG_ONLY_FACTORY, TAG_ONLY_LOADER, FACTORY, FIX_TYPES));
+        transformer.registerSyntheticClass(TAG_ONLY_LOADER, LegacySavedDataFactoryShim.generateTagOnlyLoader(TAG_ONLY_LOADER));
+        transformer.registerConstructorRedirect(FACTORY, TAG_ONLY_INIT, TAG_ONLY_FACTORY, "type",
+                TAG_ONLY_INIT.replace(")V", ")L" + FACTORY + ";"));
     }
 
     private static volatile String fileSaveProbedFor;

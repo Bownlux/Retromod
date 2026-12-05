@@ -89,6 +89,8 @@ public class RetromodTestModForge {
         ForgeSmallRemovals.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
         // FakePlayerFactory and instanceof FakePlayer across the library jar, checked once a server runs.
         FakePlayerCase.register();
+        // #443: mixins whose shadows' host shapes grew, checked once a server runs.
+        GrownShadowCase.register();
         // Villager and wandering trader trades from the removed trade events, checked once a server runs.
         LegacyTradeCase.register();
         // Forge's folder pack, which Forge 26.2 removed, built again where mods add their packs. Forge only.

@@ -158,6 +158,17 @@ public final class NbtCompatLookup {
         return v instanceof int[] ints && ints.length == 4;
     }
 
+    /** The type id 1.20.4's {@code contains(key, type)} took to mean any number tag. */
+    private static final int ANY_NUMBER = 99;
+
+    /** {@code contains(key, type)}: whether the key holds a tag of that type, or any number for 99. */
+    public static boolean compoundContains(Object compound, String key, int type) {
+        byte actual = compoundGetTagType(compound, key);
+        if (actual == 0) return false;
+        // Byte, short, int, long, float and double are types 1 to 6.
+        return actual == type || (type == ANY_NUMBER && actual >= 1 && actual <= 6);
+    }
+
     /** {@code getTagType(key)}: the type id of the tag under the key, or 0 when there is none. */
     public static byte compoundGetTagType(Object compound, String key) {
         Object tag = call(Objects.requireNonNull(compound), "get", null, new Class<?>[]{String.class}, key);

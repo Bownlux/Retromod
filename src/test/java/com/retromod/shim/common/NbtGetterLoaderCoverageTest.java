@@ -55,7 +55,7 @@ class NbtGetterLoaderCoverageTest {
             "compoundGetString", "compoundGetInt", "compoundGetLong", "compoundGetFloat",
             "compoundGetDouble", "compoundGetBoolean", "compoundGetByte", "compoundGetShort",
             "compoundGetByteArray", "compoundGetIntArray", "compoundGetLongArray", "compoundGetUUID",
-            "compoundHasUUID", "compoundPutUUID", "compoundGetTagType", "tagGetAsString", "listGetString", "listGetInt",
+            "compoundHasUUID", "compoundPutUUID", "compoundGetTagType", "compoundContains", "tagGetAsString", "listGetString", "listGetInt",
             "listGetFloat", "listGetDouble", "listGetIntArray",
             "numericGetAsInt", "numericGetAsNumber");
 
@@ -88,8 +88,8 @@ class NbtGetterLoaderCoverageTest {
             }
             assertTrue(out.contains(COMPOUND + ".getListOrEmpty(Ljava/lang/String;)Lnet/minecraft/nbt/ListTag;"),
                     name + ": getList(String,int) is gone from 1.21.5: " + out);
-            assertTrue(out.contains(COMPOUND + ".contains(Ljava/lang/String;)Z"),
-                    name + ": contains(String,int) is gone from 1.21.5: " + out);
+            assertFalse(out.contains(COMPOUND + ".contains(Ljava/lang/String;)Z"),
+                    name + ": contains(String,int) checked the tag's type, which contains(String) does not: " + out);
             assertTrue(transformer.getSyntheticClasses().containsKey(LOOKUP), name + " must embed the lookup");
         }
     }
@@ -128,8 +128,8 @@ class NbtGetterLoaderCoverageTest {
         for (String bridge : BRIDGED) {
             assertTrue(out.contains(LOOKUP + "." + bridge), "1.21.5 Fabric leaves " + bridge + " unbridged: " + out);
         }
-        // contains, getList, getCompound and parseTag reach the 1.21.5 intermediary members.
-        assertTrue(out.contains(INT_COMPOUND + ".method_10545(Ljava/lang/String;)Z"), out.toString());
+        // getList, getCompound and parseTag reach the 1.21.5 intermediary members; contains keeps its type check.
+        assertFalse(out.contains(INT_COMPOUND + ".method_10545(Ljava/lang/String;)Z"), out.toString());
         assertTrue(out.contains(INT_COMPOUND + ".method_68569(Ljava/lang/String;)L" + INT_LIST + ";"), out.toString());
         assertTrue(out.contains(INT_COMPOUND + ".method_68568(Ljava/lang/String;)L" + INT_COMPOUND + ";"), out.toString());
         assertTrue(out.contains("net/minecraft/class_2522.method_67315(Ljava/lang/String;)L" + INT_COMPOUND + ";"),

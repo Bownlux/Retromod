@@ -187,10 +187,27 @@ public final class LegacyRemovedMemberBridge {
     private static void registerEntityMembers(RetromodTransformer t, Function<String, ClassNode> host) {
         boolean armorSlots = lacksMethod(host, LIVING, "getArmorSlots", "()Ljava/lang/Iterable;", CHECKED_1_21_11);
         boolean ownerId = lacksMethod(host, OWNABLE, "getOwnerUUID", "()Ljava/util/UUID;", CHECKED_1_21_11);
-        if (armorSlots || ownerId) RebuiltApiClasses.registerTree(t, ENTITY_MEMBERS);
+        // 1.20.5 moved getHandSlots() from Entity down to LivingEntity, and a later host dropped it there too.
+        boolean entityHands = lacksMethod(host, ENTITY, "getHandSlots", "()Ljava/lang/Iterable;", CHECKED_1_21_11);
+        boolean livingHands = lacksMethod(host, LIVING, "getHandSlots", "()Ljava/lang/Iterable;", CHECKED_1_21_11);
+        if (armorSlots || ownerId || entityHands || livingHands) RebuiltApiClasses.registerTree(t, ENTITY_MEMBERS);
         if (armorSlots) {
             t.registerMethodRedirect(LIVING, "getArmorSlots", "()Ljava/lang/Iterable;",
                     ENTITY_MEMBERS, "getArmorSlots", "(Ljava/lang/Object;)Ljava/lang/Iterable;", true);
+        }
+        if (entityHands) {
+            t.registerMethodRedirect(ENTITY, "getHandSlots", "()Ljava/lang/Iterable;",
+                    ENTITY_MEMBERS, "getHandSlots", "(Ljava/lang/Object;)Ljava/lang/Iterable;", true);
+        }
+        if (livingHands) {
+            t.registerMethodRedirect(LIVING, "getHandSlots", "()Ljava/lang/Iterable;",
+                    ENTITY_MEMBERS, "getHandSlots", "(Ljava/lang/Object;)Ljava/lang/Iterable;", true);
+        }
+        // Whether this side runs the entity's movement kept its meaning under a new name by 1.21.11.
+        if (lacksMethod(host, ENTITY, "isControlledByLocalInstance", "()Z", CHECKED_1_21_11)
+                && hasMethod(host, ENTITY, "isLocalInstanceAuthoritative", "()Z", CHECKED_1_21_11)) {
+            t.registerInheritedMethodRedirect(ENTITY, "isControlledByLocalInstance", "()Z",
+                    ENTITY, "isLocalInstanceAuthoritative", "()Z");
         }
         if (ownerId) {
             t.registerMethodRedirect(OWNABLE, "getOwnerUUID", "()Ljava/util/UUID;",
@@ -211,6 +228,16 @@ public final class LegacyRemovedMemberBridge {
             if (method.name.equals(name) && method.desc.equals(desc)) return false;
         }
         return true;
+    }
+
+    /** Whether the host has {@code owner.name(desc)}; with no host to read, whether the target is {@code firstHost} or newer. */
+    static boolean hasMethod(Function<String, ClassNode> host, String owner, String name, String desc, String firstHost) {
+        ClassNode node = host.apply(owner);
+        if (node == null) return targetAtLeast(firstHost);
+        for (MethodNode method : node.methods) {
+            if (method.name.equals(name) && method.desc.equals(desc)) return true;
+        }
+        return false;
     }
 
     /** Whether the host lacks {@code name}, read only when {@code anchor} shows host classes are readable. */

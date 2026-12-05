@@ -4,8 +4,11 @@
  */
 package com.retromod.polyfill.fabric;
 
+import com.retromod.core.ClassResourceInspector;
 import com.retromod.core.RetromodTransformer;
+import com.retromod.core.RetromodVersion;
 import com.retromod.polyfill.PolyfillProvider;
+import com.retromod.util.McReflect;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -77,10 +80,11 @@ public class FabricApiPolyfill implements PolyfillProvider {
             "net/fabricmc/fabric/api/client/itemgroup/FabricItemGroupBuilder",
             "com/retromod/shim/api/fabric/embedded/FabricItemGroupBuilderShim"
         );
-        transformer.registerClassRedirect(
-            "net/fabricmc/fabric/api/item/v1/FabricItemSettings",
-            "com/retromod/shim/api/fabric/embedded/FabricItemGroupBuilderShim"
-        );
+        // FabricItemSettings was the host's item settings with Fabric's extras, which the host's own class has now.
+        if (itemSettingsRemoved()) {
+            transformer.registerClassRedirect(FABRIC_ITEM_SETTINGS, hostItemSettings());
+            registerItemSettingsBuilders(transformer, hostItemSettings());
+        }
 
         // FabricMineableTags: generate class with ASM (needs TagKey-typed fields
         // that can't be compiled from Java source since MC isn't on the classpath).
@@ -93,6 +97,48 @@ public class FabricApiPolyfill implements PolyfillProvider {
         for (String cls : getPolyfillClasses()) {
             transformer.registerEmbeddedShim(cls);
         }
+    }
+
+    static final String FABRIC_ITEM_SETTINGS = "net/fabricmc/fabric/api/item/v1/FabricItemSettings";
+    /** A Fabric API item class every version ships, which shows whether Fabric API can be read at all. */
+    private static final String FABRIC_ITEM = "net/fabricmc/fabric/api/item/v1/FabricItem";
+
+    /** Whether the installed Fabric API lacks FabricItemSettings; with none to read, whether the target is 1.21 or newer. */
+    static boolean itemSettingsRemoved() {
+        // Fabric API for 1.21.1, 1.21.11 and 26.3 has no FabricItemSettings; offline only the version tells.
+        if (!ClassResourceInspector.exists(FABRIC_ITEM)) {
+            return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "1.21") >= 0;
+        }
+        return !ClassResourceInspector.exists(FABRIC_ITEM_SETTINGS);
+    }
+
+    /** FabricItemSettings' own builder methods, which kept their Yarn names: name, parameters, intermediary and Mojang host name. */
+    static final String[][] ITEM_SETTINGS_BUILDERS = {
+            {"maxCount", "I", "I", "method_7889", "stacksTo"},
+            {"maxDamage", "I", "I", "method_7895", "durability"},
+            {"recipeRemainder", "Lnet/minecraft/class_1792;", "Lnet/minecraft/world/item/Item;", "method_7896", "craftRemainder"},
+            {"rarity", "Lnet/minecraft/class_1814;", "Lnet/minecraft/world/item/Rarity;", "method_7894", "rarity"},
+            {"fireproof", "", "", "method_24359", "fireResistant"},
+            {"food", "Lnet/minecraft/class_4174;", "Lnet/minecraft/world/food/FoodProperties;", "method_19265", "food"},
+            {"requires", "[Lnet/minecraft/class_7696;", "[Lnet/minecraft/world/flag/FeatureFlag;", "method_45434", "requiredFeatures"},
+    };
+
+    /** Sends each builder call, which names the host settings once the class is redirected, to the host's method. */
+    static void registerItemSettingsBuilders(RetromodTransformer transformer, String settings) {
+        boolean intermediary = settings.startsWith("net/minecraft/class_");
+        for (String[] builder : ITEM_SETTINGS_BUILDERS) {
+            String desc = "(" + (intermediary ? builder[1] : builder[2]) + ")L" + settings + ";";
+            String hostName = intermediary ? builder[3] : builder[4];
+            // Rarity and food kept their names under Mojang's mappings, so those calls link as written.
+            if (!hostName.equals(builder[0])) transformer.registerMethodRedirect(settings, builder[0], desc, settings, hostName, desc);
+        }
+    }
+
+    /** The host's item settings class: intermediary on a Fabric host before 26.1, Mojang everywhere else. */
+    static String hostItemSettings() {
+        boolean forgeFamily = McReflect.isForge() || McReflect.isNeoForge() || McReflect.isForgeTarget();
+        boolean intermediary = !forgeFamily && !RetromodVersion.isUnobfuscatedTarget(RetromodVersion.TARGET_MC_VERSION);
+        return intermediary ? "net/minecraft/class_1792$class_1793" : "net/minecraft/world/item/Item$Properties";
     }
 
     /**

@@ -1302,9 +1302,10 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
     /** The 1.21.5 NBT read refactor, checked against the 1.21.4, 1.21.5 and 1.21.11 Mojang mappings. */
     public static void registerNbtReadRefactor1215(RetromodTransformer t) {
         // Each redirect is owner and descriptor scoped, so a newer mod's Optional getters are untouched.
-        // CompoundTag.contains(String,int) -> contains(String): drop the tag-type-hint int.
-        t.registerArgDropMethodRedirect("net/minecraft/nbt/CompoundTag", "contains",
-                "(Ljava/lang/String;I)Z", "net/minecraft/nbt/CompoundTag", "contains", "(Ljava/lang/String;)Z");
+        // CompoundTag.contains(String,int) checked the tag's type, which a mod reading two formats relies on.
+        ensureSyntheticRegistered(t, NBT_LOOKUP);
+        t.registerMethodRedirect("net/minecraft/nbt/CompoundTag", "contains", "(Ljava/lang/String;I)Z",
+                NBT_LOOKUP, "compoundContains", CONTAINS_TYPE_DESC, true);
         // CompoundTag.getList(String,int) -> getListOrEmpty(String): drop the type-hint int.
         t.registerArgDropMethodRedirect(
                 "net/minecraft/nbt/CompoundTag", "getList",
@@ -1337,10 +1338,11 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
         String listTag = "net/minecraft/class_2499";
         String lCompound = "Lnet/minecraft/class_2487;";
         String lList = "Lnet/minecraft/class_2499;";
-        // contains(String,int) and getList(String,int) lose the type hint. getAllKeys and keySet
-        // share method_10541, so that rename needs no rule here.
-        t.registerArgDropMethodRedirect(compoundTag, "method_10573", "(Ljava/lang/String;I)Z",
-                compoundTag, "method_10545", "(Ljava/lang/String;)Z");
+        // contains(String,int) keeps its type check; getList(String,int) loses the type hint. getAllKeys
+        // and keySet share method_10541, so that rename needs no rule here.
+        ensureSyntheticRegistered(t, NBT_LOOKUP);
+        t.registerMethodRedirect(compoundTag, "method_10573", "(Ljava/lang/String;I)Z",
+                NBT_LOOKUP, "compoundContains", CONTAINS_TYPE_DESC, true);
         t.registerArgDropMethodRedirect(compoundTag, "method_10554", "(Ljava/lang/String;I)" + lList,
                 compoundTag, "method_68569", "(Ljava/lang/String;)" + lList);
         // The compound getters moved to getCompoundOrEmpty, and parseTag to parseCompoundFully.
@@ -1371,6 +1373,8 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
     }
 
     static final String NBT_LOOKUP = "com/retromod/polyfill/registry/NbtCompatLookup";
+    /** {@code NbtCompatLookup.compoundContains(compound, key, type)}. */
+    static final String CONTAINS_TYPE_DESC = "(Ljava/lang/Object;Ljava/lang/String;I)Z";
 
     /** One old NBT call NbtCompatLookup answers: its Mojang and intermediary names, its old return, and the helper. */
     record NbtLookupCall(String name, String intermediary, String returnDesc, String helper) {}

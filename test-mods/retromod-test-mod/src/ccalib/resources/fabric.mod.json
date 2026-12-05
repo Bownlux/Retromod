@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "cardinal-components-base",
+  "version": "0.0.0+retromod.test",
+  "name": "Retromod Test CCA 5 Stand-in",
+  "license": "MIT",
+  "environment": "*"
+}

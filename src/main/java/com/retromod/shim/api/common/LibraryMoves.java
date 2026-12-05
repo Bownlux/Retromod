@@ -50,8 +50,12 @@ public final class LibraryMoves {
             transformer.registerClassRedirect(from, move.getValue());
             // A jar that ships, or is translated with, a library still defining the old class keeps that class.
             transformer.yieldClassRedirectToLibrary(from, from);
-            // Only the version table decided, so a mod built for the renamed library is left alone.
-            if (decision == Decision.BY_TABLE) transformer.limitClassRedirectToModsBefore(from, table.firstModVersion());
+            if (decision == Decision.BY_TABLE) {
+                // Only the version table decided, so a mod built for the renamed library is left alone.
+                transformer.limitClassRedirectToModsBefore(from, table.firstModVersion());
+                // No copy is installed, so a mod that bundles the old library runs with it and keeps its names.
+                transformer.yieldClassRedirectToBundledLibrary(from, from);
+            }
             moved.add(from);
         }
         return moved;

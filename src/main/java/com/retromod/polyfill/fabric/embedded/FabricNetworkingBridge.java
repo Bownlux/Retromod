@@ -486,6 +486,19 @@ public class FabricNetworkingBridge {
         releaseBuf(buf);
     }
 
+    /** Channels whose packets {@link #dropServerPacket} already reported. */
+    private static final java.util.Set<String> DROPPED_CHANNELS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Bridge for 1.20.4's createS2CPacket(Identifier, buf) where no channel packet can be built; reports each channel once. */
+    public static void dropServerPacket(Object channelId, Object buf) {
+        if (DROPPED_CHANNELS.add(String.valueOf(channelId))) {
+            LOGGER.warn("Packets on channel {} are not sent: Retromod cannot build channel packets on this Minecraft "
+                    + "version yet, so the mod's data on that channel stays on the server. A mod that sends the missing "
+                    + "packet without checking for it fails when it sends.", channelId);
+        }
+        releaseBuf(buf);
+    }
+
     private static void releaseBuf(Object buf) {
         if (buf == null) return;
         try {

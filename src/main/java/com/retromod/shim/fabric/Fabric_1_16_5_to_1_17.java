@@ -21,75 +21,75 @@ public class Fabric_1_16_5_to_1_17 implements VersionShim {
         // class redirects rewrite the owners, method redirects below rename their methods.
 
         // net/minecraft/entity/* -> net/minecraft/world/entity/*
-        transformer.registerClassRedirect("net/minecraft/entity/Entity",
+        move(transformer, "net/minecraft/entity/Entity",
                 "net/minecraft/world/entity/Entity");
-        transformer.registerClassRedirect("net/minecraft/entity/LivingEntity",
+        move(transformer, "net/minecraft/entity/LivingEntity",
                 "net/minecraft/world/entity/LivingEntity");
-        transformer.registerClassRedirect("net/minecraft/entity/MobEntity",
+        move(transformer, "net/minecraft/entity/MobEntity",
                 "net/minecraft/world/entity/Mob");
-        transformer.registerClassRedirect("net/minecraft/entity/player/PlayerEntity",
+        move(transformer, "net/minecraft/entity/player/PlayerEntity",
                 "net/minecraft/world/entity/player/Player");
-        transformer.registerClassRedirect("net/minecraft/entity/EntityType",
+        move(transformer, "net/minecraft/entity/EntityType",
                 "net/minecraft/world/entity/EntityType");
 
         // World -> Level
-        transformer.registerClassRedirect("net/minecraft/world/World",
+        move(transformer, "net/minecraft/world/World",
                 "net/minecraft/world/level/Level");
-        transformer.registerClassRedirect("net/minecraft/world/WorldView",
+        move(transformer, "net/minecraft/world/WorldView",
                 "net/minecraft/world/level/LevelReader");
-        transformer.registerClassRedirect("net/minecraft/world/chunk/Chunk",
+        move(transformer, "net/minecraft/world/chunk/Chunk",
                 "net/minecraft/world/level/chunk/ChunkAccess");
-        transformer.registerClassRedirect("net/minecraft/world/chunk/WorldChunk",
+        move(transformer, "net/minecraft/world/chunk/WorldChunk",
                 "net/minecraft/world/level/chunk/LevelChunk");
 
         // blocks/items moved under world/level and world/item
-        transformer.registerClassRedirect("net/minecraft/block/BlockState",
+        move(transformer, "net/minecraft/block/BlockState",
                 "net/minecraft/world/level/block/state/BlockState");
-        transformer.registerClassRedirect("net/minecraft/block/Block",
+        move(transformer, "net/minecraft/block/Block",
                 "net/minecraft/world/level/block/Block");
-        transformer.registerClassRedirect("net/minecraft/block/Blocks",
+        move(transformer, "net/minecraft/block/Blocks",
                 "net/minecraft/world/level/block/Blocks");
-        transformer.registerClassRedirect("net/minecraft/item/Item",
+        move(transformer, "net/minecraft/item/Item",
                 "net/minecraft/world/item/Item");
-        transformer.registerClassRedirect("net/minecraft/item/Items",
+        move(transformer, "net/minecraft/item/Items",
                 "net/minecraft/world/item/Items");
-        transformer.registerClassRedirect("net/minecraft/item/ItemStack",
+        move(transformer, "net/minecraft/item/ItemStack",
                 "net/minecraft/world/item/ItemStack");
 
         // math types -> net.minecraft.core / net.minecraft.world.phys
-        transformer.registerClassRedirect("net/minecraft/util/math/BlockPos",
+        move(transformer, "net/minecraft/util/math/BlockPos",
                 "net/minecraft/core/BlockPos");
-        transformer.registerClassRedirect("net/minecraft/util/math/Direction",
+        move(transformer, "net/minecraft/util/math/Direction",
                 "net/minecraft/core/Direction");
-        transformer.registerClassRedirect("net/minecraft/util/math/Box",
+        move(transformer, "net/minecraft/util/math/Box",
                 "net/minecraft/world/phys/AABB");
-        transformer.registerClassRedirect("net/minecraft/util/math/Vec3d",
+        move(transformer, "net/minecraft/util/math/Vec3d",
                 "net/minecraft/world/phys/Vec3");
-        transformer.registerClassRedirect("net/minecraft/util/math/ChunkPos",
+        move(transformer, "net/minecraft/util/math/ChunkPos",
                 "net/minecraft/world/level/ChunkPos");
 
         // Identifier -> ResourceLocation
-        transformer.registerClassRedirect("net/minecraft/util/Identifier",
+        move(transformer, "net/minecraft/util/Identifier",
                 "net/minecraft/resources/ResourceLocation");
 
         // client: MinecraftClient -> Minecraft, MatrixStack -> PoseStack
-        transformer.registerClassRedirect("net/minecraft/client/MinecraftClient",
+        move(transformer, "net/minecraft/client/MinecraftClient",
                 "net/minecraft/client/Minecraft");
-        transformer.registerClassRedirect("net/minecraft/client/util/math/MatrixStack",
+        move(transformer, "net/minecraft/client/util/math/MatrixStack",
                 "com/mojang/blaze3d/vertex/PoseStack");
-        transformer.registerClassRedirect("net/minecraft/client/render/VertexConsumer",
+        move(transformer, "net/minecraft/client/render/VertexConsumer",
                 "com/mojang/blaze3d/vertex/VertexConsumer");
-        transformer.registerClassRedirect("net/minecraft/client/render/VertexConsumerProvider",
+        move(transformer, "net/minecraft/client/render/VertexConsumerProvider",
                 "net/minecraft/client/renderer/MultiBufferSource");
-        transformer.registerClassRedirect("net/minecraft/client/gui/screen/Screen",
+        move(transformer, "net/minecraft/client/gui/screen/Screen",
                 "net/minecraft/client/gui/screens/Screen");
-        transformer.registerClassRedirect("net/minecraft/client/gui/hud/InGameHud",
+        move(transformer, "net/minecraft/client/gui/hud/InGameHud",
                 "net/minecraft/client/gui/Gui");
-        transformer.registerClassRedirect("net/minecraft/client/render/entity/model/EntityModel",
+        move(transformer, "net/minecraft/client/render/entity/model/EntityModel",
                 "net/minecraft/client/model/EntityModel");
 
         // ClientConnection -> Connection
-        transformer.registerClassRedirect("net/minecraft/network/ClientConnection",
+        move(transformer, "net/minecraft/network/ClientConnection",
                 "net/minecraft/network/Connection");
 
         // NOTE: the ClientTickEvents/ServerTickEvents *WorldTick -> *LevelTick inner-interface
@@ -101,23 +101,23 @@ public class Fabric_1_16_5_to_1_17 implements VersionShim {
         // the host actually has the new names.
 
         // tags moved to net.minecraft.registry.tag
-        transformer.registerClassRedirect(
+        move(transformer,
             "net/minecraft/tag/ServerTagManagerHolder",
             "com/retromod/shim/fabric/embedded/TagShim"
         );
-        transformer.registerClassRedirect(
+        move(transformer,
             "net/minecraft/tag/BlockTags",
             "net/minecraft/registry/tag/BlockTags"
         );
-        transformer.registerClassRedirect(
+        move(transformer,
             "net/minecraft/tag/ItemTags",
             "net/minecraft/registry/tag/ItemTags"
         );
-        transformer.registerClassRedirect(
+        move(transformer,
             "net/minecraft/tag/EntityTypeTags",
             "net/minecraft/registry/tag/EntityTypeTags"
         );
-        transformer.registerClassRedirect(
+        move(transformer,
             "net/minecraft/tag/FluidTags",
             "net/minecraft/registry/tag/FluidTags"
         );
@@ -216,6 +216,13 @@ public class Fabric_1_16_5_to_1_17 implements VersionShim {
             "net/minecraft/client/gui/screens/Screen", "init",
             "()V"
         );
+    }
+
+    /** Registers one 1.16.5 class move, which a mod built for 1.17 or later keeps out of its mixin selectors. */
+    private static void move(RetromodTransformer transformer, String oldName, String newName) {
+        transformer.registerClassRedirect(oldName, newName);
+        // A newer mod names these Yarn classes only in selectors, as refmap keys, and a rewritten key finds no mapping.
+        transformer.keepDevNameInNewerSelectors(oldName, "1.17");
     }
 
     @Override

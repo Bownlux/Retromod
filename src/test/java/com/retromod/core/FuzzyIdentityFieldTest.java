@@ -35,6 +35,9 @@ class FuzzyIdentityFieldTest {
     private static final String ITEM_STACK = "net/minecraft/world/item/ItemStack";
     private static final String LIST = "Ljava/util/List;";
     private static final String CODEC = "Lcom/mojang/serialization/Codec;";
+    private static final String BUILT_INS = "net/minecraft/core/registries/BuiltInRegistries";
+    private static final String DEFAULTED_REGISTRY = "Lnet/minecraft/core/DefaultedRegistry;";
+    private static final String REGISTRY = "Lnet/minecraft/core/Registry;";
 
     @TempDir
     Path dir;
@@ -45,6 +48,20 @@ class FuzzyIdentityFieldTest {
         FuzzyMethodResolver resolver = new FuzzyMethodResolver();
         resolver.indexJar(hostJar());
         assertNull(resolver.resolveField(REGISTRIES, "BLOCK_TYPE", KEY), "BLOCK_TYPE must not become BLOCK");
+    }
+
+    @Test
+    @DisplayName("A registry that became a plain Registry under its own name is read at that type, as 1.20.5's POTION")
+    void aRegistryRetypedToItsSupertypeKeepsItsName() throws Exception {
+        FuzzyMethodResolver resolver = new FuzzyMethodResolver();
+        resolver.indexJar(hostJar());
+        FuzzyMethodResolver.FieldInfo potion = resolver.resolveField(BUILT_INS, "POTION", DEFAULTED_REGISTRY, true);
+        assertNotNull(potion, "DefaultedRegistry extends Registry, so the same field is the same registry");
+        assertEquals("POTION", potion.name());
+        assertEquals(REGISTRY, potion.descriptor());
+        assertNull(resolver.resolveField(BUILT_INS, "ENTITY_TYPE", DEFAULTED_REGISTRY, true),
+                "a missing registry never becomes another one");
+        assertNull(resolver.resolveField(BUILT_INS, "POTION", DEFAULTED_REGISTRY, false), "a static field stays static");
     }
 
     @Test
@@ -133,6 +150,7 @@ class FuzzyIdentityFieldTest {
         Path jar = dir.resolve("host.jar");
         try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
             write(out, REGISTRIES, constants(REGISTRIES, KEY, "BLOCK", "ITEM"));
+            write(out, BUILT_INS, builtInRegistries());
             write(out, ATTRIBUTES, constants(ATTRIBUTES, HOLDER, "MAX_HEALTH", "ARMOR"));
             // A slice of 26.3's DataComponents, with each field's real Signature.
             write(out, DATA_COMPONENTS, typed(DATA_COMPONENTS, COMPONENT_TYPE, Map.of(
@@ -148,6 +166,18 @@ class FuzzyIdentityFieldTest {
                     "SLOWNESS", "net/minecraft/world/effect/MobEffect", "SPEED", "net/minecraft/world/effect/MobEffect")));
         }
         return jar;
+    }
+
+    // 26.3's BuiltInRegistries: ITEM stays a DefaultedRegistry, POTION became a Registry in 1.20.5.
+    private static byte[] builtInRegistries() {
+        ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, BUILT_INS, null, "java/lang/Object", null);
+        int constant = Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL;
+        cw.visitField(constant, "ITEM", DEFAULTED_REGISTRY, null, null).visitEnd();
+        cw.visitField(constant, "POTION", REGISTRY, null, null).visitEnd();
+        cw.visitField(constant, "MOB_EFFECT", REGISTRY, null, null).visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
     }
 
     // 26.3's Raid: a static int and an instance int whose names both contain "id".

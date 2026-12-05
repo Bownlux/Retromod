@@ -48,6 +48,8 @@ class LibraryMovePathParityTest {
     private static final String SLOT_TYPE = "dev/emi/trinkets/api/SlotType";
     private static final String WRAP_WITH_CONDITION = "Lcom/llamalad7/mixinextras/injector/WrapWithCondition;";
     private static final String CCA_KEY = "dev/onyxstudios/cca/api/v3/component/ComponentKey";
+    private static final String CCA_PROVIDER = "dev/onyxstudios/cca/api/v3/component/ComponentProvider";
+    private static final String CCA_ENTITY_USER = "dev/onyxstudios/cca/internal/entity/UsesProvider";
 
     private final RetromodTransformer transformer = RetromodTransformer.getInstance();
     private final String savedTarget = RetromodVersion.TARGET_MC_VERSION;
@@ -95,6 +97,37 @@ class LibraryMovePathParityTest {
                     assertEquals(WRAP_WITH_CONDITION, wrap.desc, where + ": every MixinExtras keeps WrapWithCondition");
                 }
             }
+        }
+    }
+
+    @ParameterizedTest(name = "{0} on {1}")
+    @CsvSource({"runtime, 1.21.1", "runtime, 26.3", "transform, 1.21.1", "transform, 26.3", "batch, 1.21.1",
+            "aot, 26.3"})
+    @DisplayName("a mod that bundles CCA 5 keeps CCA 5 names in its own classes and in each bundled CCA jar (#443)")
+    void bundledCcaKeepsItsNames(String path, String host) throws Exception {
+        // Gravity Changer 1.3.0 for 1.20.4 nests cardinal-components-base, -entity and -world 5.4.0, and -entity's
+        // mixins name ComponentProvider from -base. No CCA is installed, so only the version table decides.
+        Map<String, byte[]> mod = new LinkedHashMap<>();
+        mod.put("fabric.mod.json", ("{\"schemaVersion\":1,\"id\":\"gravmod\",\"version\":\"1.3.0\",\"depends\":{"
+                + "\"minecraft\":\"1.20.4\",\"fabricloader\":\">=0.14.0\"},\"jars\":[{\"file\":\"META-INF/jars/cca-base.jar\"},"
+                + "{\"file\":\"META-INF/jars/cca-entity.jar\"}]}").getBytes(StandardCharsets.UTF_8));
+        mod.put("gravmod/Uses.class", usesType("gravmod/Uses", CCA_PROVIDER));
+        mod.put("META-INF/jars/cca-base.jar", LoaderApiFixtures.jar(Map.of(
+                "fabric.mod.json", fabricJson("cardinal-components-base", ">=1.17-", false),
+                CCA_PROVIDER + ".class", emptyClass(CCA_PROVIDER))));
+        mod.put("META-INF/jars/cca-entity.jar", LoaderApiFixtures.jar(Map.of(
+                "fabric.mod.json", fabricJson("cardinal-components-entity", ">=1.17-", false),
+                CCA_ENTITY_USER + ".class", usesType(CCA_ENTITY_USER, CCA_PROVIDER))));
+        Path input = Files.createDirectories(dir.resolve("in")).resolve("lootmod.jar");
+        Files.write(input, LoaderApiFixtures.jar(mod));
+
+        Path output = translate("fabric", path, host, input);
+        assertEquals(CCA_PROVIDER, typeIn(output, "gravmod/Uses"), path + " on " + host + ": the mod runs with its CCA 5");
+        try (JarFile jar = new JarFile(output.toFile())) {
+            Path entity = Files.createTempFile(dir, "cca-entity-", ".jar");
+            Files.write(entity, jar.getInputStream(jar.getJarEntry("META-INF/jars/cca-entity.jar")).readAllBytes());
+            assertEquals(CCA_PROVIDER, typeIn(entity, CCA_ENTITY_USER),
+                    path + " on " + host + ": the entity module and its sibling base module stay one CCA");
         }
     }
 

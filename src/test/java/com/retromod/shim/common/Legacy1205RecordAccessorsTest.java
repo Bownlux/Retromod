@@ -66,6 +66,43 @@ class Legacy1205RecordAccessorsTest {
         }
     }
 
+    @Test
+    @DisplayName("reads of EntityDimensions' width, height and fixed fields become its record accessors on 1.21.1 and 26.3")
+    void dimensionFieldReadsBecomeRecordAccessors() {
+        for (String host : List.of("1.21.1", "26.3")) {
+            RetromodVersion.TARGET_MC_VERSION = host;
+            transformer.clearRedirectsForTesting();
+            Legacy1205MemberBridge.registerRecordFields(transformer);
+
+            List<String> calls = calls(transformer.transformClass(componentReadingDimensions(), "mod/GravityComponent"));
+
+            // Gravity Changer reads them to find an entity's rotation center; the fields are private on a record.
+            assertTrue(calls.contains(DIMENSIONS + ".width()F"), host + ": " + calls);
+            assertTrue(calls.contains(DIMENSIONS + ".height()F"), host + ": " + calls);
+            assertTrue(calls.contains(DIMENSIONS + ".fixed()Z"), host + ": " + calls);
+        }
+    }
+
+    private static final String DIMENSIONS = "net/minecraft/world/entity/EntityDimensions";
+
+    /** A method that reads an entity's dimensions straight from their fields, as 1.20.4 code could. */
+    private static byte[] componentReadingDimensions() {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(V17, ACC_PUBLIC | ACC_SUPER, "mod/GravityComponent", null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(ACC_PRIVATE | ACC_STATIC, "center", "(L" + DIMENSIONS + ";)V", null, null);
+        mv.visitCode();
+        for (String[] field : new String[][] {{"width", "F"}, {"height", "F"}, {"fixed", "Z"}}) {
+            mv.visitVarInsn(ALOAD, 0);
+            mv.visitFieldInsn(GETFIELD, DIMENSIONS, field[0], field[1]);
+            mv.visitInsn(POP);
+        }
+        mv.visitInsn(RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
     /** A mixin's static handler that reads an accessor's id and serializer, as Epic Core API's does. */
     private static byte[] mixinReadingIds() {
         ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
