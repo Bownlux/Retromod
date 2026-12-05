@@ -87,7 +87,10 @@ class AutomaticMixinTranslatorTest {
         FuzzyMethodResolver resolver = new FuzzyMethodResolver();
         resolver.indexJar(jar);
         assertTrue(resolver.isIndexed(), "the synthetic target JAR must be indexed");
-        translator = new AutomaticMixinTranslator(resolver);
+        // The target class's code proves where a call that lost arguments is made.
+        ClassNode target = new ClassNode();
+        new ClassReader(targetClass()).accept(target, 0);
+        translator = new AutomaticMixinTranslator(resolver, name -> TARGET.equals(name) ? target : null);
     }
 
     @Test
@@ -446,6 +449,74 @@ class AutomaticMixinTranslatorTest {
             if (insn.getOpcode() >= Opcodes.ICONST_0 && insn.getOpcode() <= Opcodes.ICONST_5) indices.add(insn.getOpcode() - Opcodes.ICONST_0);
         }
         assertEquals(List.of(1, 1), indices, "get(0) and set(0, ...) both read the string, now at 1");
+    }
+
+    @Test
+    @DisplayName("#451: a @ModifyArgs on a constructor call that lost arguments moves its indices past them")
+    void modifyArgsConstantsFollowLostConstructorParameters() {
+        String old = "L" + TARGET + ";<init>(Ljava/lang/String;Ljava/lang/Object;Ljava/util/List;)V";
+        byte[] input = lostArgsMixin("LostConstructorArgsMixin", old, 2);
+
+        byte[] output = translator.translate(input);
+
+        assertEquals("L" + TARGET + ";<init>(Ljava/lang/String;Ljava/util/List;)V", atTarget(annotation(handler(output), MODIFY_ARGS)));
+        assertEquals(List.of(1, 1), argsIndices(output), "get(2) and set(2, ...) read the list, now at 1");
+    }
+
+    @Test
+    @DisplayName("A @ModifyArgs on a method call that lost arguments moves its indices past them")
+    void modifyArgsConstantsFollowLostMethodParameters() {
+        byte[] input = lostArgsMixin("LostMethodArgsMixin", "L" + TARGET + ";shortened(Ljava/lang/Object;JLjava/lang/String;)V", 2);
+
+        byte[] output = translator.translate(input);
+
+        assertEquals("L" + TARGET + ";shortened(Ljava/lang/String;)V", atTarget(annotation(handler(output), MODIFY_ARGS)));
+        assertEquals(List.of(0, 0), argsIndices(output), "the string is the only argument left");
+    }
+
+    @Test
+    @DisplayName("A @ModifyArgs that reads an argument the call lost is left alone")
+    void modifyArgsReadingALostArgumentIsDeclined() {
+        byte[] input = lostArgsMixin("ReadsLostArgMixin", "L" + TARGET + ";<init>(Ljava/lang/String;Ljava/lang/Object;Ljava/util/List;)V", 1);
+
+        assertArrayEquals(input, translator.translate(input));
+    }
+
+    @Test
+    @DisplayName("A call that lost arguments is left alone when the host still has overloads as long or longer")
+    void lostArgumentsBesideLongerOrSameLengthOverloadsAreDeclined() {
+        // both(String) sits beside two longer both(Object, J, String, ...) the old call may have grown into.
+        byte[] beside = lostArgsMixin("BesideLongerMixin", "L" + TARGET + ";both(Ljava/lang/Object;JLjava/lang/String;)V", 2);
+        assertArrayEquals(beside, translator.translate(beside));
+        // renamed(Integer, String, List) is the likely successor of renamed(Stale, String, List), not renamed(String, List).
+        byte[] successor = lostArgsMixin("SameLengthSuccessorMixin",
+                "L" + TARGET + ";renamed(Lnet/minecraft/test/Stale;Ljava/lang/String;Ljava/util/List;)V", 2);
+        assertArrayEquals(successor, translator.translate(successor));
+    }
+
+    @Test
+    @DisplayName("A call that lost arguments is left alone unless its kept arguments line up in one way on one host member")
+    void ambiguousLostArgumentsAreDeclined() {
+        // (String, String, List) keeps either string for pair(String, List).
+        byte[] pair = lostArgsMixin("AmbiguousAlignmentMixin", "L" + TARGET + ";pair(Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V", 2);
+        assertArrayEquals(pair, translator.translate(pair));
+        // twoShort(J, String) could have become twoShort(String) or twoShort(J).
+        byte[] twoShort = lostArgsMixin("TwoShorterMixin", "L" + TARGET + ";twoShort(JLjava/lang/String;)V", 1);
+        assertArrayEquals(twoShort, translator.translate(twoShort));
+        // A constructor the host still has is not a lost call at all.
+        byte[] kept = lostArgsMixin("KeptConstructorMixin", "L" + TARGET + ";<init>(Ljava/lang/String;Ljava/util/List;)V", 1);
+        assertArrayEquals(kept, translator.translate(kept));
+    }
+
+    @Test
+    @DisplayName("A call that lost arguments is left alone when the method the mixin injects into does not make the new call")
+    void lostArgumentsNotCalledWhereTheMixinInjectsAreDeclined() {
+        // TerraBlender's shape on 26.3: the shorter call exists, but not in the injected method.
+        byte[] lonely = lostArgsMixin("NotCalledMixin", "L" + TARGET + ";lonely(JLjava/lang/String;)V", 1);
+        assertArrayEquals(lonely, translator.translate(lonely));
+        byte[] missing = argumentMixin("MissingOuterMixin", MODIFY_ARGS, "L" + TARGET + ";shortened(Ljava/lang/Object;JLjava/lang/String;)V",
+                null, "(" + ARGS + ")V", false, 2, "gone()V");
+        assertArrayEquals(missing, translator.translate(missing), "the injected method itself is gone from the host");
     }
 
     @Test
@@ -893,6 +964,40 @@ class AutomaticMixinTranslatorTest {
         abstractMethod(writer, "expression", "(JLjava/lang/String;)V");
         abstractMethod(writer, "returnPair",
                 "(ILjava/lang/String;J)Ljava/lang/String;");
+        abstractMethod(writer, "shortened", "(Ljava/lang/String;)V");
+        abstractMethod(writer, "both", "(Ljava/lang/String;)V");
+        abstractMethod(writer, "both", "(Ljava/lang/Object;JLjava/lang/String;I)V");
+        abstractMethod(writer, "both", "(Ljava/lang/Object;JLjava/lang/String;Z)V");
+        abstractMethod(writer, "renamed", "(Ljava/lang/Integer;Ljava/lang/String;Ljava/util/List;)V");
+        abstractMethod(writer, "renamed", "(Ljava/lang/String;Ljava/util/List;)V");
+        abstractMethod(writer, "pair", "(Ljava/lang/String;Ljava/util/List;)V");
+        abstractMethod(writer, "twoShort", "(Ljava/lang/String;)V");
+        abstractMethod(writer, "twoShort", "(J)V");
+        abstractMethod(writer, "lonely", "(Ljava/lang/String;)V");
+        // The method the lost-argument mixins inject into, making each shorter call except lonely(String).
+        MethodVisitor lostCalls = writer.visitMethod(Opcodes.ACC_PUBLIC, "lostCalls", "()V", null, null);
+        lostCalls.visitCode();
+        lostCalls.visitTypeInsn(Opcodes.NEW, TARGET);
+        lostCalls.visitInsn(Opcodes.ACONST_NULL);
+        lostCalls.visitInsn(Opcodes.ACONST_NULL);
+        lostCalls.visitMethodInsn(Opcodes.INVOKESPECIAL, TARGET, "<init>", "(Ljava/lang/String;Ljava/util/List;)V", false);
+        for (String[] call : new String[][]{{"shortened", "(Ljava/lang/String;)V"}, {"both", "(Ljava/lang/String;)V"},
+                {"renamed", "(Ljava/lang/String;Ljava/util/List;)V"}, {"pair", "(Ljava/lang/String;Ljava/util/List;)V"},
+                {"twoShort", "(Ljava/lang/String;)V"}, {"twoShort", "(J)V"}}) {
+            lostCalls.visitVarInsn(Opcodes.ALOAD, 0);
+            lostCalls.visitMethodInsn(Opcodes.INVOKEVIRTUAL, TARGET, call[0], call[1], false);
+        }
+        lostCalls.visitInsn(Opcodes.RETURN);
+        lostCalls.visitMaxs(4, 1);
+        lostCalls.visitEnd();
+        // 26.2's GuiRenderer constructor shape: the old one also took two buffer arguments.
+        MethodVisitor constructor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(Ljava/lang/String;Ljava/util/List;)V", null, null);
+        constructor.visitCode();
+        constructor.visitVarInsn(Opcodes.ALOAD, 0);
+        constructor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        constructor.visitInsn(Opcodes.RETURN);
+        constructor.visitMaxs(1, 3);
+        constructor.visitEnd();
         abstractMethod(writer, "method_55665",
                 "(J" + REVAMPED_ENTITY + REVAMPED_ENTITY + REVAMPED_ATTACHMENTS + ")"
                         + REVAMPED_VEC);
@@ -1143,16 +1248,42 @@ class AutomaticMixinTranslatorTest {
         return writer.toByteArray();
     }
 
+    /** The constant indices a @ModifyArgs handler passes to Args, in order. */
+    private static List<Integer> argsIndices(byte[] mixin) {
+        List<Integer> indices = new ArrayList<>();
+        for (AbstractInsnNode insn : handler(mixin).instructions) {
+            if (insn.getOpcode() >= Opcodes.ICONST_0 && insn.getOpcode() <= Opcodes.ICONST_5) indices.add(insn.getOpcode() - Opcodes.ICONST_0);
+        }
+        return indices;
+    }
+
     /** A @ModifyArg or @ModifyArgs on a call in {@code outer}; with {@code argsOnly} its second parameter is {@code @Local(argsOnly, index = 1)}. */
     private static byte[] argumentMixin(String simpleName, String injectorDesc, String callTarget, Integer index,
             String handlerDesc, boolean argsOnly) {
+        return argumentMixin(simpleName, injectorDesc, callTarget, index, handlerDesc, argsOnly, 0);
+    }
+
+    /** A @ModifyArgs on {@code callTarget} inside {@code lostCalls()}, reading and writing argument {@code argsIndex}. */
+    private static byte[] lostArgsMixin(String simpleName, String callTarget, int argsIndex) {
+        return argumentMixin(simpleName, MODIFY_ARGS, callTarget, null, "(" + ARGS + ")V", false, argsIndex, "lostCalls()V");
+    }
+
+    /** The same, with the @ModifyArgs body reading and writing argument {@code argsIndex}. */
+    private static byte[] argumentMixin(String simpleName, String injectorDesc, String callTarget, Integer index,
+            String handlerDesc, boolean argsOnly, int argsIndex) {
+        return argumentMixin(simpleName, injectorDesc, callTarget, index, handlerDesc, argsOnly, argsIndex, "outer(Ljava/lang/String;)V");
+    }
+
+    /** The same, injecting into {@code outer}. */
+    private static byte[] argumentMixin(String simpleName, String injectorDesc, String callTarget, Integer index,
+            String handlerDesc, boolean argsOnly, int argsIndex, String outer) {
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/mixin/" + simpleName, null, "java/lang/Object", null);
         addMixinTarget(writer);
         MethodVisitor handler = writer.visitMethod(Opcodes.ACC_PRIVATE, "handler", handlerDesc, null, null);
         AnnotationVisitor injector = handler.visitAnnotation(injectorDesc, true);
         AnnotationVisitor methods = injector.visitArray("method");
-        methods.visit(null, "outer(Ljava/lang/String;)V");
+        methods.visit(null, outer);
         methods.visitEnd();
         AnnotationVisitor at = injector.visitAnnotation("at", AT);
         at.visit("value", "INVOKE");
@@ -1171,10 +1302,10 @@ class AutomaticMixinTranslatorTest {
             String args = ARGS.substring(1, ARGS.length() - 1);
             handler.visitVarInsn(Opcodes.ALOAD, 1);
             handler.visitVarInsn(Opcodes.ALOAD, 1);
-            handler.visitInsn(Opcodes.ICONST_0);
+            handler.visitInsn(Opcodes.ICONST_0 + argsIndex);
             handler.visitMethodInsn(Opcodes.INVOKEVIRTUAL, args, "get", "(I)Ljava/lang/Object;", false);
             handler.visitVarInsn(Opcodes.ASTORE, 2);
-            handler.visitInsn(Opcodes.ICONST_0);
+            handler.visitInsn(Opcodes.ICONST_0 + argsIndex);
             handler.visitVarInsn(Opcodes.ALOAD, 2);
             handler.visitMethodInsn(Opcodes.INVOKEVIRTUAL, args, "set", "(ILjava/lang/Object;)V", false);
             handler.visitInsn(Opcodes.RETURN);

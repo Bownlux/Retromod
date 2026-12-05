@@ -21,6 +21,7 @@ This page keeps the release history readable. The [full technical changelog](htt
 - Repairs a 1.21.1 mod's own recipe types, item counting, container listeners, saved entity loading and mob overrides on newer hosts.
 - Rebuilds Fabric API 1.16's `ModelAppender` on 26.x, reads the `Material` constants of Fabric 1.17 to 1.19.4 mods, and keeps a Fabric mod's own loader floor so newer Mixin features stay on.
 - Keeps a mod on the names of the libraries it bundles while no newer copy is installed, and bridges more of the 1.20.5 entity, world data and mixin changes on Fabric 1.21.1 and 26.3.
+- Repairs icon buttons and picture-in-picture renderers from older mods on 26.2 and newer.
 <!--s7-docs-->
 
 ### Snapshot 6, November 28, 2026

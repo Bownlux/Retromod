@@ -32,7 +32,7 @@ import java.io.InputStream;
  * The two block-outline events changed their callback contract and stay unmapped.
  *
  * <p>Context accessors the new context dropped ({@code camera}, {@code frustum}, {@code world},
- * {@code tickCounter}) read the same values from the client. {@code VertexBuffer} and its shader
+ * {@code tickCounter}, {@code profiler}) read the same values from the client. {@code VertexBuffer} and its shader
  * calls go to {@link com.retromod.polyfill.minecraft.LegacyVertexBuffer}.
  *
  * <p>Registered from the Fabric 1.21.11 to 26.1 shim, so it only runs on 26.1 and newer hosts.
@@ -123,6 +123,7 @@ public final class LegacyLevelRenderBridge {
             {"frustum", "()Lnet/minecraft/client/renderer/culling/Frustum;"},
             {"world", "()Lnet/minecraft/client/multiplayer/ClientLevel;"},
             {"tickCounter", "()Lnet/minecraft/client/DeltaTracker;"},
+            {"profiler", "()Lnet/minecraft/util/profiling/ProfilerFiller;"},
         };
         for (String[] accessor : accessors) {
             // Receiver-as-first-argument shape: the transformer devirtualizes and casts back.

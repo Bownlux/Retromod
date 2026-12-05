@@ -60,6 +60,8 @@ import com.retromod.testmod.tests.Test89KeyBindingSubclass;
 import com.retromod.testmod.tests.Test91FollowOwnerGoal;
 import com.retromod.testmod.tests.Test94OldFabricBakedModel;
 import com.retromod.testmod.tests.Test95FabricBakedModelOnHost;
+import com.retromod.testmod.tests.Test101IconButtonBuilder;
+import com.retromod.testmod.tests.Test102OldPictureInPictureRenderer;
 import com.retromod.testmod.tests.Test27OwnOverrideMob;
 import com.retromod.testmod.tests.Test28LegacyProcedureMembers;
 import com.retromod.testmod.tests.Test29OwnDamageOverride;
@@ -165,7 +167,8 @@ public final class TestRunner {
         // Old key bindings and buttons need the started client too.
         return List.of(new Test13WindowHandleShim(), new Test23GlfwPolls(), new Test43ClientHostTints(),
                 new Test45ClientHudAndScreenEvents(), new Test60SmallClientMembers(), new Test79LegacyItemProperties(),
-                new Test86OldGuiDrawing(), new Test89KeyBindingSubclass());
+                new Test86OldGuiDrawing(), new Test89KeyBindingSubclass(), new Test101IconButtonBuilder(),
+                new Test102OldPictureInPictureRenderer());
     }
 
     private static List<Test> buildWorldJoinSuite() {

@@ -150,6 +150,24 @@
       ],
       "targetAtLeast": "1.21.11",
       "reason": "Balm 7.x for 1.20.1 and 21.x for 1.21.1 (Forge, NeoForge and Fabric) expose AbstractContainerScreen's leftPos, topPos, imageWidth, imageHeight, hoveredSlot, isHovering and renderSlot through one accessor interface. 1.21.11 added the mouse position to renderSlot and 26.1 renamed it extractSlot, so the invoker no longer binds, and Mixin locates every accessor of the interface before it generates any: the interface was added to the screen with none of its methods, and Waystones' inventory button and Sophisticated Core's trash slot layout, which call getLeftPos and getTopPos, would fail with AbstractMethodError. Remove only the renderSlot invoker so the other six bind. No mod in the 1.20.1 Forge corpus calls callRenderSlot; one that does fails at that call, as it did before."
+    },
+    {
+      "mixin": "com/lowdragmc/shimmer/fabric/core/mixins/ParticleEngineMixin",
+      "methods": [
+        "injectCreateParticle"
+      ],
+      "targetAtLeast": "1.21.9",
+      "issue": "#451",
+      "reason": "Shimmer 0.3.0 for Fabric and Forge 1.20.1 wraps each particle its bloom list names, minecraft:flame by default, in a PostParticle that extends Particle and still answers the old getRenderType. 1.21.9 made Particle.getGroup abstract and the particle engine calls it when the particle is added, so every torch flame would end in AbstractMethodError. Shimmer's bloom pass never runs on those hosts, so the wrap draws nothing: without this handler flames are the game's own."
+    },
+    {
+      "mixin": "com/lowdragmc/shimmer/forge/core/mixins/ForgeParticleEngineMixin",
+      "methods": [
+        "injectCreateParticle"
+      ],
+      "targetAtLeast": "1.21.9",
+      "issue": "#451",
+      "reason": "Shimmer 0.3.0 for Fabric and Forge 1.20.1 wraps each particle its bloom list names, minecraft:flame by default, in a PostParticle that extends Particle and still answers the old getRenderType. 1.21.9 made Particle.getGroup abstract and the particle engine calls it when the particle is added, so every torch flame would end in AbstractMethodError. Shimmer's bloom pass never runs on those hosts, so the wrap draws nothing: without this handler flames are the game's own."
     }
   ]
 }

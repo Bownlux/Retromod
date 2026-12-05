@@ -83,6 +83,19 @@ class LegacyLevelRenderBridgeTest {
     }
 
     @Test
+    void contextProfilerIsReadFromTheGame() {
+        // #451: Shimmer's END_MAIN callback reads context.profiler(), which 26.1's context dropped, on every frame.
+        MethodNode profiler = method(transformer.transformClass(fixture(), PROBE), "profiler");
+        MethodInsnNode call = first(profiler, MethodInsnNode.class);
+
+        assertEquals("com/retromod/polyfill/minecraft/LegacyWorldRenderContext", call.owner);
+        assertEquals("profiler", call.name);
+        assertTrue(call.getNext() instanceof TypeInsnNode cast
+                        && cast.desc.equals("net/minecraft/util/profiling/ProfilerFiller"),
+                "the helper returns Object, so the caller's ProfilerFiller type must be restored");
+    }
+
+    @Test
     void vertexBufferUploadGoesToTheStandIn() {
         MethodNode upload = method(transformer.transformClass(fixture(), PROBE), "upload");
         MethodInsnNode call = first(upload, MethodInsnNode.class);
@@ -122,6 +135,17 @@ class LegacyLevelRenderBridgeTest {
         camera.visitInsn(Opcodes.RETURN);
         camera.visitMaxs(1, 1);
         camera.visitEnd();
+
+        MethodVisitor profiler = cw.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "profiler",
+                "(L" + OLD_CONTEXT + ";)V", null, null);
+        profiler.visitCode();
+        profiler.visitVarInsn(Opcodes.ALOAD, 0);
+        profiler.visitMethodInsn(Opcodes.INVOKEINTERFACE, OLD_CONTEXT, "profiler",
+                "()Lnet/minecraft/util/profiling/ProfilerFiller;", true);
+        profiler.visitInsn(Opcodes.POP);
+        profiler.visitInsn(Opcodes.RETURN);
+        profiler.visitMaxs(1, 1);
+        profiler.visitEnd();
 
         MethodVisitor upload = cw.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "upload",
                 "(Lcom/mojang/blaze3d/vertex/VertexBuffer;Lcom/mojang/blaze3d/vertex/MeshData;)V", null, null);

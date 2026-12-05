@@ -76,6 +76,12 @@ Seventh 1.4.0 snapshot.
 - Points `FabricItemSettings` and its stack size, durability, remainder, rarity, fire resistance, food and feature calls at the host's own item settings where Fabric API dropped the class.
 - Leaves `FabricBlockSettings` alone where Fabric API still ships it, as on 1.21.1.
 - Returns no packet from 1.20.4's channel `createS2CPacket` on Fabric 1.20.5 to 1.21.11 instead of failing at the call, so a mod that checks for a missing packet goes on.
+- Builds icon buttons through `SpriteIconButton.builder` on 26.2 and newer, which made the builder's constructor private.
+- Keeps a picture-in-picture renderer from 1.21.9 to 26.1 drawing on 26.2 and newer, such as a mod's floating item.
+- Registers an old NeoForge picture-in-picture renderer factory with NeoForge 26.2's supplier event.
+- Moves the argument indices of a `@ModifyArg` or `@ModifyArgs` handler when the call it changes lost arguments the handler never reads or writes, constructor calls included, once the host shows the shorter call where the mixin injects.
+- Answers `WorldRenderContext.profiler()` for old Fabric world render callbacks on 26.1 and newer, which dropped it, so a callback that reads it no longer fails each frame.
+- Leaves out Shimmer's bloom particle wrapper on 1.21.9 and newer. Its particles lack the particle group 1.21.9 requires, so the first torch flame would have stopped the game.
 <!--s7-bullets-->
 
 Loading without a restart needs Hotwire, so it works only on Fabric.
@@ -109,6 +115,8 @@ World saved data from 1.21.4 and older is still not bridged on 1.21.5 to 1.21.11
 On Fabric 1.21.1 Gravity Changer's plating blocks do not save their settings, because the old block entity `writeNbt` and `readNbt` overrides are not bridged on intermediary hosts. Its sneaking edge check under turned gravity, its particle hook and, on a client, its item tooltips and the potion entries of its creative tab stay off, because the host methods they hook were removed or reshaped. On 26.3 an entity's view direction is not turned to its gravity, because `Entity.calculateViewVector` became static and the handler that turned it reads the entity; a real fix moves that handler to the calls in `getViewVector`, `getLookAngle` and the other instance methods. Its explosion mixin stays off there, because `Explosion` is an interface on 26.3, so explosions push entities as with normal gravity, and a firework rocket an entity rides is no longer turned to that entity's gravity.
 
 A Fabric mod built for 1.16.5 still has its Yarn-named mixin targets rewritten in the game, and other Fabric shims' Yarn-named class moves can still rewrite a newer mod's targets; a real fix keeps every refmap key as written.
+
+Shimmer stays inert on 26.x. Its bloom and colored lights hook the 1.20.1 OpenGL shader programs, post chains, render targets and chunk vertex data, which later versions replaced with render pipelines, and a real fix needs those effects rebuilt on the new pipeline API. A picture-in-picture renderer built for 1.21.6 to 1.21.8 drew into its buffer source directly, which 26.2 removed, so it loads but draws nothing. An old draw that renders through its own feature dispatcher outside a picture-in-picture renderer stays empty, because 26.2 renders submissions only in its own passes. `RenderBuffers.outlineBufferSource()` answers null on 26.2 and newer, which removed outline buffers, so a mod that draws with them still fails when it uses them.
 
 ## [1.4.0-snapshot.6] - 2026-11-28
 

@@ -123,6 +123,8 @@ public class RetromodTestModForge {
             FrameDeltaCase.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
             // A mixin on a method 26.1 renamed, as many client mods hook resizeDisplay().
             RenamedMixinTargetCase.register();
+            // #451: an icon button builder's public constructor, which 26.2 made private behind SpriteIconButton.builder.
+            IconButtonBuilderCase.register();
             // Item properties registered in client setup's queued work, as Farmer's Delight and Sophisticated Core register theirs.
             ItemPropertyCase.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
             // The server brand and connection id that JEI reads while joining a world.

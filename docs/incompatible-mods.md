@@ -28,6 +28,7 @@ These need a manual port from the mod author.
 | OptiFine | Proprietary coremod and renderer replacement |
 | VIC's Modern Warfare 1.12.2 | An FML core plugin rewrites the 1.12.2 camera, player model, and held-item renderers. Modern loaders never run core plugins, and those renderer classes no longer exist |
 | Veil and Veil-based mods | Custom rendering and post-processing pipeline |
+| Shimmer | Its bloom and colored lights hook the 1.20.1 OpenGL shader programs, post chains, render targets, and chunk vertex data, which later versions replaced with render pipelines. On 26.x it loads and writes its config, but draws no effects |
 | Sodium, Iris, Embeddium | Version-specific renderer mixins. Partial loading may still happen |
 | Chat Bubbles 1.0.1 | Replaces the deleted player renderer and injects into a removed chat listener. It can reach the menu, but bubbles need a manual renderer port |
 | Applied Energistics 2 | Broad networking, storage, and platform integration |

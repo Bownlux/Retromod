@@ -81,6 +81,8 @@ public class RetromodTestModNeoForge {
         if (FMLEnvironment.dist.isClient()) OldRendererDrawCase.register();
         // An old screen's pose stack, render type fills, lines, list row, button and key checks on the 26.x GUI. Client only.
         if (FMLEnvironment.dist.isClient()) OldGuiDrawCase.register();
+        // #451: an icon button builder's public constructor, which 26.2 made private behind SpriteIconButton.builder. Client only.
+        if (FMLEnvironment.dist.isClient()) IconButtonBuilderCase.register();
         // Old model calls through ItemRenderer and BlockRenderDispatcher, as Sophisticated Backpacks, Farmer's Delight and Carry On make them.
         if (FMLEnvironment.dist.isClient()) BakedItemModelCase.register(modBus);
         // A dynamic model, a wrapper and NeoForge's model data calls, which NeoForge 26.x removed with BakedModel. Client only.

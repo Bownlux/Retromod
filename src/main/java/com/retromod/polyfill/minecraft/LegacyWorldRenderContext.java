@@ -74,6 +74,18 @@ public final class LegacyWorldRenderContext {
         }
     }
 
+    /** {@code WorldRenderContext.profiler()}: the game's active profiler. */
+    public static Object profiler(Object context) {
+        try {
+            Class<?> profiler = Class.forName("net.minecraft.util.profiling.Profiler", false,
+                    LegacyWorldRenderContext.class.getClassLoader());
+            return profiler.getMethod("get").invoke(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Retromod could not reach the profiler for a legacy "
+                    + "world render callback", e);
+        }
+    }
+
     /** {@code WorldRenderContext.projectionMatrix()}: a copy of the camera's projection from the level render state. */
     public static Object projectionMatrix(Object context) {
         try {
