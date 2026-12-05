@@ -52,6 +52,81 @@ class LegacyQuadGettersBridgeTest {
     }
 
     @Test
+    @DisplayName("Decocraft 3.0.9's 1.21.11 quad, built from positions, packed uvs and material parts, reaches the quad view (#448)")
+    void recordConstructorReachesTheView() {
+        RetromodTransformer t = RetromodTransformer.getInstance();
+        t.clearRedirectsForTesting();
+        LegacyQuadGettersBridge.register(t, name -> name.equals(LegacyQuadGettersBridge.QUAD) ? recordQuad() : null);
+        String record = "(" + "Lorg/joml/Vector3fc;".repeat(4) + "JJJJI" + DIRECTION + SPRITE + "ZI";
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/render/RecordQuads", null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "run", "()V", null, null);
+        mv.visitCode();
+        mv.visitTypeInsn(Opcodes.NEW, LegacyQuadGettersBridge.QUAD);
+        mv.visitInsn(Opcodes.DUP);
+        for (int i = 0; i < 4; i++) mv.visitInsn(Opcodes.ACONST_NULL);
+        for (int i = 0; i < 4; i++) mv.visitInsn(Opcodes.LCONST_0);
+        mv.visitInsn(Opcodes.ICONST_M1);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitInsn(Opcodes.ICONST_1);
+        mv.visitInsn(Opcodes.ICONST_0);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, LegacyQuadGettersBridge.QUAD, "<init>", record + ")V", false);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+
+        List<String> calls = calls(t.transformClass(cw.toByteArray(), "test/render/RecordQuads"));
+
+        assertTrue(calls.contains(VIEW + ".create" + record + ")L" + LegacyQuadGettersBridge.QUAD + ";"), calls.toString());
+    }
+
+    @Test
+    @DisplayName("NeoForge 1.21.11's quad constructor with normals, colors and ambient occlusion reaches its helper only on a NeoForge host")
+    void neoForgeRecordConstructorNeedsANeoForgeQuad() {
+        String record = "(" + "Lorg/joml/Vector3fc;".repeat(4) + "JJJJI" + DIRECTION + SPRITE + "ZI"
+                + LegacyQuadGettersBridge.NORMALS + LegacyQuadGettersBridge.COLORS + "Z";
+        String quad = "L" + LegacyQuadGettersBridge.QUAD + ";";
+        ClassNode neoQuad = recordQuad();
+        neoQuad.methods.add(new MethodNode(Opcodes.ACC_PUBLIC, "<init>", "(" + "Lorg/joml/Vector3fc;".repeat(4) + "JJJJ" + DIRECTION
+                + "L" + LegacyQuadGettersBridge.QUAD + "$MaterialInfo;" + LegacyQuadGettersBridge.NORMALS + LegacyQuadGettersBridge.COLORS
+                + ")V", null, null));
+        RetromodTransformer t = RetromodTransformer.getInstance();
+        for (ClassNode host : List.of(recordQuad(), neoQuad)) {
+            t.clearRedirectsForTesting();
+            LegacyQuadGettersBridge.register(t, name -> name.equals(LegacyQuadGettersBridge.QUAD) ? host : null);
+            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/render/NeoQuads", null, "java/lang/Object", null);
+            MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "run", "()V", null, null);
+            mv.visitCode();
+            mv.visitTypeInsn(Opcodes.NEW, OLD_QUAD);
+            mv.visitInsn(Opcodes.DUP);
+            for (int i = 0; i < 4; i++) mv.visitInsn(Opcodes.ACONST_NULL);
+            for (int i = 0; i < 4; i++) mv.visitInsn(Opcodes.LCONST_0);
+            mv.visitInsn(Opcodes.ICONST_M1);
+            mv.visitInsn(Opcodes.ACONST_NULL);
+            mv.visitInsn(Opcodes.ACONST_NULL);
+            mv.visitInsn(Opcodes.ICONST_1);
+            mv.visitInsn(Opcodes.ICONST_0);
+            mv.visitInsn(Opcodes.ACONST_NULL);
+            mv.visitInsn(Opcodes.ACONST_NULL);
+            mv.visitInsn(Opcodes.ICONST_1);
+            mv.visitMethodInsn(Opcodes.INVOKESPECIAL, OLD_QUAD, "<init>", record + ")V", false);
+            mv.visitInsn(Opcodes.POP);
+            mv.visitInsn(Opcodes.RETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+            cw.visitEnd();
+
+            boolean bridged = calls(t.transformClass(cw.toByteArray(), "test/render/NeoQuads"))
+                    .contains(LegacyQuadGettersBridge.NEO_QUADS + ".create" + record + ")" + quad);
+            assertEquals(host == neoQuad, bridged, "the helper calls NeoForge's own quad constructor, which only NeoForge has");
+        }
+    }
+
+    @Test
     @DisplayName("a host whose quad still has the int[] getters gets no redirect")
     void olderHostKeepsItsQuad() {
         ClassNode old = new ClassNode();

@@ -104,6 +104,44 @@ class LegacyLinkGapsBridgeTest {
     }
 
     @Test
+    @DisplayName("Decocraft 3.0.9's camera partial tick, identity transformation and file-named saved data type reach their 26.x forms (#448)")
+    void cameraTickAndSavedDataType() {
+        RetromodVersion.TARGET_MC_VERSION = "26.1.2";
+        transformer.setModSourceVersion("1.21.11");
+        Map<String, ClassNode> host = linkedHost();
+        host.computeIfAbsent(CAMERA, LegacyLinkGapsBridgeTest::named);
+        LegacyLinkGapsBridge.register(transformer, host::get);
+        String oldType = "(Ljava/lang/String;Ljava/util/function/Supplier;Lcom/mojang/serialization/Codec;"
+                + "Lnet/minecraft/util/datafix/DataFixTypes;)";
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/gaps/Underlays", null, "java/lang/Object", null);
+        MethodVisitor mv = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "run", "(L" + CAMERA + ";)V", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CAMERA, "getPartialTickTime", "()F", false);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, "com/mojang/math/Transformation", "identity", "()Lcom/mojang/math/Transformation;", false);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitTypeInsn(Opcodes.NEW, SAVED_DATA_TYPE);
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitLdcInsn("decocraft_underlays");
+        for (int i = 0; i < 3; i++) mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, SAVED_DATA_TYPE, "<init>", oldType + "V", false);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        writer.visitEnd();
+
+        List<String> refs = refs(transformer.transformClass(writer.toByteArray(), "test/gaps/Underlays"));
+
+        assertTrue(refs.contains(CLIENT + ".getPartialTickTime(L" + CAMERA + ";)F"), refs.toString());
+        assertTrue(refs.contains(WORLD + ".identity()Lcom/mojang/math/Transformation;"), refs.toString());
+        assertTrue(refs.contains(WORLD + ".savedDataType" + oldType + "L" + SAVED_DATA_TYPE + ";"),
+                "the old type took the file name, which 26.1 takes as an id: " + refs);
+    }
+
+    @Test
     @DisplayName("a block entity's own render box override that calls super takes the renderer's box, not the override again")
     void renderBoxSuperCallSkipsTheOverride() {
         RetromodVersion.TARGET_MC_VERSION = "26.3";
@@ -185,6 +223,108 @@ class LegacyLinkGapsBridgeTest {
         assertEquals(List.of(OPTION_ENUM), mode.interfaces);
         assertTrue(transformer.getSyntheticClasses().containsKey(OPTION_ENUM), "the rebuilt interface must ship with the mod");
         assertTrue(refs.contains(UTIL + ".shuffle(Ljava/util/List;Lnet/minecraft/util/RandomSource;)V"), refs.toString());
+    }
+
+    /** Decocraft's bed, record player and decomposer calls, which the server thread reaches (#448). */
+    static final List<Call> BED_AND_ITEM_CALLS = List.of(
+            new Call(Opcodes.INVOKEVIRTUAL, DIMENSION_TYPE, "bedWorks", "()Z"),
+            new Call(Opcodes.INVOKEVIRTUAL, PLAYER, "startSleepInBed", "(" + L_POS + ")Lcom/mojang/datafixers/util/Either;"),
+            new Call(Opcodes.INVOKEVIRTUAL, BED_RULE, "explodes", "()Z"),
+            new Call(Opcodes.INVOKEVIRTUAL, "net/minecraft/world/entity/LivingEntity", "startSleeping", "(" + L_POS + ")V"),
+            new Call(Opcodes.INVOKESTATIC, SLEEP_PROBLEM, "values", "()[L" + SLEEP_PROBLEM + ";"),
+            new Call(Opcodes.INVOKEVIRTUAL, SLEEP_PROBLEM, "ordinal", "()I"),
+            new Call(Opcodes.INVOKESTATIC, JUKEBOX_SONG, "fromStack",
+                    "(Lnet/minecraft/core/HolderLookup$Provider;L" + ITEM_STACK + ";)Ljava/util/Optional;"),
+            new Call(Opcodes.INVOKEVIRTUAL, ITEM, "getCraftingRemainder", "()L" + ITEM_STACK + ";"));
+
+    @Test
+    @DisplayName("on 26.3 old bed, sleep problem, record and remainder calls reach the bed rule, the record's own song and the remainder template")
+    void bedsRecordsAndRemaindersOn263() {
+        RetromodVersion.TARGET_MC_VERSION = "26.3";
+        Map<String, ClassNode> host = linkedHost();
+        for (Call call : BED_AND_ITEM_CALLS) host.computeIfAbsent(call.owner(), LegacyLinkGapsBridgeTest::named);
+        LegacyLinkGapsBridge.register(transformer, host::get);
+
+        byte[] out = transformer.transformClass(oldCalls(BED_AND_ITEM_CALLS), "test/gaps/Beds");
+        List<String> refs = refs(out);
+
+        assertTrue(refs.contains(BEDS + ".bedWorks(L" + DIMENSION_TYPE + ";)Z"), refs.toString());
+        assertTrue(refs.contains(BEDS + ".startSleepInBed(L" + PLAYER + ";" + L_POS + ")Lcom/mojang/datafixers/util/Either;"), refs.toString());
+        assertTrue(refs.contains(BEDS + ".explodes(L" + BED_RULE + ";)Z"), refs.toString());
+        assertTrue(refs.contains(BEDS + ".startSleeping(Lnet/minecraft/world/entity/LivingEntity;" + L_POS + ")V"), refs.toString());
+        assertTrue(refs.contains(SLEEP_PROBLEMS + ".values()[L" + SLEEP_PROBLEM + ";"), "an old switch map asks for the enum's values: " + refs);
+        assertTrue(refs.contains(SLEEP_PROBLEMS + ".ordinal(L" + SLEEP_PROBLEM + ";)I"), refs.toString());
+        assertTrue(refs.contains(WORLD + ".fromStack(Lnet/minecraft/core/HolderLookup$Provider;L" + ITEM_STACK + ";)Ljava/util/Optional;"),
+                refs.toString());
+        assertTrue(refs.contains(WORLD + ".getCraftingRemainder(L" + ITEM + ";)L" + ITEM_STACK + ";"), refs.toString());
+        byte[] reads = transformer.transformClass(fieldReader(SLEEP_PROBLEM, "NOT_POSSIBLE_NOW", "L" + SLEEP_PROBLEM + ";"), "test/gaps/Reads");
+        assertTrue(fields(reads).contains(SLEEP_PROBLEMS + ".NOT_POSSIBLE_NOW"), "the record dropped the constant: " + fields(reads));
+    }
+
+    @Test
+    @DisplayName("on 26.1 the one-argument sleep and the exploding rule are the host's own, so only the older calls change")
+    void bedCallsThe261HostKeepsStay() {
+        RetromodVersion.TARGET_MC_VERSION = "26.1.2";
+        Map<String, ClassNode> host = linkedHost();
+        for (Call call : BED_AND_ITEM_CALLS) host.computeIfAbsent(call.owner(), LegacyLinkGapsBridgeTest::named);
+        method(host, PLAYER, "startSleepInBed", "(" + L_POS + ")Lcom/mojang/datafixers/util/Either;", false);
+        method(host, BED_RULE, "explodes", "()Z", false);
+        method(host, "net/minecraft/world/entity/LivingEntity", "startSleeping", "(" + L_POS + ")V", false);
+        LegacyLinkGapsBridge.register(transformer, host::get);
+
+        List<String> refs = refs(transformer.transformClass(oldCalls(BED_AND_ITEM_CALLS), "test/gaps/Beds261"));
+
+        assertTrue(refs.contains(PLAYER + ".startSleepInBed(" + L_POS + ")Lcom/mojang/datafixers/util/Either;"), refs.toString());
+        assertTrue(refs.contains(BED_RULE + ".explodes()Z"), refs.toString());
+        assertTrue(refs.contains("net/minecraft/world/entity/LivingEntity.startSleeping(" + L_POS + ")V"), refs.toString());
+        assertTrue(refs.contains(BEDS + ".bedWorks(L" + DIMENSION_TYPE + ";)Z"), refs.toString());
+    }
+
+    @Test
+    @DisplayName("a container screen's tooltip call named on its own class reaches 26.1's extractTooltip")
+    void containerScreenTooltipOnItsOwnClass() {
+        // Decocraft's storage and decomposer screens call renderTooltip on themselves (#448).
+        RetromodVersion.TARGET_MC_VERSION = "26.1.2";
+        Map<String, ClassNode> host = linkedHost();
+        String tooltip = "(L" + EXTRACTOR + ";II)V";
+        method(host, CONTAINER_SCREEN, "extractTooltip", tooltip, false);
+        LegacyLinkGapsBridge.register(transformer, host::get);
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/gaps/StorageScreen", null, CONTAINER_SCREEN, null);
+        MethodVisitor mv = writer.visitMethod(Opcodes.ACC_PUBLIC, "draw", "(L" + EXTRACTOR + ";)V", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitInsn(Opcodes.ICONST_0);
+        mv.visitInsn(Opcodes.ICONST_0);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "test/gaps/StorageScreen", "renderTooltip", tooltip, false);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        writer.visitEnd();
+        byte[] screen = writer.toByteArray();
+
+        List<String> refs;
+        try (var jar = transformer.pushJarClassBytesProvider(Map.of("test/gaps/StorageScreen", screen)::get)) {
+            refs = refs(transformer.transformClass(screen, "test/gaps/StorageScreen"));
+        }
+
+        assertTrue(refs.stream().anyMatch(ref -> ref.endsWith(".extractTooltip" + tooltip)), refs.toString());
+    }
+
+    /** A class whose one method reads one static field and drops it. */
+    private static byte[] fieldReader(String owner, String name, String desc) {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/gaps/Reads", null, "java/lang/Object", null);
+        MethodVisitor mv = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "run", "()V", null, null);
+        mv.visitCode();
+        mv.visitFieldInsn(Opcodes.GETSTATIC, owner, name, desc);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
     }
 
     @Test

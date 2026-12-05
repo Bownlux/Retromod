@@ -60,6 +60,7 @@ import com.retromod.testmod.tests.Test89KeyBindingSubclass;
 import com.retromod.testmod.tests.Test91FollowOwnerGoal;
 import com.retromod.testmod.tests.Test94OldFabricBakedModel;
 import com.retromod.testmod.tests.Test95FabricBakedModelOnHost;
+import com.retromod.testmod.tests.Test100DecocraftShapes;
 import com.retromod.testmod.tests.Test101IconButtonBuilder;
 import com.retromod.testmod.tests.Test102OldPictureInPictureRenderer;
 import com.retromod.testmod.tests.Test27OwnOverrideMob;
@@ -184,6 +185,8 @@ public final class TestRunner {
         all.add(Test67EarlyEntityModels.bakesInWorld());
         // Block models are loaded once a world is joined, and the old model reached them through a model resolver.
         all.add(new Test95FabricBakedModelOnHost());
+        // Fabric API initializes model loading plugins while the client loads its models, before any world.
+        all.add(Test100DecocraftShapes.checkOnWorldJoin());
         return List.copyOf(all);
     }
 

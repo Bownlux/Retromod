@@ -4,8 +4,12 @@
  */
 package com.retromod.polyfill.minecraft;
 
+import com.retromod.shim.common.embedded.LegacyLog;
 import com.retromod.shim.common.embedded.LegacyPublicMethods;
 import java.lang.reflect.Method;
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * Accessors of the 1.21.x Fabric {@code WorldRenderContext} that 26.1's
@@ -18,6 +22,8 @@ import java.lang.reflect.Method;
 public final class LegacyWorldRenderContext {
 
     private static volatile Method cameraAccessor;
+    // Old callbacks whose code failed to link once; the host's own behavior runs for them from then on.
+    private static final Set<Class<?>> BROKEN = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     private LegacyWorldRenderContext() {}
 
@@ -119,6 +125,28 @@ public final class LegacyWorldRenderContext {
         return true;
     }
 
+    /** The client's current hit result, which the old block outline callback received. */
+    public static Object hitResult() {
+        try {
+            Object client = client();
+            return client.getClass().getField("hitResult").get(client);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Whether an old callback failed to link before, so the host's own behavior should run instead. */
+    public static boolean isBroken(Object callback) {
+        return callback != null && BROKEN.contains(callback.getClass());
+    }
+
+    /** Records an old callback whose code failed to link, and says so once. */
+    public static void markBroken(Object callback, Throwable failure) {
+        BROKEN.add(callback.getClass());
+        LegacyLog.warnOnce("legacy world render " + callback.getClass().getName(), "An old world render callback ("
+                + callback.getClass().getName() + ") failed with " + failure + ", so Retromod keeps the vanilla drawing for it.");
+    }
+
     /**
      * {@code Camera.getNearPlane()}: 26.1 takes the field of view as an argument; the old method
      * used the camera's own.
@@ -130,6 +158,12 @@ public final class LegacyWorldRenderContext {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Retromod could not compute the camera near plane", e);
         }
+    }
+
+    private static Object client() throws ReflectiveOperationException {
+        Class<?> minecraft = Class.forName("net.minecraft.client.Minecraft", false,
+                LegacyWorldRenderContext.class.getClassLoader());
+        return minecraft.getMethod("getInstance").invoke(null);
     }
 
     private static Object call(Object target, String name) throws ReflectiveOperationException {

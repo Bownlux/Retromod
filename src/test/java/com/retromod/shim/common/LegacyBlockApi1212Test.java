@@ -122,6 +122,74 @@ class LegacyBlockApi1212Test {
     }
 
     @Test
+    @DisplayName("a super call through a mod's base block that leaves the hook to the game is retyped, one the base declares is kept")
+    void superCallThroughAModBaseBlock() {
+        // Decocraft 3.0.7's water block extends its own base block, which never overrides updateShape (#448).
+        String old = LegacyBlockApiAdapter.OLD_UPDATE_SHAPE;
+        byte[] child = modClass("test/mod/Base", cw -> {
+            MethodVisitor mv = cw.visitMethod(ACC_PUBLIC, "updateShape", old, null, null);
+            mv.visitCode();
+            for (int slot = 0; slot <= 6; slot++) mv.visitVarInsn(ALOAD, slot);
+            mv.visitMethodInsn(INVOKESPECIAL, "test/mod/Base", "updateShape", old, false);
+            mv.visitInsn(ARETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        });
+
+        try (var jar = transformer.pushJarClassBytesProvider(java.util.Map.of("test/mod/Base", base("updateShape", old))::get)) {
+            byte[] out = LegacyBlockApiAdapter.apply(child);
+            assertEquals(old, call(method(out, "updateShape", old), "test/mod/Base", "updateShape").desc,
+                    "a base that declares the old method keeps it, so the call still reaches it");
+        }
+        try (var jar = transformer.pushJarClassBytesProvider(java.util.Map.of("test/mod/Base", base(null, null))::get)) {
+            byte[] out = LegacyBlockApiAdapter.apply(child);
+            assertEquals(LegacyBlockApiAdapter.NEW_UPDATE_SHAPE, call(method(out, "updateShape", old), "test/mod/Base", "updateShape").desc,
+                    "the base leaves the hook to the game, whose old form is gone");
+            assertStackValid(out);
+        }
+    }
+
+    @Test
+    @DisplayName("a neighborChanged super call through a mod's base block reaches the game's current form")
+    void neighborChangedSuperCallThroughAModBaseBlock() {
+        // Decocraft 3.0.7's bed: the bridge runs the old override, whose super call named the mod's base block.
+        String old = LegacyBlockOverridesAdapter.OLD_NEIGHBOR;
+        byte[] child = modClass("test/mod/Base", cw -> {
+            MethodVisitor mv = cw.visitMethod(ACC_PUBLIC, "neighborChanged", old, null, null);
+            mv.visitCode();
+            for (int slot = 0; slot <= 5; slot++) mv.visitVarInsn(ALOAD, slot);
+            mv.visitVarInsn(ILOAD, 6);
+            mv.visitMethodInsn(INVOKESPECIAL, "test/mod/Base", "neighborChanged", old, false);
+            mv.visitInsn(RETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        });
+
+        try (var jar = transformer.pushJarClassBytesProvider(java.util.Map.of("test/mod/Base", base(null, null))::get)) {
+            byte[] out = LegacyBlockOverridesAdapter.apply(child, java.util.Set.of(LegacyBlockOverridesAdapter.NEIGHBOR_CHANGED));
+            assertEquals(LegacyBlockOverridesAdapter.NEW_NEIGHBOR,
+                    call(method(out, "neighborChanged", old), "test/mod/Base", "neighborChanged").desc);
+            assertStackValid(out);
+        }
+    }
+
+    /** A mod's base block over the game's, declaring one method with an empty body when {@code name} is set. */
+    private static byte[] base(String name, String desc) {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(V17, ACC_PUBLIC, "test/mod/Base", null, BLOCK, null);
+        if (name != null) {
+            MethodVisitor mv = cw.visitMethod(ACC_PUBLIC, name, desc, null, null);
+            mv.visitCode();
+            mv.visitVarInsn(ALOAD, 1);
+            mv.visitInsn(ARETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    @Test
     @DisplayName("old getOcclusionShape override gets a single-argument bridge")
     void occlusionShapeOverrideBridged() {
         byte[] out = LegacyBlockApiAdapter.apply(modClass(BLOCK, cw -> {

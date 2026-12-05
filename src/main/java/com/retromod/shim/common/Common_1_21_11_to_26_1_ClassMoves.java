@@ -192,10 +192,14 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
         LegacyRenderStageBridge.registerDimensionEffects(transformer);
         // BufferUploader, whose meshes are closed and not drawn, and the matrix projection calls, kept as stored values.
         LegacyBufferUploaderBridge.register(transformer);
+        // The 1.20.1 tesselator flow, which only the NeoForge and Forge chains reached; 26.1 still has the tesselator.
+        LegacyImmediateBuilderBridge.register(transformer);
         // ModelManager.getAtlas, answered by the client's atlas manager.
         LegacyModelAtlasBridge.register(transformer);
         // Sprite constructors, the missing texture, and sprite baking, each checked against the host.
         LegacySpriteBridge.register(transformer);
+        // 1.21.5 to 1.21.11 block model particles, parts, sprite getters and texture slots, each checked against the host.
+        LegacyBlockModelsBridge.register(transformer);
         // Single removed members that kept otherwise clean mods from linking.
         LegacySmallCallsBridge.register(transformer);
         LegacyOldModelsBridge.register(transformer);
@@ -1225,7 +1229,7 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
     }
 
     /** Register a Retromod class as an embeddable synthetic (idempotent and best-effort). */
-    static void ensureSyntheticRegistered(RetromodTransformer t, String internalName) {
+    public static void ensureSyntheticRegistered(RetromodTransformer t, String internalName) {
         if (t == null || t.getSyntheticClasses().containsKey(internalName)) return;
         try (java.io.InputStream in = Common_1_21_11_to_26_1_ClassMoves.class.getClassLoader()
                 .getResourceAsStream(internalName + ".class")) {

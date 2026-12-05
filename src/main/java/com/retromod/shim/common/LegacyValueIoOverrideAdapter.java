@@ -318,7 +318,11 @@ public final class LegacyValueIoOverrideAdapter {
         boolean changed = false;
         for (Names names : context.namespaces()) {
             for (Shape shape : names.shapes()) {
-                if (shape.entity() && !context.entityShapes()) continue;
+                if (shape.entity() && !context.entityShapes()) {
+                    // An empty old override read or wrote nothing, so its empty twin is safe for a mod of any age.
+                    changed |= addEmptyOverride(node, shape, context);
+                    continue;
+                }
                 // Super calls first, so the old body the new override runs already reaches the host.
                 for (MethodNode method : node.methods) {
                     changed |= repairSuperCalls(method, shape, names, context);
@@ -425,6 +429,29 @@ public final class LegacyValueIoOverrideAdapter {
         node.methods.add(override(node, old, shape, names));
         LOGGER.debug("Routed {}.{} to its pre-1.21.6 override", node.name, shape.newName());
         return true;
+    }
+
+    /** Adds an empty new method beside an empty old override, which the host's abstract method needs. */
+    private static boolean addEmptyOverride(ClassNode node, Shape shape, Context context) {
+        MethodNode old = declared(node, shape.oldName(), shape.oldDesc());
+        if (old == null || !isEmpty(old) || (old.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) != 0 || isMixin(node)
+                || declared(node, shape.newName(), shape.newDesc()) != null
+                || !context.inheritsFrom().test(node.name, shape.base())) {
+            return false;
+        }
+        MethodNode twin = new MethodNode(old.access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED), shape.newName(),
+                shape.newDesc(), null, null);
+        twin.instructions.add(new InsnNode(Opcodes.RETURN));
+        node.methods.add(twin);
+        return true;
+    }
+
+    /** Whether a method's body only returns. */
+    static boolean isEmpty(MethodNode method) {
+        for (AbstractInsnNode insn : method.instructions) {
+            if (insn.getOpcode() >= 0 && insn.getOpcode() != Opcodes.RETURN) return false;
+        }
+        return method.instructions.size() > 0;
     }
 
     /** Whether a mixin, whose methods merge into its targets, may carry the new method. */

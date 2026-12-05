@@ -44,6 +44,7 @@ import com.retromod.testmod.tests.Test96OwnScreenHelperAndEitherCodec;
 import com.retromod.testmod.tests.Test97GrownShadows;
 import com.retromod.testmod.tests.Test98BundledLibraryNames;
 import com.retromod.testmod.tests.Test99ItemNameBlockItem;
+import com.retromod.testmod.tests.Test100DecocraftShapes;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
@@ -70,7 +71,9 @@ public class RetromodTestModServer implements ModInitializer {
                 new Test87DeferredRegistryIds(), new Test93OldMenuTypeConstructor(),
                 new Test96OwnScreenHelperAndEitherCodec(), new Test98BundledLibraryNames(),
                 // Registers an item built before its id, so it also runs before the registries freeze.
-                new Test99ItemNameBlockItem()));
+                new Test99ItemNameBlockItem(),
+                // Registers the seat type before the registries freeze, and on a client its plugin, outline hook and renderer.
+                new Test100DecocraftShapes()));
         try {
             // The server cases wait for the server to start, because they need its worlds.
             ServerLifecycleEvents.SERVER_STARTED.register(server -> TestPhases.run("server-started", List.of(
@@ -83,7 +86,8 @@ public class RetromodTestModServer implements ModInitializer {
                     new Test77OldTextJson(), new Test78OldTextAdapterSubclass(),
                     Test87DeferredRegistryIds.checkOnServer(server),
                     // Players hold an inventory, so a dedicated server applies this mixin too.
-                    new Test88ConstructorInjectFollowsHost(), new Test97GrownShadows(server))));
+                    new Test88ConstructorInjectFollowsHost(), new Test97GrownShadows(server),
+                    Test100DecocraftShapes.checkOnServer(server), Test100DecocraftShapes.checkSleepOnServer(server))));
             // Only GeckoLib 4 has the bone API this case turns; without it the case is left out.
             if (Test92GeckoLibBone.applies()) {
                 ServerLifecycleEvents.SERVER_STARTED.register(server -> TestPhases.run("server-started-geckolib",

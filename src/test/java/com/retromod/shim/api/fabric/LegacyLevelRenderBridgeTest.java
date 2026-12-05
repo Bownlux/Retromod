@@ -7,6 +7,7 @@ package com.retromod.shim.api.fabric;
 import com.retromod.core.RetromodTransformer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
@@ -21,6 +22,9 @@ import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeInsnNode;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -80,6 +84,153 @@ class LegacyLevelRenderBridgeTest {
         assertEquals(Opcodes.INVOKESTATIC, call.getOpcode());
         assertTrue(call.getNext() instanceof TypeInsnNode cast && cast.desc.equals("net/minecraft/client/Camera"),
                 "the helper returns Object, so the caller's Camera type must be restored");
+    }
+
+    @Test
+    @DisplayName("Decocraft 3.0.7's old BEFORE_BLOCK_OUTLINE registration reaches the live event through a guarded bridge (#448)")
+    void oldBlockOutlineReachesTheHostEvent() {
+        String oldEvents = "net/fabricmc/fabric/api/client/rendering/v1/WorldRenderEvents";
+        MethodNode register = method(transformer.transformClass(registration(oldEvents, "BEFORE_BLOCK_OUTLINE",
+                "BeforeBlockOutline", "beforeBlockOutline", "(L" + OLD_CONTEXT + ";L" + LegacyLevelRenderBridge.HIT_RESULT + ";)Z"),
+                "probe/Outline"), "register");
+
+        assertEquals(LegacyLevelRenderBridge.SYNTH, first(register, FieldInsnNode.class).owner);
+        assertEquals("()L" + LegacyLevelRenderBridge.SYNTH + "$BeforeBlockOutline;", first(register, InvokeDynamicInsnNode.class).desc);
+        assertTrue(transformer.getSyntheticClasses().containsKey("com/retromod/polyfill/minecraft/LegacyWorldRenderContext"),
+                "the bridge reads the hit result and its failure guard from the polyfill, which must ship");
+    }
+
+    @Test
+    @DisplayName("The old outline callback answers the host's with the client's hit result and keeps the vanilla outline when its code fails to link")
+    void blockOutlineBridgeForwardsAndGuards() {
+        ClassNode bridge = read(LegacyLevelRenderBridge.blockOutlineBridge(LegacyLevelRenderBridge.SYNTH + "$BeforeBlockOutline"));
+        MethodNode host = bridge.methods.stream().filter(m -> m.name.equals("beforeBlockOutline")
+                && m.desc.contains(LegacyLevelRenderBridge.OUTLINE_STATE)).findFirst().orElseThrow();
+
+        List<String> calls = new ArrayList<>();
+        for (AbstractInsnNode insn : host.instructions) {
+            if (insn instanceof MethodInsnNode call) calls.add(call.name);
+        }
+        assertEquals(List.of("isBroken", "hitResult", "beforeBlockOutline", "markBroken"), calls);
+        assertEquals("java/lang/LinkageError", host.tryCatchBlocks.get(0).type,
+                "a woken placement preview that fails to link must fall back to the vanilla outline, not crash the frame");
+    }
+
+    @Test
+    @DisplayName("A 1.21.11 END_MAIN registration and its matrices() call reach the 26.1 level events and pose stack (#448)")
+    void worldPackageEndMainReachesTheLevelEvents() {
+        String world = "net/fabricmc/fabric/api/client/rendering/v1/world/";
+        transformer.registerClassRedirect(world + "WorldRenderContext", LegacyLevelRenderBridge.LEVEL_CONTEXT);
+        byte[] fixture = registration(world + "WorldRenderEvents", "END_MAIN", "EndMain", "endMain",
+                "(L" + world + "WorldRenderContext;)V");
+        ClassNode out = read(transformer.transformClass(fixture, "probe/Underlays"));
+        MethodNode register = out.methods.stream().filter(m -> m.name.equals("register")).findFirst().orElseThrow();
+
+        assertEquals(LegacyLevelRenderBridge.WORLD_SYNTH, first(register, FieldInsnNode.class).owner);
+        assertEquals("()L" + LegacyLevelRenderBridge.LEVEL_EVENTS + "$EndMain;", first(register, InvokeDynamicInsnNode.class).desc,
+                "a kept callback is the host's own interface");
+        MethodInsnNode matrices = first(out.methods.stream().filter(m -> m.name.equals("draw")).findFirst().orElseThrow(),
+                MethodInsnNode.class);
+        assertEquals("poseStack", matrices.name);
+    }
+
+    @Test
+    @DisplayName("A 1.21.11 BEFORE_ENTITIES callback becomes a bridge to the renamed AFTER_OPAQUE_TERRAIN")
+    void worldPackageRenamedEventGetsABridge() {
+        String world = "net/fabricmc/fabric/api/client/rendering/v1/world/";
+        transformer.registerClassRedirect(world + "WorldRenderContext", LegacyLevelRenderBridge.LEVEL_CONTEXT);
+        MethodNode register = method(transformer.transformClass(registration(world + "WorldRenderEvents", "BEFORE_ENTITIES",
+                "BeforeEntities", "beforeEntities", "(L" + world + "WorldRenderContext;)V"), "probe/Entities"), "register");
+
+        assertEquals("()L" + LegacyLevelRenderBridge.WORLD_SYNTH + "$BeforeEntities;", first(register, InvokeDynamicInsnNode.class).desc);
+        ClassNode bridge = read(transformer.getSyntheticClasses().get(LegacyLevelRenderBridge.WORLD_SYNTH + "$BeforeEntities"));
+        assertEquals(LegacyLevelRenderBridge.LEVEL_EVENTS + "$AfterOpaqueTerrain", bridge.interfaces.get(0));
+    }
+
+    @Test
+    @DisplayName("On a 26.3-shaped host the extraction events come from LevelExtractionEvents, where 26.2 moved them")
+    void extractionEventsFollowTheHostOn26_3() {
+        String world = "net/fabricmc/fabric/api/client/rendering/v1/world/WorldRenderEvents";
+        ClassLoader host = hostWith(LegacyLevelRenderBridge.EXTRACTION_EVENTS + "$EndExtraction");
+        com.retromod.core.ClassResourceInspector.setOfflineHost(host);
+        try {
+            transformer.clearRedirectsForTesting();
+            LegacyLevelRenderBridge.register(transformer);
+
+            for (String callback : List.of("EndExtraction", "AfterBlockOutlineExtraction")) {
+                assertEquals(LegacyLevelRenderBridge.EXTRACTION_EVENTS + "$" + callback,
+                        transformer.getClassRedirects().get(world + "$" + callback), callback + " must name a callback 26.3 has");
+            }
+            String holder = new String(transformer.getSyntheticClasses().get(LegacyLevelRenderBridge.WORLD_SYNTH),
+                    java.nio.charset.StandardCharsets.ISO_8859_1);
+            assertTrue(holder.contains(LegacyLevelRenderBridge.EXTRACTION_EVENTS.replace('/', '.')),
+                    "the holder must copy the extraction events from their 26.2 holder");
+        } finally {
+            com.retromod.core.ClassResourceInspector.setOfflineHost(null);
+        }
+    }
+
+    @Test
+    @DisplayName("On a 26.1-shaped host the extraction events stay on LevelRenderEvents")
+    void extractionEventsStayOnLevelRenderEventsOn26_1() {
+        com.retromod.core.ClassResourceInspector.setOfflineHost(hostWith(LegacyLevelRenderBridge.LEVEL_EVENTS + "$EndExtraction"));
+        try {
+            transformer.clearRedirectsForTesting();
+            LegacyLevelRenderBridge.register(transformer);
+
+            assertEquals(LegacyLevelRenderBridge.LEVEL_EVENTS + "$EndExtraction", transformer.getClassRedirects()
+                    .get("net/fabricmc/fabric/api/client/rendering/v1/world/WorldRenderEvents$EndExtraction"));
+        } finally {
+            com.retromod.core.ClassResourceInspector.setOfflineHost(null);
+        }
+    }
+
+    /** A host class loader that has one empty interface, so a probe for it answers yes. */
+    private static ClassLoader hostWith(String internalName) {
+        ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT, internalName, null,
+                "java/lang/Object", null);
+        cw.visitEnd();
+        byte[] bytes = cw.toByteArray();
+        return new ClassLoader(null) {
+            @Override
+            public java.io.InputStream getResourceAsStream(String name) {
+                return name.equals(internalName + ".class") ? new java.io.ByteArrayInputStream(bytes) : null;
+            }
+        };
+    }
+
+    /** {@code holder.FIELD.register(lambda)} with the callback's own method, and a draw that calls matrices() on the context. */
+    private static byte[] registration(String holder, String field, String callback, String method, String samDesc) {
+        ClassWriter cw = new ClassWriter(0);
+        String name = "probe/Registration";
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, name, null, "java/lang/Object", null);
+        MethodVisitor register = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "register", "()V", null, null);
+        register.visitCode();
+        register.visitFieldInsn(Opcodes.GETSTATIC, holder, field, "Lnet/fabricmc/fabric/api/event/Event;");
+        register.visitInvokeDynamicInsn(method, "()L" + holder + "$" + callback + ";",
+                new Handle(Opcodes.H_INVOKESTATIC, "java/lang/invoke/LambdaMetafactory", "metafactory",
+                        "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;"
+                                + "Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;"
+                                + "Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite;", false),
+                Type.getMethodType(samDesc), new Handle(Opcodes.H_INVOKESTATIC, name, "handle", samDesc, false),
+                Type.getMethodType(samDesc));
+        register.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "net/fabricmc/fabric/api/event/Event", "register",
+                "(Ljava/lang/Object;)V", false);
+        register.visitInsn(Opcodes.RETURN);
+        register.visitMaxs(2, 0);
+        register.visitEnd();
+        String context = Type.getMethodType(samDesc).getArgumentTypes()[0].getInternalName();
+        MethodVisitor draw = cw.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "draw", "(L" + context + ";)V", null, null);
+        draw.visitCode();
+        draw.visitVarInsn(Opcodes.ALOAD, 0);
+        draw.visitMethodInsn(Opcodes.INVOKEINTERFACE, context, "matrices", "()Lcom/mojang/blaze3d/vertex/PoseStack;", true);
+        draw.visitInsn(Opcodes.POP);
+        draw.visitInsn(Opcodes.RETURN);
+        draw.visitMaxs(1, 1);
+        draw.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
     }
 
     @Test

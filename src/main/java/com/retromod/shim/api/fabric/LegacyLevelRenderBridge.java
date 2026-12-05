@@ -4,7 +4,9 @@
  */
 package com.retromod.shim.api.fabric;
 
+import com.retromod.core.ClassResourceInspector;
 import com.retromod.core.RetromodTransformer;
+import com.retromod.core.RetromodVersion;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -29,7 +31,13 @@ import java.io.InputStream;
  *   <li>{@code BEFORE_DEBUG_RENDER} to {@code BEFORE_GIZMOS}</li>
  *   <li>{@code LAST} and {@code END} to {@code END_MAIN}</li>
  * </ul>
- * The two block-outline events changed their callback contract and stay unmapped.
+ * {@code BEFORE_BLOCK_OUTLINE} goes to its namesake: the old callback took the client's hit result,
+ * which the bridge reads from the client, and a callback whose code fails to link draws the vanilla
+ * outline from then on. {@code BLOCK_OUTLINE} changed its contract and stays unmapped.
+ *
+ * <p>The 1.21.9 to 1.21.11 {@code v1.world.WorldRenderEvents} get the same treatment: events that
+ * kept their name and contract go to their namesakes, the four renamed ones through bridges, and the
+ * {@code World*Context} types and members take their {@code Level*} names.
  *
  * <p>Context accessors the new context dropped ({@code camera}, {@code frustum}, {@code world},
  * {@code tickCounter}, {@code profiler}) read the same values from the client. {@code VertexBuffer} and its shader
@@ -42,9 +50,16 @@ public final class LegacyLevelRenderBridge {
     private static final String FAPI = "net/fabricmc/fabric/api/client/rendering/v1/";
     static final String OLD_EVENTS = FAPI + "WorldRenderEvents";
     static final String LEVEL_EVENTS = FAPI + "level/LevelRenderEvents";
+    static final String EXTRACTION_EVENTS = FAPI + "level/LevelExtractionEvents";
     static final String LEVEL_CONTEXT = FAPI + "level/LevelRenderContext";
     private static final String TERRAIN_CONTEXT = FAPI + "level/LevelTerrainRenderContext";
+    private static final String EXTRACTION_CONTEXT = FAPI + "level/LevelExtractionContext";
+    private static final String ABSTRACT_CONTEXT = FAPI + "level/AbstractLevelRenderContext";
     static final String SYNTH = "com/retromod/generated/legacyevents/WorldRenderEvents";
+    static final String WORLD_EVENTS = FAPI + "world/WorldRenderEvents";
+    static final String WORLD_SYNTH = "com/retromod/generated/legacyevents/world/WorldRenderEvents";
+    static final String HIT_RESULT = "net/minecraft/world/phys/HitResult";
+    static final String OUTLINE_STATE = "net/minecraft/client/renderer/state/level/BlockOutlineRenderState";
 
     private static final String CONTEXT_POLYFILL = "com/retromod/polyfill/minecraft/LegacyWorldRenderContext";
     static final String VERTEX_BUFFER_POLYFILL = "com/retromod/polyfill/minecraft/LegacyVertexBuffer";
@@ -65,16 +80,43 @@ public final class LegacyLevelRenderBridge {
         {"END", "End", "onEnd", "END_MAIN", "EndMain", "endMain", LEVEL_CONTEXT},
     };
 
+    /** The 1.21.9 to 1.21.11 events 26.1 renamed, in the same shape as {@link #EVENTS}. */
+    private static final String[][] WORLD_RENAMED = {
+        {"BEFORE_ENTITIES", "BeforeEntities", "beforeEntities",
+            "AFTER_OPAQUE_TERRAIN", "AfterOpaqueTerrain", "afterOpaqueTerrain", TERRAIN_CONTEXT},
+        {"AFTER_ENTITIES", "AfterEntities", "afterEntities",
+            "AFTER_SOLID_FEATURES", "AfterSolidFeatures", "afterSolidFeatures", LEVEL_CONTEXT},
+        {"BEFORE_DEBUG_RENDER", "DebugRender", "beforeDebugRender",
+            "BEFORE_GIZMOS", "BeforeGizmos", "beforeGizmos", LEVEL_CONTEXT},
+        {"BEFORE_TRANSLUCENT", "BeforeTranslucent", "beforeTranslucent",
+            "BEFORE_TRANSLUCENT_TERRAIN", "BeforeTranslucentTerrain", "beforeTranslucentTerrain", LEVEL_CONTEXT},
+    };
+
+    /** {field, callback}: the 1.21.9 to 1.21.11 events whose name, callback and arguments 26.1 kept. */
+    private static final String[][] WORLD_KEPT = {
+        {"START_MAIN", "StartMain"},
+        {"BEFORE_BLOCK_OUTLINE", "BeforeBlockOutline"},
+        {"END_MAIN", "EndMain"},
+    };
+
+    /** The kept extraction events, which 26.2 moved to their own holder with the same callbacks. */
+    private static final String[][] WORLD_EXTRACTION = {
+        {"END_EXTRACTION", "EndExtraction"},
+        {"AFTER_BLOCK_OUTLINE_EXTRACTION", "AfterBlockOutlineExtraction"},
+    };
+
     private LegacyLevelRenderBridge() {}
 
     public static void register(RetromodTransformer t) {
         registerEvents(t);
+        registerWorldEvents(t);
         registerContextAccessors(t);
+        registerWorldContexts(t);
         registerVertexBuffer(t);
     }
 
     private static void registerEvents(RetromodTransformer t) {
-        String[][] holderFields = new String[EVENTS.length][];
+        String[][] holderFields = new String[EVENTS.length + 1][];
         for (int i = 0; i < EVENTS.length; i++) {
             String[] row = EVENTS[i];
             holderFields[i] = new String[]{row[0], LEVEL_EVENTS.replace('/', '.'), row[3]};
@@ -83,8 +125,47 @@ public final class LegacyLevelRenderBridge {
                     callbackBridge(callback, LEVEL_EVENTS + "$" + row[4], row[2], row[5], row[6]));
             t.registerClassRedirect(OLD_EVENTS + "$" + row[1], callback);
         }
+        // The old block outline callback took the hit result, which 26.x replaced with the outline's render state.
+        holderFields[EVENTS.length] = new String[]{"BEFORE_BLOCK_OUTLINE", LEVEL_EVENTS.replace('/', '.'), "BEFORE_BLOCK_OUTLINE"};
+        String outline = SYNTH + "$BeforeBlockOutline";
+        embed(t, CONTEXT_POLYFILL);
+        t.registerSyntheticClass(outline, blockOutlineBridge(outline));
+        t.registerClassRedirect(OLD_EVENTS + "$BeforeBlockOutline", outline);
         t.registerSyntheticClass(SYNTH, SamBridgeSynthetics.eventHolder(SYNTH, holderFields));
         t.registerClassRedirect(OLD_EVENTS, SYNTH);
+    }
+
+    /** The 1.21.9 to 1.21.11 world package: a holder of the live events, with bridges for the renamed ones. */
+    private static void registerWorldEvents(RetromodTransformer t) {
+        String[][] holderFields = new String[WORLD_RENAMED.length + WORLD_KEPT.length + WORLD_EXTRACTION.length][];
+        int i = 0;
+        for (String[] row : WORLD_RENAMED) {
+            holderFields[i++] = new String[]{row[0], LEVEL_EVENTS.replace('/', '.'), row[3]};
+            String callback = WORLD_SYNTH + "$" + row[1];
+            t.registerSyntheticClass(callback,
+                    callbackBridge(callback, LEVEL_EVENTS + "$" + row[4], row[2], row[5], row[6]));
+            t.registerClassRedirect(WORLD_EVENTS + "$" + row[1], callback);
+        }
+        // A kept callback is the host's own interface once its context types take their level names.
+        for (String[] row : WORLD_KEPT) {
+            holderFields[i++] = new String[]{row[0], LEVEL_EVENTS.replace('/', '.'), row[0]};
+            t.registerClassRedirect(WORLD_EVENTS + "$" + row[1], LEVEL_EVENTS + "$" + row[1]);
+        }
+        String extraction = extractionEventsOwner();
+        for (String[] row : WORLD_EXTRACTION) {
+            holderFields[i++] = new String[]{row[0], extraction.replace('/', '.'), row[0]};
+            t.registerClassRedirect(WORLD_EVENTS + "$" + row[1], extraction + "$" + row[1]);
+        }
+        t.registerSyntheticClass(WORLD_SYNTH, SamBridgeSynthetics.eventHolder(WORLD_SYNTH, holderFields));
+        t.registerClassRedirect(WORLD_EVENTS, WORLD_SYNTH);
+    }
+
+    /** The class whose callbacks the extraction events take: 26.1 keeps them on LevelRenderEvents, 26.2 moved them. */
+    static String extractionEventsOwner() {
+        if (ClassResourceInspector.exists(LEVEL_EVENTS + "$EndExtraction")) return LEVEL_EVENTS;
+        if (ClassResourceInspector.exists(EXTRACTION_EVENTS + "$EndExtraction")) return EXTRACTION_EVENTS;
+        // Without the host's Fabric API to read, the host version decides.
+        return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "26.2") >= 0 ? EXTRACTION_EVENTS : LEVEL_EVENTS;
     }
 
     /**
@@ -112,6 +193,57 @@ public final class LegacyLevelRenderBridge {
         return cw.toByteArray();
     }
 
+    /**
+     * The old block outline callback as a subinterface of the host's. Fabric calls the host method,
+     * which asks the old one with the client's hit result. Old code that fails to link, such as an old
+     * buffer call in a placement preview, is logged once and leaves the vanilla outline from then on.
+     */
+    static byte[] blockOutlineBridge(String synth) {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        String successor = LEVEL_EVENTS + "$BeforeBlockOutline";
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE,
+                synth, null, "java/lang/Object", new String[]{successor});
+        String oldDesc = "(L" + LEVEL_CONTEXT + ";L" + HIT_RESULT + ";)Z";
+        cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "beforeBlockOutline", oldDesc, null, null).visitEnd();
+
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "beforeBlockOutline",
+                "(L" + LEVEL_CONTEXT + ";L" + OUTLINE_STATE + ";)Z", null, null);
+        mv.visitCode();
+        org.objectweb.asm.Label start = new org.objectweb.asm.Label();
+        org.objectweb.asm.Label end = new org.objectweb.asm.Label();
+        org.objectweb.asm.Label failed = new org.objectweb.asm.Label();
+        org.objectweb.asm.Label run = new org.objectweb.asm.Label();
+        mv.visitTryCatchBlock(start, end, failed, "java/lang/LinkageError");
+        // A callback that failed before is skipped, so the vanilla outline draws.
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, CONTEXT_POLYFILL, "isBroken", "(Ljava/lang/Object;)Z", false);
+        mv.visitJumpInsn(Opcodes.IFEQ, run);
+        mv.visitInsn(Opcodes.ICONST_1);
+        mv.visitInsn(Opcodes.IRETURN);
+        mv.visitLabel(run);
+        mv.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
+        mv.visitLabel(start);
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, CONTEXT_POLYFILL, "hitResult", "()Ljava/lang/Object;", false);
+        mv.visitTypeInsn(Opcodes.CHECKCAST, HIT_RESULT);
+        mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, synth, "beforeBlockOutline", oldDesc, true);
+        mv.visitLabel(end);
+        mv.visitInsn(Opcodes.IRETURN);
+        mv.visitLabel(failed);
+        mv.visitFrame(Opcodes.F_SAME1, 0, null, 1, new Object[]{"java/lang/LinkageError"});
+        mv.visitVarInsn(Opcodes.ASTORE, 3);
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitVarInsn(Opcodes.ALOAD, 3);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, CONTEXT_POLYFILL, "markBroken", "(Ljava/lang/Object;Ljava/lang/Throwable;)V", false);
+        mv.visitInsn(Opcodes.ICONST_1);
+        mv.visitInsn(Opcodes.IRETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
     private static void registerContextAccessors(RetromodTransformer t) {
         embed(t, CONTEXT_POLYFILL);
         t.registerMethodRedirect(LEVEL_CONTEXT, "matrixStack", "()Lcom/mojang/blaze3d/vertex/PoseStack;",
@@ -130,6 +262,41 @@ public final class LegacyLevelRenderBridge {
             t.registerMethodRedirect(LEVEL_CONTEXT, accessor[0], accessor[1],
                     CONTEXT_POLYFILL, accessor[0], "(Ljava/lang/Object;)Ljava/lang/Object;");
         }
+    }
+
+    /** The 1.21.9 to 1.21.11 {@code World*Context} types and the members 26.1 renamed or dropped. */
+    private static void registerWorldContexts(RetromodTransformer t) {
+        t.registerClassRedirect(FAPI + "world/WorldTerrainRenderContext", TERRAIN_CONTEXT);
+        t.registerClassRedirect(FAPI + "world/WorldExtractionContext", EXTRACTION_CONTEXT);
+        t.registerClassRedirect(FAPI + "world/AbstractWorldRenderContext", ABSTRACT_CONTEXT);
+        String poseStack = "()Lcom/mojang/blaze3d/vertex/PoseStack;";
+        t.registerMethodRedirect(LEVEL_CONTEXT, "matrices", poseStack, LEVEL_CONTEXT, "poseStack", poseStack);
+        String collector = "()Lnet/minecraft/client/renderer/SubmitNodeCollector;";
+        t.registerMethodRedirect(LEVEL_CONTEXT, "commandQueue", collector, LEVEL_CONTEXT, "submitNodeCollector", collector);
+        // 26.1 named the buffer source bufferSource(); from 26.2 RenderBufferSynthetics answers consumers() with its stand-in.
+        String buffers = "()Lnet/minecraft/client/renderer/MultiBufferSource;";
+        t.registerMethodRedirect(LEVEL_CONTEXT, "consumers", buffers, LEVEL_CONTEXT, "bufferSource", buffers);
+        // Members of the shared base are called through whichever context type the mod named.
+        String levelRenderer = "()Lnet/minecraft/client/renderer/LevelRenderer;";
+        String levelState = "()Lnet/minecraft/client/renderer/state/level/LevelRenderState;";
+        for (String owner : new String[]{ABSTRACT_CONTEXT, TERRAIN_CONTEXT, EXTRACTION_CONTEXT, LEVEL_CONTEXT}) {
+            if (!owner.equals(LEVEL_CONTEXT)) {
+                t.registerMethodRedirect(owner, "worldRenderer", levelRenderer, owner, "levelRenderer", levelRenderer);
+            }
+            t.registerMethodRedirect(owner, "worldState", levelState, owner, "levelState", levelState);
+        }
+        String sections = "()Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;";
+        for (String owner : new String[]{TERRAIN_CONTEXT, LEVEL_CONTEXT}) {
+            t.registerMethodRedirect(owner, "sectionState", sections, owner, "sectionsToRender", sections);
+        }
+        t.registerMethodRedirect(EXTRACTION_CONTEXT, "world", "()Lnet/minecraft/client/multiplayer/ClientLevel;",
+                EXTRACTION_CONTEXT, "level", "()Lnet/minecraft/client/multiplayer/ClientLevel;");
+        t.registerMethodRedirect(EXTRACTION_CONTEXT, "tickCounter", "()Lnet/minecraft/client/DeltaTracker;",
+                EXTRACTION_CONTEXT, "deltaTracker", "()Lnet/minecraft/client/DeltaTracker;");
+        t.registerMethodRedirect(EXTRACTION_CONTEXT, "frustum", "()Lnet/minecraft/client/renderer/culling/Frustum;",
+                CONTEXT_POLYFILL, "frustum", "(Ljava/lang/Object;)Ljava/lang/Object;");
+        t.registerMethodRedirect(EXTRACTION_CONTEXT, "blockOutlines", "()Z", CONTEXT_POLYFILL, "blockOutlines",
+                "(Ljava/lang/Object;)Z");
     }
 
     private static void registerVertexBuffer(RetromodTransformer t) {

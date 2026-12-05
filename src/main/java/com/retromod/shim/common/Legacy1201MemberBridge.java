@@ -292,6 +292,8 @@ public final class Legacy1201MemberBridge {
             String helperDesc = "(L" + SCREEN + ";L" + GRAPHICS + ";)V";
             t.registerMethodRedirect(SCREEN, "extractBackground", background, CLIENT_MEMBERS, "renderBackground", helperDesc, true);
             t.registerInheritedMethodRedirect(SCREEN, "extractBackground", background, CLIENT_MEMBERS, "renderBackground", helperDesc);
+            // A screen's own class names the call under its old name, which the rename does not reach.
+            t.registerInheritedMethodRedirect(SCREEN, "renderBackground", background, CLIENT_MEMBERS, "renderBackground", helperDesc);
         }
         // A list takes its own height and top now, instead of the screen height and its top and bottom.
         for (String list : SELECTION_LISTS) {

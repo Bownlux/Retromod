@@ -10,4 +10,5 @@ public final class Blocks {
     private Blocks() {}
     public static final Block SNOW = null;
     public static final Block GRASS_BLOCK = null;
+    public static final ColorCollection<Block> BED = null;
 }

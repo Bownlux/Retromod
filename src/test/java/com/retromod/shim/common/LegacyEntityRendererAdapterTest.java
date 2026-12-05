@@ -153,6 +153,22 @@ class LegacyEntityRendererAdapterTest {
     }
 
     @Test
+    void aRendererWithoutRenderGetsOnlyARenderState() {
+        // Decocraft 3.0.7's seat renderer draws nothing; 26.x still asks every renderer for a render state (#448).
+        RetromodVersion.TARGET_MC_VERSION = "26.1";
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/render/Seat", null, RENDERER, null);
+        noArgConstructor(writer, RENDERER);
+        writer.visitEnd();
+
+        ClassNode seat = read(LegacyEntityRendererAdapter.apply(writer.toByteArray(), true, "1.20.1"));
+
+        assertTrue(seat.methods.stream().anyMatch(m -> m.name.equals("createRenderState")
+                && m.desc.equals("()Lnet/minecraft/client/renderer/entity/state/EntityRenderState;")), "createRenderState is abstract on 26.x");
+        assertTrue(seat.methods.stream().noneMatch(m -> m.name.equals("submit")), "the host's own submit draws its name tag and shadow");
+    }
+
+    @Test
     void versionGateStartsAt26_1() {
         RetromodVersion.TARGET_MC_VERSION = "1.21.11";
         byte[] input = legacyRenderer(MOD_RENDERER, RENDERER, BUFFER, true, false);

@@ -21,7 +21,10 @@ public final class LegacyLinkGapsBridge {
     static final String RENDER_BOUNDS = RebuiltApiClasses.ROOT + "neoforge/client/LegacyRenderBounds";
     static final String OPTION_ENUM = RebuiltApiClasses.ROOT + "minecraft/util/OptionEnum";
     static final String OPTION_CALLS = RebuiltApiClasses.ROOT + "minecraft/client/LegacyOptionEnums";
-    static final List<String> ROOTS = List.of(WORLD, CLIENT, LIGHTING_BEFORE_262, RENDER_BOUNDS, OPTION_ENUM, OPTION_CALLS);
+    static final String BEDS = RebuiltApiClasses.ROOT + "minecraft/world/LegacyBedLinkGaps";
+    static final String SLEEP_PROBLEMS = RebuiltApiClasses.ROOT + "minecraft/world/LegacySleepProblems";
+    static final List<String> ROOTS = List.of(WORLD, CLIENT, LIGHTING_BEFORE_262, RENDER_BOUNDS, OPTION_ENUM, OPTION_CALLS, BEDS,
+            SLEEP_PROBLEMS);
 
     static final String ENTITY = "net/minecraft/world/entity/Entity";
     static final String VEC3 = "net/minecraft/world/phys/Vec3";
@@ -38,6 +41,16 @@ public final class LegacyLinkGapsBridge {
     static final String PLAIN_CONTENTS = "net/minecraft/network/chat/contents/PlainTextContents";
     static final String PACK = "net/minecraft/server/packs/repository/Pack";
     static final String JIGSAW = "net/minecraft/world/level/levelgen/structure/pools/JigsawPlacement";
+    static final String SAVED_DATA_TYPE = "net/minecraft/world/level/saveddata/SavedDataType";
+    static final String PLAYER = "net/minecraft/world/entity/player/Player";
+    static final String SLEEP_PROBLEM = PLAYER + "$BedSleepingProblem";
+    static final String DIMENSION_TYPE = "net/minecraft/world/level/dimension/DimensionType";
+    static final String BED_RULE = "net/minecraft/world/attribute/BedRule";
+    static final String ITEM = "net/minecraft/world/item/Item";
+    static final String ITEM_STACK = "net/minecraft/world/item/ItemStack";
+    static final String JUKEBOX_SONG = "net/minecraft/world/item/JukeboxSong";
+    static final String SCREEN = "net/minecraft/client/gui/screens/Screen";
+    static final String CAMERA = "net/minecraft/client/Camera";
     static final String EXTRACTOR = "net/minecraft/client/gui/GuiGraphicsExtractor";
     static final String RENDER_SYSTEM = "com/mojang/blaze3d/systems/RenderSystem";
     static final String OLD_OPTION_ENUM = "net/minecraft/util/OptionEnum";
@@ -76,6 +89,7 @@ public final class LegacyLinkGapsBridge {
         if (host.apply(ENTITY) == null) return;
         LegacyVanillaGapsOlderHosts.Members m = new LegacyVanillaGapsOlderHosts.Members(t, host, helpers(t, host));
         registerWorld(m);
+        registerBedsAndItems(m);
         registerClient(m);
         m.helpers().register(t);
     }
@@ -90,6 +104,14 @@ public final class LegacyLinkGapsBridge {
         m.statik(COMPONENT_ARGUMENT, "textComponent", "()L" + COMPONENT_ARGUMENT + ";", "1.20.5", WORLD);
         m.statik(PACK, "readPackMetadata", OLD_READ_METADATA, "1.21.11", WORLD);
         m.statik(JIGSAW, "addPieces", OLD_ADD_PIECES, "1.21.11", WORLD);
+        // 26.1 keeps the identity transformation as a constant.
+        m.statik("com/mojang/math/Transformation", "identity", "()Lcom/mojang/math/Transformation;", "26.1", WORLD);
+        // 26.1 named saved data by id; a 1.21.5 to 1.21.11 mod built its type from the file name.
+        String oldType = "(Ljava/lang/String;Ljava/util/function/Supplier;Lcom/mojang/serialization/Codec;"
+                + "Lnet/minecraft/util/datafix/DataFixTypes;)";
+        if (m.lacks(SAVED_DATA_TYPE, "<init>", oldType + "V") && m.keeps(WORLD, "savedDataType", oldType + "L" + SAVED_DATA_TYPE + ";")) {
+            m.t().registerConstructorRedirect(SAVED_DATA_TYPE, oldType + "V", WORLD, "savedDataType", oldType + "L" + SAVED_DATA_TYPE + ";");
+        }
         // 1.20.3 moved the empty text contents onto the plain text type, which is still a ComponentContents.
         if (!m.has(CONTENTS, "EMPTY") && m.host().apply(CONTENTS) != null && m.has(PLAIN_CONTENTS, "EMPTY")) {
             m.t().registerFieldRedirect(CONTENTS, "EMPTY", "L" + CONTENTS + ";", PLAIN_CONTENTS, "EMPTY", "L" + PLAIN_CONTENTS + ";");
@@ -118,12 +140,44 @@ public final class LegacyLinkGapsBridge {
         }
     }
 
+    /** Beds, sleep problems, record players and crafting remainders, which block entities and blocks reach on the server thread. */
+    static void registerBedsAndItems(LegacyVanillaGapsOlderHosts.Members m) {
+        m.receiver(DIMENSION_TYPE, "bedWorks", "()Z", "26.1", BEDS);
+        // 26.3 asks the player for the bed block, its state and the bed rule as well, and renamed the exploding rule.
+        m.receiver(PLAYER, "startSleepInBed", "(" + L_POS + ")Lcom/mojang/datafixers/util/Either;", "26.3", BEDS);
+        m.receiver(BED_RULE, "explodes", "()Z", "26.3", BEDS);
+        // A mob's own class names the call, and 26.3 made it return whether the entity lay down.
+        m.inherited("net/minecraft/world/entity/LivingEntity", "startSleeping", "(" + L_POS + ")V", "26.3", BEDS);
+        // The problems became a record that kept four of the six constants; an old switch still asks for the enum's order.
+        String problem = "L" + SLEEP_PROBLEM + ";";
+        if (m.lacks(SLEEP_PROBLEM, "values", "()[" + problem) && m.helpers().hasClass(SLEEP_PROBLEMS)) {
+            m.statik(SLEEP_PROBLEM, "values", "()[" + problem, "26.1", SLEEP_PROBLEMS);
+            m.receiver(SLEEP_PROBLEM, "ordinal", "()I", "26.1", SLEEP_PROBLEMS);
+            for (String field : List.of("NOT_POSSIBLE_HERE", "NOT_POSSIBLE_NOW")) {
+                if (!m.has(SLEEP_PROBLEM, field)) m.t().registerFieldRedirect(SLEEP_PROBLEM, field, problem, SLEEP_PROBLEMS, field, problem);
+            }
+        }
+        m.rename(SLEEP_PROBLEM, "getMessage", "()Lnet/minecraft/network/chat/Component;", "message", "26.1");
+        // 26.1 reads a record's song from the stack alone, and keeps crafting remainders as templates.
+        String stack = "L" + ITEM_STACK + ";";
+        m.statik(JUKEBOX_SONG, "fromStack", "(Lnet/minecraft/core/HolderLookup$Provider;" + stack + ")Ljava/util/Optional;", "26.1", WORLD);
+        m.receiver(ITEM, "getCraftingRemainder", "()" + stack, "26.1", WORLD);
+    }
+
     /** Model names, option screens, hover tooltips, GUI lighting, line render types, the hovered slot and Forge's render box. */
     static void registerClient(LegacyVanillaGapsOlderHosts.Members m) {
         if (m.host().apply("net/minecraft/client/Minecraft") == null) return;
         // Mods call it on the local player as often as on the shared client player type.
         for (String owner : List.of(CLIENT_PLAYER, "net/minecraft/client/player/LocalPlayer", "net/minecraft/client/player/RemotePlayer")) {
             m.redirect(owner, "getModelName", "()Ljava/lang/String;", "(L" + CLIENT_PLAYER + ";)Ljava/lang/String;", "1.20.2", false, CLIENT);
+        }
+        // 26.1 asks the camera for the partial tick with the frame's delta tracker.
+        m.receiver(CAMERA, "getPartialTickTime", "()F", "26.1", CLIENT);
+        // A container screen names its tooltip call on its own class, which the rename to extractTooltip does not reach.
+        String tooltip = "(L" + EXTRACTOR + ";II)V";
+        if (m.lacks(CONTAINER_SCREEN, "renderTooltip", tooltip) && m.has(CONTAINER_SCREEN, "extractTooltip", tooltip)) {
+            m.t().registerInheritedMethodRedirect(CONTAINER_SCREEN, "renderTooltip", tooltip, CONTAINER_SCREEN, "extractTooltip", tooltip);
+            m.t().limitRedirectToModsBefore(CONTAINER_SCREEN, "renderTooltip", tooltip, "26.1");
         }
         // Option values shown by their own captions, button change callbacks, and the row index addBig returned.
         m.statik(OPTION, "forOptionEnum", "()L" + OPTION + "$CaptionBasedToString;", "1.21.11", OPTION_CALLS);

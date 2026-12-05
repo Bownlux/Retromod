@@ -136,6 +136,20 @@ class LegacyImmediateDrawTest {
     }
 
     @Test
+    @DisplayName("26.1: the shared 26.1 class moves reach the tesselator flow, so a Fabric mod's old builder calls link too")
+    void sharedClassMovesReachTheFlowOn261() {
+        // Decocraft 3.0.7 draws its placement preview and particles this way; only the NeoForge and Forge chains registered it.
+        RetromodVersion.TARGET_MC_VERSION = "26.1.2";
+        Common_1_21_11_to_26_1_ClassMoves.register(transformer);
+
+        List<String> calls = calls(transformer.transformClass(oldMod(false), MOD), "draw");
+
+        assertTrue(calls.contains(LegacyImmediateBuilderBridge.BUILDERS + ".getBuilder(L" + TESSELATOR + ";)L" + BUILDER + ";"),
+                calls.toString());
+        assertTrue(calls.stream().noneMatch(call -> call.startsWith(TESSELATOR + ".getBuilder")), calls.toString());
+    }
+
+    @Test
     @DisplayName("1.20.4 still has the old stack and builder, so nothing is registered and the calls stay as written")
     void untouchedOn1204(@TempDir Path dir) throws Exception {
         register(dir, Shape.V1_20_4, "1.20.4");

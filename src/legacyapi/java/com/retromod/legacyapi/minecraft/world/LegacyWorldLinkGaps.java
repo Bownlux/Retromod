@@ -4,6 +4,8 @@
  */
 package com.retromod.legacyapi.minecraft.world;
 
+import com.mojang.math.Transformation;
+import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import net.minecraft.SharedConstants;
 import net.minecraft.WorldVersion;
@@ -12,6 +14,7 @@ import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.arguments.ComponentArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -20,14 +23,21 @@ import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.metadata.pack.PackFormat;
 import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.attribute.EnvironmentAttribute;
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.world.item.JukeboxSong;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.pools.DimensionPadding;
 import net.minecraft.world.level.levelgen.structure.pools.JigsawPlacement;
@@ -42,6 +52,7 @@ import org.joml.Vector3fc;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /** Single world, math and command members later versions removed, each answered through what replaced it. */
 public final class LegacyWorldLinkGaps {
@@ -104,6 +115,28 @@ public final class LegacyWorldLinkGaps {
     /** {@code Util.getOrThrow(result, toError)}: the result's value, or the error the function builds from its message. */
     public static <T, E extends Throwable> T getOrThrow(DataResult<T> result, Function<String, E> toError) throws E {
         return result.getOrThrow(toError);
+    }
+
+    /** {@code Transformation.identity()}: 26.1 keeps the identity as a constant. */
+    public static Transformation identity() {
+        return Transformation.IDENTITY;
+    }
+
+    /** 1.21.11's {@code new SavedDataType(name, ...)}: 26.1 names saved data by id, and the file keeps the old name in the default namespace. */
+    public static <T extends SavedData> SavedDataType<T> savedDataType(String name, Supplier<T> constructor, Codec<T> codec,
+            DataFixTypes dataFixType) {
+        return new SavedDataType<>(Identifier.withDefaultNamespace(name), constructor, codec, dataFixType);
+    }
+
+    /** 1.21's {@code JukeboxSong.fromStack(registries, stack)}: 26.1 reads the song from the stack alone. */
+    public static Optional<Holder<JukeboxSong>> fromStack(HolderLookup.Provider registries, ItemStack stack) {
+        return JukeboxSong.fromStack(stack);
+    }
+
+    /** 1.21.2's {@code item.getCraftingRemainder()}: 26.1 keeps a template of the remainder, which makes the stack. */
+    public static ItemStack getCraftingRemainder(Item item) {
+        ItemStackTemplate remainder = item.getCraftingRemainder();
+        return remainder == null ? ItemStack.EMPTY : remainder.create();
     }
 
     /** {@code source.sendMessage(message, sender)}: the message as a system message, which 1.19 made the only kind a source takes. */

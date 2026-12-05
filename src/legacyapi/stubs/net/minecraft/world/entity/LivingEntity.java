@@ -18,6 +18,8 @@ public class LivingEntity extends Entity {
     public int hurtTime;
     public int deathTime;
     public boolean isBaby() { throw new UnsupportedOperationException(); }
+    // 26.3 returns whether the entity lay down; 26.1 returns nothing.
+    public boolean startSleeping(net.minecraft.core.BlockPos pos) { throw new UnsupportedOperationException(); }
     public final float getScale() { throw new UnsupportedOperationException(); }
     public net.minecraft.world.item.ItemStack getMainHandItem() { throw new UnsupportedOperationException(); }
     public net.minecraft.world.item.ItemStack getOffhandItem() { throw new UnsupportedOperationException(); }

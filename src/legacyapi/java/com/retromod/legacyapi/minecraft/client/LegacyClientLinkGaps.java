@@ -5,6 +5,7 @@
 package com.retromod.legacyapi.minecraft.client;
 
 import com.mojang.blaze3d.platform.Lighting;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -34,6 +35,11 @@ public final class LegacyClientLinkGaps {
         } else if (hover instanceof HoverEvent.ShowItem item) {
             graphics.setTooltipForNextFrame(font, item.item().create(), x, y);
         }
+    }
+
+    /** {@code camera.getPartialTickTime()}: 26.1 asks for the frame's delta tracker, which the client holds. */
+    public static float getPartialTickTime(Camera camera) {
+        return camera.getCameraEntityPartialTicks(Minecraft.getInstance().getDeltaTracker());
     }
 
     /** {@code RenderSystem.setupGui3DDiffuseLighting(light0, light1)}: the game's own lighting for 3D items in a screen. */

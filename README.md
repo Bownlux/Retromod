@@ -106,4 +106,8 @@ Retromod builds on open-source work, and thanks the people who keep it open:
 - [Sinytra Connector](https://github.com/Sinytra/Connector), parts of which Retromod adapts under the MIT License
 - [Gson](https://github.com/google/gson), [Guava](https://github.com/google/guava), and [SLF4J](https://www.slf4j.org/)
 
+## ⚡ Better With
+
+- [Hotwire](https://modrinth.com/mod/irenehotwire) on Fabric: after Retromod translates a mod, it offers to load it into the running game instead of restarting. Without Hotwire, translated mods load after one restart.
+
 [![wakatime](https://wakatime.com/badge/github/Bownlux/Retromod.svg)](https://wakatime.com/badge/github/Bownlux/Retromod)

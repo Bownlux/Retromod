@@ -18,7 +18,7 @@ import static org.objectweb.asm.Opcodes.*;
  * carries the color, light, and overlay. A 1.21.x mod that draws its own item or block quads
  * calls both, so every such quad loop died with {@code NoSuchMethodError} on 26.1 and newer.
  *
- * <p>The quad accessors hop through {@code materialInfo()}. The two {@code putBulkData} shapes
+ * <p>The quad accessors hop through {@code materialInfo()}. The {@code putBulkData} shapes
  * fill a fresh {@code QuadInstance} the way 1.21.x filled the vertices: the color is the given
  * RGBA, scaled per vertex by the brightness array when there is one, and the light is per vertex
  * or shared. {@code putBakedQuad} adds the quad's own light emission, as {@code putBulkData} did.
@@ -55,6 +55,8 @@ public final class LegacyBakedQuadSynthetic {
 
     /** The two 1.21.x {@code putBulkData} tails after {@code (Pose, BakedQuad}. */
     static final String UNIFORM_TAIL = "FFFFII)V";
+    /** 1.20.1's tail, without alpha: the quad was drawn opaque. */
+    static final String OPAQUE_TAIL = "FFFII)V";
     static final String PER_VERTEX_TAIL = "[FFFFF[II)V";
 
     public static byte[] generate() {
@@ -69,6 +71,7 @@ public final class LegacyBakedQuadSynthetic {
             materialAccessor(cw, accessor[0], accessor[1]);
         }
         uniformPutBulkData(cw);
+        opaquePutBulkData(cw);
         perVertexPutBulkData(cw);
         cw.visitEnd();
         return cw.toByteArray();
@@ -91,6 +94,8 @@ public final class LegacyBakedQuadSynthetic {
                     INTERNAL, "putBulkData", forwarderHead + UNIFORM_TAIL);
             t.registerMethodRedirect(CONSUMER, "putBulkData", head + PER_VERTEX_TAIL,
                     INTERNAL, "putBulkData", forwarderHead + PER_VERTEX_TAIL);
+            t.registerMethodRedirect(CONSUMER, "putBulkData", head + OPAQUE_TAIL,
+                    INTERNAL, "putBulkData", forwarderHead + OPAQUE_TAIL);
         }
     }
 
@@ -121,6 +126,22 @@ public final class LegacyBakedQuadSynthetic {
         mv.visitVarInsn(ILOAD, 7);
         mv.visitMethodInsn(INVOKEVIRTUAL, QUAD_INSTANCE, "setLightCoords", "(I)V", false);
         finishQuad(mv, 9, 8);
+    }
+
+    /** putBulkData(consumer, pose, quad, r, g, b, light, overlay): 1.20.1's form, drawn with full alpha. */
+    private static void opaquePutBulkData(ClassWriter cw) {
+        MethodVisitor mv = cw.visitMethod(ACC_PUBLIC | ACC_STATIC, "putBulkData",
+                "(L" + CONSUMER + ";L" + POSE + ";L" + QUAD + ";" + OPAQUE_TAIL, null, null);
+        mv.visitCode();
+        // slots: 0 consumer, 1 pose, 2 quad, 3 r, 4 g, 5 b, 6 light, 7 overlay, 8 instance
+        newQuadInstance(mv, 8);
+        mv.visitVarInsn(ALOAD, 8);
+        argb(mv, -1, 3, 4, 5, -1);
+        mv.visitMethodInsn(INVOKEVIRTUAL, QUAD_INSTANCE, "setColor", "(I)V", false);
+        mv.visitVarInsn(ALOAD, 8);
+        mv.visitVarInsn(ILOAD, 6);
+        mv.visitMethodInsn(INVOKEVIRTUAL, QUAD_INSTANCE, "setLightCoords", "(I)V", false);
+        finishQuad(mv, 8, 7);
     }
 
     /**
@@ -168,9 +189,14 @@ public final class LegacyBakedQuadSynthetic {
     /**
      * Pushes {@code ARGB.colorFromFloat(a, r, g, b)}, with r, g and b each multiplied by
      * {@code brightness[vertex]} when a brightness slot is given (the vertex index is in slot 11).
+     * A negative alpha slot means full alpha.
      */
     private static void argb(MethodVisitor mv, int a, int r, int g, int b, int brightnessSlot) {
-        mv.visitVarInsn(FLOAD, a);
+        if (a < 0) {
+            mv.visitInsn(FCONST_1);
+        } else {
+            mv.visitVarInsn(FLOAD, a);
+        }
         for (int channel : new int[]{r, g, b}) {
             mv.visitVarInsn(FLOAD, channel);
             if (brightnessSlot >= 0) {

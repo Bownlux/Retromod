@@ -82,6 +82,20 @@ Seventh 1.4.0 snapshot.
 - Moves the argument indices of a `@ModifyArg` or `@ModifyArgs` handler when the call it changes lost arguments the handler never reads or writes, constructor calls included, once the host shows the shorter call where the mixin injects.
 - Answers `WorldRenderContext.profiler()` for old Fabric world render callbacks on 26.1 and newer, which dropped it, so a callback that reads it no longer fails each frame.
 - Leaves out Shimmer's bloom particle wrapper on 1.21.9 and newer. Its particles lack the particle group 1.21.9 requires, so the first torch flame would have stopped the game.
+- Sends an old Fabric mod's `WorldRenderEvents.BEFORE_BLOCK_OUTLINE` callback to the 26.x event of the same name with the client's hit result. A callback whose code fails to link is logged once, and the vanilla outline draws from then on.
+- Maps the 1.21.9 to 1.21.11 Fabric `world.WorldRenderEvents` and its contexts to the 26.x `level` events and contexts, with bridges for the four events 26.1 renamed. On 26.2 and newer the two extraction events come from `LevelExtractionEvents`, where Fabric API moved them.
+- Gives a 1.21.5 to 1.21.11 block model or model part `particleMaterial()` and `materialFlags()` from its own `particleIcon()`, and moves `BlockModelPart` to `BlockStateModelPart`.
+- Rebuilds the 1.21.11 `BakedQuad` constructor, NeoForge's form of it, `ModelBaker.sprites()`, the two-argument sprite getter, `addTexture` with a sprite id, `ModelManager.BLOCK_OR_ITEM`, `Transformation.identity()`, `Camera.getPartialTickTime()` and the file-named `SavedDataType` constructor on 26.x.
+- Names a 1.21.9 to 1.21.11 Fabric block entity renderer's draw `submit`, which 26.x calls, whatever render state it takes, so a renderer that extends a vanilla one and a mixin into a vanilla draw find it too.
+- Rebuilds 1.20.1's `putBulkData` without alpha on 26.x.
+- Gives an old entity with empty data and save overrides, and an old entity renderer that never overrode `render`, the 26.x members they now need.
+- Keeps Fabric API 26.1's own `FabricEntityTypeBuilder`, with its living and mob builders, and answers the nameless `build()` and `spawnGroup` that old mods call. Where Fabric API removed the class, old calls take the vanilla entity type builder.
+- Answers old Fabric `EntitySleepEvents.ALLOW_BED` and `ALLOW_NEARBY_MONSTERS` callbacks, which return an `InteractionResult`, through the `EventResult` Fabric API 26.1 asks for, so a server no longer stops the first time an entity sleeps.
+- Rebuilds `DimensionType.bedWorks()`, the old sleep problem constants, `JukeboxSong.fromStack` with registries, and the `getCraftingRemainder()` that returns a stack on 26.x.
+- Answers Fabric API's old `getRecipeRemainder()` with the stack's own remainder from Fabric API 26.x.
+- Rebuilds the one-argument `startSleepInBed`, `BedRule.explodes()` and the `startSleeping` that returned nothing on 26.3.
+- Keeps 1.20.1's `Tesselator.getBuilder()` drawing from failing on Fabric 26.1, as it already did on NeoForge and Forge, and repairs old `neighborChanged` and `updateShape` super calls that pass through a mod's own base block.
+- Sends a screen's own old `renderTooltip` and 1.20.1 `renderBackground` calls to their 26.x forms.
 <!--s7-bullets-->
 
 Loading without a restart needs Hotwire, so it works only on Fabric.
@@ -117,6 +131,8 @@ On Fabric 1.21.1 Gravity Changer's plating blocks do not save their settings, be
 A Fabric mod built for 1.16.5 still has its Yarn-named mixin targets rewritten in the game, and other Fabric shims' Yarn-named class moves can still rewrite a newer mod's targets; a real fix keeps every refmap key as written.
 
 Shimmer stays inert on 26.x. Its bloom and colored lights hook the 1.20.1 OpenGL shader programs, post chains, render targets and chunk vertex data, which later versions replaced with render pipelines, and a real fix needs those effects rebuilt on the new pipeline API. A picture-in-picture renderer built for 1.21.6 to 1.21.8 drew into its buffer source directly, which 26.2 removed, so it loads but draws nothing. An old draw that renders through its own feature dispatcher outside a picture-in-picture renderer stays empty, because 26.2 renders submissions only in its own passes. `RenderBuffers.outlineBufferSource()` answers null on 26.2 and newer, which removed outline buffers, so a mod that draws with them still fails when it uses them.
+
+None of the model, quad and render event changes has been checked on a game client, because a dedicated server loads no models and fires no render events. Old immediate drawing through the tesselator runs but shows nothing on 26.1 and newer, so particles a block entity renderer draws that way are missing while the block itself draws. On 26.2 and newer, old drawing through the level render context's `consumers()` goes to a stand-in whose batches are dropped, so it shows nothing. The 1.21.9 to 1.21.11 extraction context's `viewMatrix()` and `cullProjectionMatrix()` still do not link on 26.x. An old model's material flags are read once, from the parts it gives for a fixed seed, so a model that picks different quads at random can report the wrong layer for moving blocks. The old builder's `createLiving` and `createMob` still fail on 26.2 and newer, where Fabric API removed the builder and the vanilla builder has no living or mob form, and the old mob builder's `spawnRestriction` fails on 26.1, because its spawn location type no longer exists. On 26.3 a mod's own bed counts as a white bed for the sleep statistic and the bed rule it reads. A sleep problem that a bed rule builds with a message no old constant has counts as the old `OTHER_PROBLEM`. Saved data that a 1.21.5 to 1.21.11 world wrote stays behind, because 26.1 keeps saved data per dimension and namespace and moves only vanilla's own files, so the bridged type starts a new file under `data/minecraft/`.
 
 ## [1.4.0-snapshot.6] - 2026-11-28
 

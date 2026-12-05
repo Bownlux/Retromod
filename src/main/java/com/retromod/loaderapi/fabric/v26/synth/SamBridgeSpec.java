@@ -23,9 +23,10 @@ import java.util.Objects;
  * @param hostDesc        the host method descriptor
  * @param args            one source per old parameter, in order
  * @param result          how the old method's result becomes the host method's result
+ * @param converter       for {@link Result#CONVERTED}, the static method that turns the old result into the host's
  */
 public record SamBridgeSpec(String name, List<String> superInterfaces, String oldSam,
-        String oldDesc, String hostSam, String hostDesc, List<Arg> args, Result result) {
+        String oldDesc, String hostSam, String hostDesc, List<Arg> args, Result result, Converter converter) {
 
     /** Where one old argument comes from. */
     public sealed interface Arg permits HostArg, NullArg, ConvertedArg {}
@@ -47,7 +48,18 @@ public record SamBridgeSpec(String name, List<String> superInterfaces, String ol
         /** Discard it; the host method returns nothing. */
         DISCARD,
         /** The old method returns nothing; return null, zero or false. */
-        DEFAULT
+        DEFAULT,
+        /** Pass it through the spec's converter, for a host result of another type. */
+        CONVERTED
+    }
+
+    /** A static method {@code owner.name(desc)} that takes the old result and returns the host's. */
+    public record Converter(String owner, String name, String desc) {}
+
+    /** A spec whose result needs no converter. */
+    public SamBridgeSpec(String name, List<String> superInterfaces, String oldSam, String oldDesc, String hostSam,
+            String hostDesc, List<Arg> args, Result result) {
+        this(name, superInterfaces, oldSam, oldDesc, hostSam, hostDesc, args, result, null);
     }
 
     public SamBridgeSpec {
@@ -57,6 +69,9 @@ public record SamBridgeSpec(String name, List<String> superInterfaces, String ol
         if (args.size() != Type.getArgumentTypes(oldDesc).length) {
             throw new IllegalArgumentException(name + ": expected one source per parameter of "
                     + oldDesc + ", got " + args.size());
+        }
+        if ((result == Result.CONVERTED) != (converter != null)) {
+            throw new IllegalArgumentException(name + ": a converter goes with the CONVERTED result and only with it");
         }
     }
 
@@ -115,7 +130,11 @@ public record SamBridgeSpec(String name, List<String> superInterfaces, String ol
 
     private void returnResult(MethodVisitor mv, Type oldReturn, Type hostReturn) {
         // A host method that returns nothing drops the old result whatever the mode.
-        if (result == Result.SAME && hostReturn.getSort() != Type.VOID) {
+        if (result == Result.CONVERTED && hostReturn.getSort() != Type.VOID) {
+            SynthBytecode.castIfNeeded(mv, oldReturn, Type.getArgumentTypes(converter.desc())[0]);
+            mv.visitMethodInsn(Opcodes.INVOKESTATIC, converter.owner(), converter.name(), converter.desc(), false);
+            SynthBytecode.castIfNeeded(mv, Type.getReturnType(converter.desc()), hostReturn);
+        } else if (result == Result.SAME && hostReturn.getSort() != Type.VOID) {
             SynthBytecode.castIfNeeded(mv, oldReturn, hostReturn);
         } else {
             SynthBytecode.pop(mv, oldReturn);

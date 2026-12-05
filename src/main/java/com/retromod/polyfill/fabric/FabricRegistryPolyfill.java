@@ -62,9 +62,7 @@ public class FabricRegistryPolyfill implements PolyfillProvider {
 
     /**
      * Fabric API still ships these classes on many hosts, and a redirect would replace a working
-     * reference. Fabric API 26.1 still ships FabricEntityTypeBuilder, whose factory methods do not
-     * exist on EntityType.Builder. Offline transforms cannot see the host, so they keep the
-     * redirect.
+     * reference. Offline transforms cannot see the host, so they keep the redirect.
      */
     private static void redirectIfRemoved(RetromodTransformer transformer, String removed,
             String replacement) {
@@ -104,9 +102,14 @@ public class FabricRegistryPolyfill implements PolyfillProvider {
         // FabricEntityTypeBuilder was deprecated in favor of vanilla's
         // EntityType.Builder which now supports all the same features.
 
-        redirectIfRemoved(transformer,
-            "net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityTypeBuilder",
-            "net/minecraft/world/entity/EntityType$Builder");
+        // Only where Fabric API dropped the class; 26.1 keeps it, and its bridge handles the two calls that changed.
+        if (com.retromod.shim.fabric.LegacyFabricEntityTypeBuilderBridge.route()
+                == com.retromod.shim.fabric.LegacyFabricEntityTypeBuilderBridge.Route.VANILLA) {
+            // Every mod that names the class needs it here, one built for 26.1 too, whose Fabric API still shipped it.
+            transformer.registerClassRedirect(
+                "net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityTypeBuilder",
+                "net/minecraft/world/entity/EntityType$Builder");
+        }
 
         // FabricRegistryBuilder is not redirected. Fabric API still ships it on every host, and
         // RegistrySetBuilder is a datagen builder with none of its methods, so the old redirect

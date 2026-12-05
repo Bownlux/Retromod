@@ -195,6 +195,8 @@ public class RetromodTransformer implements ClassFileTransformer {
     // name+descriptor here; unambiguous names stay on the fast name-only path unchanged.
     // Adapted from Sinytra Connector (MIT): IntermediateMapping.extendedMappings + getMappingKey.
     private final Map<String, String> intermediaryMethodNamesByDesc = new ConcurrentHashMap<>();
+    /** Intermediary method ids whose name depends only on how the descriptor ends, each rule as {tail, Mojang name}. */
+    private final Map<String, List<String[]>> intermediaryMethodNamesByTail = new ConcurrentHashMap<>();
     private final Map<String, String> intermediaryFieldNamesByDesc = new ConcurrentHashMap<>();
     private final Set<String> ambiguousIntermediaryMethodNames = ConcurrentHashMap.newKeySet();
     private final Set<String> ambiguousIntermediaryFieldNames = ConcurrentHashMap.newKeySet();
@@ -2984,6 +2986,30 @@ public class RetromodTransformer implements ClassFileTransformer {
         cachedRemapper = null;
     }
 
+    /**
+     * Register an intermediary method name for every descriptor that ends with {@code tail}, so a typed override of a
+     * generic method resolves as well as its erased form. Every other shape keeps the flat table's name.
+     */
+    public void registerIntermediaryMethodTailMapping(String name, String tail, String mojang) {
+        if (name == null || tail == null || mojang == null) {
+            throw new IllegalArgumentException("name, tail and mojang must not be null");
+        }
+        intermediaryMethodNamesByTail.computeIfAbsent(name, key -> new java.util.concurrent.CopyOnWriteArrayList<>())
+                .add(new String[]{tail, mojang});
+        ambiguousIntermediaryMethodNames.add(name);
+        cachedRemapper = null;
+    }
+
+    /** The name a tail rule gives this method id, matched in intermediary or redirected names, or null. */
+    private String intermediaryMethodNameByTail(String name, String descriptor) {
+        List<String[]> rules = intermediaryMethodNamesByTail.get(name);
+        if (rules == null || descriptor == null) return null;
+        for (String[] rule : rules) {
+            if (descriptor.endsWith(rule[0]) || descriptor.endsWith(remapDescriptorClasses(rule[0]))) return rule[1];
+        }
+        return null;
+    }
+
     /** The Mojang name of an intermediary member id for this descriptor, or null when none is known. */
     public String intermediaryMemberName(String name, String descriptor, boolean isField) {
         Map<String, String> flat = isField ? intermediaryFieldNames : intermediaryMethodNames;
@@ -2991,6 +3017,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         Set<String> ambiguous = isField ? ambiguousIntermediaryFieldNames : ambiguousIntermediaryMethodNames;
         if (descriptor != null && !descriptor.isEmpty() && ambiguous.contains(name)) {
             String exact = byDesc.get(memberDescKey(name, descriptor));
+            if (exact == null && !isField) exact = intermediaryMethodNameByTail(name, descriptor);
             if (exact != null) return exact;
         }
         return flat.get(name);
@@ -3459,6 +3486,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         intermediaryMethodNames.clear();
         intermediaryFieldNames.clear();
         intermediaryMethodNamesByDesc.clear();
+        intermediaryMethodNamesByTail.clear();
         intermediaryFieldNamesByDesc.clear();
         ambiguousIntermediaryMethodNames.clear();
         ambiguousIntermediaryFieldNames.clear();
@@ -4544,6 +4572,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         intermediaryMethodNames.clear();
         intermediaryFieldNames.clear();
         intermediaryMethodNamesByDesc.clear();
+        intermediaryMethodNamesByTail.clear();
         intermediaryFieldNamesByDesc.clear();
         ambiguousIntermediaryMethodNames.clear();
         ambiguousIntermediaryFieldNames.clear();
@@ -5357,6 +5386,10 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (syntheticClasses.containsKey(com.retromod.shim.common.LegacyBlockEntityRendererAdapter.HELPER)) {
             repaired = com.retromod.shim.common.LegacyBlockEntityRendererAdapter.apply(repaired, modSourceVersion);
         }
+        // Only where the block model bridge kept its helpers (26.1+ clients): an old model or part answers particleMaterial.
+        if (postProcessFlags.contains(com.retromod.shim.common.LegacyBlockModelsBridge.FLAG)) {
+            repaired = com.retromod.shim.common.LegacyBlockModelPartAdapter.apply(repaired, modSourceVersion);
+        }
         // Only where the layer bridge registered its helper (26.1+), so the submit it adds to an old layer can embed it.
         if (syntheticClasses.containsKey(com.retromod.shim.common.LegacyPlayerLayersBridge.LAYERS)) {
             repaired = com.retromod.shim.common.LegacyRenderLayerAdapter.apply(repaired, modSourceVersion);
@@ -5755,6 +5788,7 @@ public class RetromodTransformer implements ClassFileTransformer {
                                     if (ambiguousIntermediaryMethodNames.contains(name)) {
                                         mojang = intermediaryMethodNamesByDesc.get(
                                                 memberDescKey(name, descriptor));
+                                        if (mojang == null) mojang = intermediaryMethodNameByTail(name, descriptor);
                                     }
                                     if (mojang == null) mojang = intermediaryMethodNames.get(name);
                                     if (mojang != null) mappedName = mojang;

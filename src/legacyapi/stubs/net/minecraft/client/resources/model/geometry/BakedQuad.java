@@ -10,6 +10,10 @@ import org.joml.Vector3fc;
 public final class BakedQuad {
     public BakedQuad(Vector3fc position0, Vector3fc position1, Vector3fc position2, Vector3fc position3,
             long packedUV0, long packedUV1, long packedUV2, long packedUV3, Direction direction, MaterialInfo materialInfo) {}
+    // NeoForge's canonical constructor, which adds per-vertex normals and colors.
+    public BakedQuad(Vector3fc position0, Vector3fc position1, Vector3fc position2, Vector3fc position3,
+            long packedUV0, long packedUV1, long packedUV2, long packedUV3, Direction direction, MaterialInfo materialInfo,
+            net.neoforged.neoforge.client.model.quad.BakedNormals normals, net.neoforged.neoforge.client.model.quad.BakedColors colors) {}
     public Vector3fc position(int vertex) { throw new UnsupportedOperationException(); }
     public long packedUV(int vertex) { throw new UnsupportedOperationException(); }
     public Direction direction() { throw new UnsupportedOperationException(); }
