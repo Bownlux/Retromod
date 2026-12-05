@@ -15,6 +15,11 @@ public interface LegacyModelLoadingRegistry {
         if (provider != null) LegacyModelLoading.registerV0(() -> LegacyModelLoading.EXTRA_PROVIDERS.add(provider));
     }
 
+    /** Fabric API 1.16's {@code registerAppender}, whose extra models are named by model location. */
+    default void registerAppender(LegacyModelProviders.ModelAppender appender) {
+        if (appender != null) LegacyModelLoading.registerV0(() -> LegacyModelLoading.APPENDERS.add(appender));
+    }
+
     default void registerResourceProvider(Function<ResourceManager, LegacyModelProviders.ModelResourceProvider> factory) {
         if (factory != null) LegacyModelLoading.registerV0(() -> LegacyModelLoading.RESOURCE_PROVIDERS.add(factory));
     }

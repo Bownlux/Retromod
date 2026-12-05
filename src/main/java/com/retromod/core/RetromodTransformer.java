@@ -6119,13 +6119,30 @@ public class RetromodTransformer implements ClassFileTransformer {
             // A hostile jar's descriptor ASM cannot parse matches no redirect.
             return false;
         }
-        return constructorRedirects.containsKey(new ConstructorKey(resolvedOwner, resolvedDesc))
+        if (constructorRedirects.containsKey(new ConstructorKey(resolvedOwner, resolvedDesc))
                 || (!resolvedDesc.equals(methodDesc) && constructorRedirects.containsKey(
                         new ConstructorKey(resolvedOwner, methodDesc)))
                 || (!resolvedOwner.equals(owner) && constructorRedirects.containsKey(
                         new ConstructorKey(owner, methodDesc)))
                 || (!resolvedOwner.equals(owner) && !resolvedDesc.equals(methodDesc)
-                        && constructorRedirects.containsKey(new ConstructorKey(owner, resolvedDesc)));
+                        && constructorRedirects.containsKey(new ConstructorKey(owner, resolvedDesc)))) {
+            return true;
+        }
+        // The names the later passes settle on, as CtorRedirectPrePass.factoryFor also tries them.
+        if (remapper == null) return false;
+        return constructorRedirects.containsKey(new ConstructorKey(settled(remapper::mapType, owner),
+                settled(remapper::mapMethodDesc, methodDesc)));
+    }
+
+    /** {@code value} after every redirect hop {@code step} takes, as the repeated transform passes settle it. */
+    private static String settled(java.util.function.UnaryOperator<String> step, String value) {
+        String current = value;
+        for (int hop = 0; hop < MAX_TRANSFORM_ITERATIONS; hop++) {
+            String next = step.apply(current);
+            if (next == null || next.equals(current)) return current;
+            current = next;
+        }
+        return current;
     }
 
     /**
@@ -7665,7 +7682,8 @@ public class RetromodTransformer implements ClassFileTransformer {
         /** Whether a NEW of this type waits for its constructor call, which may become a factory call. */
         private boolean defersNew(String type) {
             if (preservesProviderReference(className, type)) return false;
-            return (constructorRedirectOwners.contains(type) || constructorRedirectOwners.contains(resolveType(type)))
+            return (constructorRedirectOwners.contains(type) || constructorRedirectOwners.contains(resolveType(type))
+                    || constructorRedirectOwners.contains(settled(this::resolveType, type)))
                     && !jarDefinesModClass(resolveType(type));
         }
 
@@ -7689,6 +7707,18 @@ public class RetromodTransformer implements ClassFileTransformer {
             if (factory == null && !resolvedOwner.equals(owner) && !resolvedDesc.equals(descriptor)) {
                 key = new ConstructorKey(owner, resolvedDesc);
                 factory = constructorRedirects.get(key);
+            }
+            // A type two redirects away, such as an intermediary class whose Mojang name a bridge rebuilds, only settles
+            // in a later pass, which runs no constructor redirect, so the settled names are tried as well.
+            if (factory == null) {
+                String settledOwner = settled(this::resolveType, owner);
+                String settledDesc = settled(this::resolveDesc, descriptor);
+                if (!settledOwner.equals(resolvedOwner) || !settledDesc.equals(resolvedDesc)) {
+                    key = new ConstructorKey(settledOwner, settledDesc);
+                    factory = constructorRedirects.get(key);
+                    resolvedOwner = settledOwner;
+                    resolvedDesc = settledDesc;
+                }
             }
             if (factory != null && keepsOldName(owner)) return null;
             if (factory != null && keepsConstructor(resolvedOwner, resolvedDesc)) return null;

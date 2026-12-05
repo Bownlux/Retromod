@@ -15,6 +15,7 @@ fabric-lifecycle-events-v1	net/fabricmc/fabric/api/client/event/lifecycle/v1/Cli
 fabric-item-groups-v0	net/fabricmc/fabric/api/client/itemgroup/FabricItemGroupBuilder	C	-	-	-	1	0	replace	replace	replace	-	V0	-
 fabric-key-binding-api-v1	net/fabricmc/fabric/api/client/keybinding/v1/KeyBindingHelper	C	-	-	-	42	0	working	working	working	-	-	-
 fabric-models-v0	net/fabricmc/fabric/api/client/model/ExtraModelProvider	C	-	-	-	2	0	impossible	impossible	impossible	-	V0	unit:ModelRenderRowsTest; unit:LegacyRendererRuntimeTest; 2026-11-26
+fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelAppender	C	-	-	-	1	0	missing	missing	missing	-	V0	unit:ModelRenderRowsTest#oldAppenderReachesTheRebuiltRegistry; 2026-11-30
 fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelLoadingRegistry	C	-	-	-	4	0	replace	replace	replace	-	V0	-
 fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelProviderContext	C	-	-	-	3	0	impossible	impossible	impossible	-	V0	unit:ModelRenderRowsTest; unit:LegacyRendererRuntimeTest; 2026-11-26
 fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelProviderException	C	-	-	-	1	0	missing	missing	missing	-	V0	-
@@ -903,8 +904,8 @@ fabric-key-binding-api-v1	net/fabricmc/fabric/api/client/keybinding/v1/KeyBindin
 fabric-key-binding-api-v1	net/fabricmc/fabric/api/client/keybinding/v1/KeyBindingHelper	M	registerKeyBinding	(Lnet/minecraft/class_304;)Lnet/minecraft/class_304;	-	36	0	working	working	working	-	-	-
 fabric-models-v0	net/fabricmc/fabric/api/client/model/BakedModelManagerHelper	M	getModel	(Lnet/minecraft/class_1092;Lnet/minecraft/class_2960;)Lnet/minecraft/class_1087;	-	0	0	impossible	impossible	impossible	blocked-mc: returns vanilla BakedModel	-	-
 fabric-models-v0	net/fabricmc/fabric/api/client/model/ExtraModelProvider	M	provideExtraModels	(Lnet/minecraft/class_3300;Ljava/util/function/Consumer;)V	-	2	0	impossible	impossible	impossible	blocked-mc: pre-1.21.4 model system	-	-
-fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelAppender	M	appendAll	(Lnet/minecraft/class_3300;Ljava/util/function/Consumer;)V	-	0	0	impossible	impossible	impossible	blocked-mc: pre-1.21.4 model system	-	-
-fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelLoadingRegistry	M	registerAppender	(Lnet/fabricmc/fabric/api/client/model/ModelAppender;)V	-	0	0	replace	replace	replace	-	V0	unit:ModelRenderRowsTest#callsReachTheRebuiltHelpers; 2026-11-27
+fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelAppender	M	appendAll	(Lnet/minecraft/class_3300;Ljava/util/function/Consumer;)V	-	0	0	impossible	impossible	impossible	blocked-mc: pre-1.21.4 model system	V0	unit:ModelRenderRowsTest#oldAppenderReachesTheRebuiltRegistry; 2026-11-30
+fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelLoadingRegistry	M	registerAppender	(Lnet/fabricmc/fabric/api/client/model/ModelAppender;)V	-	0	0	replace	replace	replace	-	V0	unit:ModelRenderRowsTest#oldAppenderReachesTheRebuiltRegistry; 2026-11-30
 fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelLoadingRegistry	M	registerModelProvider	(Lnet/fabricmc/fabric/api/client/model/ExtraModelProvider;)V	-	2	0	replace	replace	replace	-	V0	unit:ModelRenderRowsTest#callsReachTheRebuiltHelpers; 2026-11-27
 fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelLoadingRegistry	M	registerResourceProvider	(Ljava/util/function/Function;)V	-	2	0	replace	replace	replace	-	V0	unit:ModelRenderRowsTest#callsReachTheRebuiltHelpers; 2026-11-27
 fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelLoadingRegistry	M	registerVariantProvider	(Ljava/util/function/Function;)V	-	1	0	replace	replace	replace	-	V0	unit:ModelRenderRowsTest#callsReachTheRebuiltHelpers; 2026-11-27

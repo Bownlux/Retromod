@@ -68,6 +68,8 @@ public class Fabric_1_21_1_to_1_21_2 implements VersionShim {
         com.retromod.shim.common.LegacyReloadListenerBridge.registerIntermediary(transformer);
         // Registry became its own lookup: getTagNames() became listTagIds() and asLookup() went away.
         com.retromod.shim.common.LegacyRegistryLookupBridge.registerIntermediary(transformer);
+        // ItemNameBlockItem went too; a Fabric mod names it class_1798, so its stand-in takes intermediary names here.
+        com.retromod.shim.common.LegacyItemNameBlockItemBridge.registerIntermediary(transformer);
     }
 
     @Override

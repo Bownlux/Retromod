@@ -20,6 +20,12 @@ public final class LegacyModelProviders {
         void provideExtraModels(ResourceManager manager, Consumer<Identifier> out);
     }
 
+    /** {@code ModelAppender}: 1.16's extra models, each named by a model location, which is an Identifier here. */
+    @FunctionalInterface
+    public interface ModelAppender {
+        void appendAll(ResourceManager manager, Consumer<Object> out);
+    }
+
     /** {@code ModelProviderContext}: loads another model by id. */
     @FunctionalInterface
     public interface ModelProviderContext {

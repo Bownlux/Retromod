@@ -15,7 +15,7 @@ package com.retromod.polyfill.fabric;
  * <p>{@link com.retromod.shim.fabric.Pre1_20MaterialBridge} class-redirects
  * {@code class_3614} here, so every reference resolves against a REAL class on the knot
  * classpath (Fabric has no module boundaries; the same pattern as the FabricBlockSettings
- * bridge). The 44 material constants (harvested from the 1.16.5 intermediary mappings) are
+ * bridge). The 50 material constants (harvested from the 1.16.5 to 1.19.4 intermediary mappings) are
  * distinct singletons, so identity comparisons and {@code List.contains} behave.
  *
  * <p><b>Staged semantics:</b> {@code BlockState.getMaterial()} ({@code method_26207}) is
@@ -75,6 +75,13 @@ public final class MaterialPolyfill {
     public static final MaterialPolyfill field_17008 = new MaterialPolyfill("field_17008");
     public static final MaterialPolyfill field_22223 = new MaterialPolyfill("field_22223");
     public static final MaterialPolyfill field_26708 = new MaterialPolyfill("field_26708");
+    // The constants 1.17 to 1.19.4 added: amethyst, powder snow, sculk, frogspawn, froglight and decorated pot.
+    public static final MaterialPolyfill field_27340 = new MaterialPolyfill("field_27340");
+    public static final MaterialPolyfill field_27890 = new MaterialPolyfill("field_27890");
+    public static final MaterialPolyfill field_28242 = new MaterialPolyfill("field_28242");
+    public static final MaterialPolyfill field_37828 = new MaterialPolyfill("field_37828");
+    public static final MaterialPolyfill field_38977 = new MaterialPolyfill("field_38977");
+    public static final MaterialPolyfill field_42857 = new MaterialPolyfill("field_42857");
 
     /** What {@link #fromState} returns: identical to no constant, so membership checks no-op. */
     public static final MaterialPolyfill UNKNOWN = new MaterialPolyfill("unknown");

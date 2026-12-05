@@ -19,6 +19,7 @@ This page keeps the release history readable. The [full technical changelog](htt
 - Repairs 1.21.1 mods that build item components with `EitherHolder`, register recipe serializers through a library, or call their own `render` helpers on 26.x.
 - Carries the 1.21.2 item, potion, smithing template and block entity constructor bridges to NeoForge and Forge 1.21.2 to 1.21.11, and bridges more Forge 1.20.1 registry, recipe and armor calls on NeoForge.
 - Repairs a 1.21.1 mod's own recipe types, item counting, container listeners, saved entity loading and mob overrides on newer hosts.
+- Rebuilds Fabric API 1.16's `ModelAppender` on 26.x, reads the `Material` constants of Fabric 1.17 to 1.19.4 mods, and keeps a Fabric mod's own loader floor so newer Mixin features stay on.
 <!--s7-docs-->
 
 ### Snapshot 6, November 28, 2026

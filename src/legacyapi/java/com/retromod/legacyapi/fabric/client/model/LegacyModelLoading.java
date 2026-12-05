@@ -47,6 +47,7 @@ public final class LegacyModelLoading {
     static final List<LegacyModelProviders.ExtraModelProvider> EXTRA_PROVIDERS = new ArrayList<>();
     static final List<Function<ResourceManager, LegacyModelProviders.ModelResourceProvider>> RESOURCE_PROVIDERS = new ArrayList<>();
     static final List<Function<ResourceManager, LegacyModelProviders.ModelVariantProvider>> VARIANT_PROVIDERS = new ArrayList<>();
+    static final List<LegacyModelProviders.ModelAppender> APPENDERS = new ArrayList<>();
     private static boolean v0PluginRegistered;
 
     private LegacyModelLoading() {}
@@ -170,6 +171,7 @@ public final class LegacyModelLoading {
         Load load = load(context);
         ResourceManager manager = LegacyModelClaims.resourceManager();
         List<Identifier> extra = new ArrayList<>();
+        List<Identifier> appended = new ArrayList<>();
         synchronized (LegacyModelLoading.class) {
             for (LegacyModelProviders.ExtraModelProvider provider : EXTRA_PROVIDERS) {
                 try {
@@ -178,10 +180,28 @@ public final class LegacyModelLoading {
                     LegacyModelClaims.warnOnce("An old extra model provider", null, failure);
                 }
             }
+            for (LegacyModelProviders.ModelAppender appender : APPENDERS) {
+                try {
+                    appender.appendAll(manager, location -> {
+                        if (location instanceof Identifier id) appended.add(id);
+                    });
+                } catch (RuntimeException | LinkageError failure) {
+                    LegacyModelClaims.warnOnce("An old model appender", null, failure);
+                }
+            }
             load.claims.addProviders(RESOURCE_PROVIDERS, load.claims.resourceProviders);
             load.claims.addProviders(VARIANT_PROVIDERS, load.claims.variantProviders);
         }
         addModels(context, extra);
+        addAppended(context, appended);
+    }
+
+    // An appended location loads the model the old loader read for it, under a key the same location finds again.
+    static void addAppended(ModelLoadingPlugin.Context context, List<Identifier> locations) {
+        Load load = load(context);
+        for (Identifier location : locations) {
+            context.addModel(key(location), new LegacyExtraModel(LegacyModelLocations.modelFile(location), load.claims));
+        }
     }
 
     // ---- One model load -------------------------------------------------------------------------------------------

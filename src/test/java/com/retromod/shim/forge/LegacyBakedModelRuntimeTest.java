@@ -401,6 +401,21 @@ class LegacyBakedModelRuntimeTest {
                 "the second build, with the same seed and model data, reads the host model's new quads");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {ModelHostFixtures.HOST_262, BakedModelHostFixtures.HOST_262_CLOSED})
+    @DisplayName("A model location names the model file the old loader read: an inventory variant its item model, another variant the id")
+    void locationsNameTheirModelFile(String host) throws Throwable {
+        Game game = game(host);
+        String locations = MODEL + "LegacyModelLocations";
+        Object book = game.call(locations, "of", game.id("moda", "book"), "inventory");
+        Object lit = game.call(locations, "of", game.id("moda", "lamp"), "lit=true");
+
+        assertEquals(game.id("moda", "item/book"), game.call(locations, "modelFile", book), "Fabric 1.16's appended book");
+        assertEquals(game.id("moda", "lamp"), game.call(locations, "modelFile", lit));
+        assertEquals(game.id("moda", "block/lamp"), game.call(locations, "modelFile", game.id("moda", "block/lamp")),
+                "a plain id is a model file already");
+    }
+
     @org.junit.jupiter.api.Test
     @DisplayName("Where Identifier's constructor refuses '#', locations spell the variant with path characters and still round-trip")
     void closedIdentifierSpellsTheVariantInThePath() throws Throwable {

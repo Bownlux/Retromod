@@ -7,6 +7,9 @@ package com.retromod.shim.common;
 import com.retromod.core.ClassResourceInspector;
 import com.retromod.core.RetromodTransformer;
 import com.retromod.core.RetromodVersion;
+import com.retromod.loaderapi.CliHarness;
+import com.retromod.loaderapi.LoaderApiFixtures;
+import com.retromod.shim.fabric.Fabric_1_21_1_to_1_21_2;
 import com.retromod.shim.forge.Forge_1_21_1_to_1_21_2;
 import com.retromod.shim.neoforge.NeoForge_1_21_1_to_1_21_2;
 import org.junit.jupiter.api.AfterEach;
@@ -25,9 +28,13 @@ import org.objectweb.asm.tree.MethodNode;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -40,6 +47,10 @@ class LegacyItemNameBlockItemBridgeTest {
     private static final String STAND_IN = LegacyItemNameBlockItemBridge.STAND_IN;
     private static final String BLOCK_ITEM = "net/minecraft/world/item/BlockItem";
     private static final String INIT = LegacyItemNameBlockItemBridge.INIT;
+    private static final String OLD_INTERMEDIARY = LegacyItemNameBlockItemBridge.OLD_INTERMEDIARY;
+    private static final String STAND_IN_INTERMEDIARY = LegacyItemNameBlockItemBridge.STAND_IN_INTERMEDIARY;
+    private static final String BLOCK_ITEM_INTERMEDIARY = "net/minecraft/class_1747";
+    private static final String INIT_INTERMEDIARY = LegacyItemNameBlockItemBridge.INIT_INTERMEDIARY;
 
     @TempDir
     Path dir;
@@ -112,6 +123,55 @@ class LegacyItemNameBlockItemBridgeTest {
                 "a plain block item still keeps its block's name");
     }
 
+    @Test
+    @DisplayName("On a Fabric 1.21.11 host, which runs intermediary names, the Fabric 1.21.2 shim sends class_1798 to a stand-in in those names")
+    void aFabricIntermediaryHostGetsTheIntermediaryStandIn() throws Exception {
+        host(BLOCK_ITEM_INTERMEDIARY);
+        new Fabric_1_21_1_to_1_21_2().registerRedirects(transformer);
+
+        assertEquals(STAND_IN_INTERMEDIARY, transformer.getClassRedirects().get(OLD_INTERMEDIARY));
+        ClassNode node = node(transformer.getSyntheticClasses().get(STAND_IN_INTERMEDIARY));
+        assertEquals(BLOCK_ITEM_INTERMEDIARY, node.superName, "the host's BlockItem, as intermediary names it");
+        MethodNode init = node.methods.stream().filter(m -> m.name.equals("<init>") && m.desc.equals(INIT_INTERMEDIARY))
+                .findFirst().orElseThrow();
+        assertTrue(calls(init).contains(BLOCK_ITEM_INTERMEDIARY + ".<init>" + INIT_INTERMEDIARY), calls(init).toString());
+        assertTrue(node.methods.stream().noneMatch(m -> m.name.equals("removeFromBlockToItemMap")),
+                "Forge's removeFromBlockToItemMap belongs to the Forge-family stand-in only");
+    }
+
+    @Test
+    @DisplayName("A Fabric host that still has class_1798 keeps it")
+    void aFabricHostWithTheClassKeepsIt() {
+        LegacyItemNameBlockItemBridge.registerIntermediary(transformer, name -> true);
+        assertNull(transformer.getClassRedirects().get(OLD_INTERMEDIARY));
+        assertNull(transformer.getSyntheticClasses().get(STAND_IN_INTERMEDIARY));
+    }
+
+    @Test
+    @DisplayName("A Fabric 1.21.1 mod's ItemNameBlockItem subclass and constructor call reach the stand-in for a 1.21.11 target, and the Mojang one for 26.3")
+    void fabricModsReachTheStandInOnEachHost() throws Exception {
+        Path input = Files.createDirectories(dir.resolve("in")).resolve("rice.jar");
+        Map<String, byte[]> mod = new LinkedHashMap<>();
+        mod.put("fabric.mod.json", ("{\"schemaVersion\":1,\"id\":\"rice\",\"version\":\"1.0.0\","
+                + "\"depends\":{\"minecraft\":\"1.21.1\",\"fabricloader\":\">=0.15.0\"}}").getBytes(StandardCharsets.UTF_8));
+        mod.put("test/mod/RiceItem.class", riceItem());
+        Files.write(input, LoaderApiFixtures.jar(mod));
+
+        for (String[] target : new String[][]{{"1.21.11", STAND_IN_INTERMEDIARY, INIT_INTERMEDIARY},
+                {"26.3", STAND_IN, INIT}}) {
+            Path output = dir.resolve("rice-" + target[0] + ".jar");
+            CliHarness.transform(input, output, target[0]);
+            ClassNode rice;
+            try (JarFile jar = new JarFile(output.toFile())) {
+                rice = node(jar.getInputStream(jar.getJarEntry("test/mod/RiceItem.class")).readAllBytes());
+            }
+            assertTrue(rice.superName.endsWith(target[1]), target[0] + " superclass: " + rice.superName);
+            MethodNode make = rice.methods.stream().filter(m -> m.name.equals("make")).findFirst().orElseThrow();
+            assertTrue(calls(make).stream().anyMatch(c -> c.endsWith(target[1] + ".<init>" + target[2])),
+                    target[0] + " constructor call: " + calls(make));
+        }
+    }
+
     /** An offline host holding exactly {@code classes}, as {@code --host-jar} gives the CLI. */
     private void host(String... classes) throws Exception {
         Path jar = dir.resolve("host.jar");
@@ -147,6 +207,34 @@ class LegacyItemNameBlockItemBridgeTest {
             mv.visitMaxs(0, 0);
             mv.visitEnd();
         }
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    /** {@code class RiceItem extends ItemNameBlockItem} with a {@code make} that builds a plain one, as Farmer's Delight Refabricated does. */
+    private static byte[] riceItem() {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(V17, ACC_PUBLIC | ACC_SUPER, "test/mod/RiceItem", null, OLD_INTERMEDIARY, null);
+        MethodVisitor init = cw.visitMethod(ACC_PUBLIC, "<init>", INIT_INTERMEDIARY, null, null);
+        init.visitCode();
+        init.visitVarInsn(ALOAD, 0);
+        init.visitVarInsn(ALOAD, 1);
+        init.visitVarInsn(ALOAD, 2);
+        init.visitMethodInsn(INVOKESPECIAL, OLD_INTERMEDIARY, "<init>", INIT_INTERMEDIARY, false);
+        init.visitInsn(RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        MethodVisitor make = cw.visitMethod(ACC_PUBLIC | ACC_STATIC, "make",
+                "(Lnet/minecraft/class_2248;Lnet/minecraft/class_1792$class_1793;)Ljava/lang/Object;", null, null);
+        make.visitCode();
+        make.visitTypeInsn(NEW, OLD_INTERMEDIARY);
+        make.visitInsn(DUP);
+        make.visitVarInsn(ALOAD, 0);
+        make.visitVarInsn(ALOAD, 1);
+        make.visitMethodInsn(INVOKESPECIAL, OLD_INTERMEDIARY, "<init>", INIT_INTERMEDIARY, false);
+        make.visitInsn(ARETURN);
+        make.visitMaxs(0, 0);
+        make.visitEnd();
         cw.visitEnd();
         return cw.toByteArray();
     }

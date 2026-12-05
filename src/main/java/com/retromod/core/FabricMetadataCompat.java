@@ -146,15 +146,24 @@ public final class FabricMetadataCompat {
 
     // Read by reflection, so the CLI, AOT and the other loaders, which have no Fabric Loader, find none.
     private static String runningFabricLoader() {
+        return runningFabricLoader(FabricMetadataCompat.class.getClassLoader());
+    }
+
+    static String runningFabricLoader(ClassLoader classes) {
         try {
-            Class<?> loaderClass = Class.forName("net.fabricmc.loader.api.FabricLoader");
+            // Each call goes through its public API type. The loader's own metadata class is package-private, so a
+            // method looked up on that class cannot be invoked, and every running host used to get the offline cap.
+            Class<?> loaderClass = Class.forName("net.fabricmc.loader.api.FabricLoader", true, classes);
+            Class<?> containerClass = Class.forName("net.fabricmc.loader.api.ModContainer", true, classes);
+            Class<?> metadataClass = Class.forName("net.fabricmc.loader.api.metadata.ModMetadata", true, classes);
+            Class<?> versionClass = Class.forName("net.fabricmc.loader.api.Version", true, classes);
             Object loader = loaderClass.getMethod("getInstance").invoke(null);
             Object container = loaderClass.getMethod("getModContainer", String.class).invoke(loader, "fabricloader");
             Object present = ((java.util.Optional<?>) container).orElse(null);
             if (present == null) return null;
-            Object metadata = present.getClass().getMethod("getMetadata").invoke(present);
-            Object version = metadata.getClass().getMethod("getVersion").invoke(metadata);
-            return (String) version.getClass().getMethod("getFriendlyString").invoke(version);
+            Object metadata = containerClass.getMethod("getMetadata").invoke(present);
+            Object version = metadataClass.getMethod("getVersion").invoke(metadata);
+            return (String) versionClass.getMethod("getFriendlyString").invoke(version);
         } catch (ReflectiveOperationException | LinkageError | RuntimeException none) {
             return null;
         }
