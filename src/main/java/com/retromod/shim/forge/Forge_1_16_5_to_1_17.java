@@ -7,6 +7,7 @@ package com.retromod.shim.forge;
 import com.retromod.core.RetromodTransformer;
 import com.retromod.core.RetromodVersion;
 import com.retromod.core.VersionShim;
+import com.retromod.util.McReflect;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -14,9 +15,12 @@ import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Forge 1.16.5 to 1.17: Mojang's class names replaced MCP's, getAllTags() went, and RegistryObject moved. */
 public class Forge_1_16_5_to_1_17 implements VersionShim {
@@ -63,11 +67,15 @@ public class Forge_1_16_5_to_1_17 implements VersionShim {
     static final String FIRST_MCP_NAMED = "1.14";
     static final String FIRST_MOJANG_NAMED = "1.17";
 
+    // A test switches both tables off to see which names the rest of the game maps on its own.
+    static boolean mcpClassNamesOffForTesting;
+
     /** One row of the MCP class name table: the class it names, and the first 26.x host it no longer applies to. */
     record McpClassName(String mcpName, String target, boolean live, String untilHost) {}
 
     /** Moves the MCP class names of Forge mods for 1.14 to 1.16.5 onto the host's classes; returns how many. */
     static int loadMcpClassNames(RetromodTransformer transformer) {
+        if (mcpClassNamesOffForTesting) return 0;
         String host = RetromodVersion.TARGET_MC_VERSION;
         // The 26.x targets were checked on 26.x hosts. An older host takes the name each class has on that host.
         boolean newHost = RetromodVersion.isUnobfuscatedTarget(host);
@@ -110,7 +118,7 @@ public class Forge_1_16_5_to_1_17 implements VersionShim {
 
     /** The loader the host table's per-loader entries name. */
     private static String loader() {
-        return com.retromod.util.McReflect.isNeoForge() ? "neoforge" : "forge";
+        return McReflect.isNeoForge() ? "neoforge" : "forge";
     }
 
     /** The bundled MCP class name table, read once. */
@@ -157,10 +165,10 @@ public class Forge_1_16_5_to_1_17 implements VersionShim {
 
         /** The rows the 26.x table leaves to the 1.12.2 tables. */
         private static List<HostRow> sharedWith1122() {
-            java.util.Set<String> inTable = new java.util.HashSet<>();
+            Set<String> inTable = new HashSet<>();
             for (McpClassName row : mcpClassNames()) inTable.add(row.mcpName());
             return ROWS.values().stream().filter(row -> !inTable.contains(row.mcpName()))
-                    .sorted(java.util.Comparator.comparing(HostRow::mcpName)).toList();
+                    .sorted(Comparator.comparing(HostRow::mcpName)).toList();
         }
 
         private static Map<String, HostRow> read() {

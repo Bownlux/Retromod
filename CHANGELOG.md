@@ -128,6 +128,9 @@ Seventh 1.4.0 snapshot.
 - Rebuilds `FabricItemSettings.maxDamageIfAbsent` and the game's own `defaultDurability` on Fabric 1.20.5 to 1.21.11 too.
 - Sends `new FabricItemSettings()` to the game's item settings when the CLI translates for Fabric 1.20.5 or 1.20.6 without a Fabric API jar, since Fabric API dropped the class in 1.20.5.
 - Keeps an old item group's tab, with the items listed so far, when the mod's own item list or icon code fails on Fabric 1.20 and newer, and names the mod class once in the log.
+- Sends `Potion` in Forge mods for 1.14 to 1.16.5 to the game's potion class on Forge 1.20 to 1.21.1, NeoForge 1.20.1 to 1.21.1 and 26.x, where it went to the effect class. Mods for 1.12.2 and 1.13.2, which named the effect `Potion`, keep the effect.
+- Sends `BitArray` in 1.12.2 to 1.16.5 Forge mods to `SimpleBitStorage`, the class mods construct, on Forge 1.20 to 1.21.1, NeoForge 1.20.1 to 1.21.1 and 26.x, as 1.21.2 to 1.21.11 already did for 1.14 to 1.16.5 mods. It went to the `BitStorage` interface there, which a mod cannot construct.
+- Moves the MCP names `VertexFormat` and `VertexFormatElement` on Forge and NeoForge 1.21.5 to 1.21.11 too.
 <!--s7-bullets-->
 
 Loading without a restart needs Hotwire, so it works only on Fabric.
@@ -175,6 +178,8 @@ The old tab constants and item category calls are left as they were on 1.19.3 an
 A class the game removed keeps its old name where Retromod has no bridge for it on that host, such as `IItemTier` and `ColorHelper` from 1.21.2 on. A name Mojang split into two classes, such as `CowEntity`, is left alone on every host, as on 26.x. A Forge mod for 1.12.2 still keeps the names it shares with 1.16.5, such as `Block`, on 1.21.2 to 1.21.11. The class names are only the first step. Methods Minecraft changed after 1.16.5, such as Forge's `getRegistryName` and the old `sendSuccess`, still need their own bridges on these hosts and stay unresolved.
 
 The other creative tab limitations hold on Fabric 1.20 to 1.21.11 too, including that a tab made by subclassing `ItemGroup` itself is not rebuilt.
+
+A Forge mod whose Minecraft version Retromod cannot read gets the effect for `Potion`, as it gets the 1.12.2 meaning of every other name the 1.12.2 tables map. Mods for 1.12.2 still keep `Potion` and `BitArray` as they are on Forge and NeoForge 1.21.2 to 1.21.11, where no 1.12.2 table loads. A mod that reads a vanilla field holding a `BitStorage`, such as a heightmap's data, through its old `BitArray` type still fails, because the field now holds the interface.
 
 ## [1.4.0-snapshot.6] - 2026-11-28
 

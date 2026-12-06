@@ -59,6 +59,8 @@ public class RetromodTransformer implements ClassFileTransformer {
     private final Set<String> knownVersionClassRedirects = ConcurrentHashMap.newKeySet();
     /** Class redirects kept for mods known to be built for a version or later, mapped to it, by old class name. */
     private final Map<String, String> newerOnlyClassRedirects = new ConcurrentHashMap<>();
+    /** Another target for a class redirect, which mods known to be built for a version or later take, by old class name. */
+    private final Map<String, NewerModTarget> newerModClassTargets = new ConcurrentHashMap<>();
     /** Class redirects a direct subclass of the old class does not take, since the new class cannot be extended. */
     private final Set<String> superKeepingClassRedirects = ConcurrentHashMap.newKeySet();
     /** Loader classes' parents as the host has them, for hierarchy proofs. */
@@ -1628,6 +1630,29 @@ public class RetromodTransformer implements ClassFileTransformer {
     }
 
     /**
+     * Sends {@code oldName} to {@code newerTarget} instead of its class redirect's own target in a mod known to be built
+     * for {@code firstVersionWith} or later. MCP's {@code Potion} was the effect through 1.13.2 and the potion from 1.14,
+     * so one name needs two classes. Any other mod, one of unknown version included, takes the redirect's own target.
+     */
+    public void registerClassRedirectForModsFrom(String oldName, String firstVersionWith, String newerTarget) {
+        if (!admitsType(oldName)) return;
+        newerModClassTargets.put(oldName, new NewerModTarget(firstVersionWith, newerTarget));
+        classRedirectsVersion.incrementAndGet();
+        cachedRemapper = null;
+    }
+
+    /** The class a mod known to be built for {@code firstVersionWith} or later takes instead. */
+    private record NewerModTarget(String firstVersionWith, String target) {}
+
+    /** The target of the class redirect keyed on {@code name} for the current mod, or null when there is none. */
+    private String registeredTarget(String name) {
+        String renamed = classRedirects.get(name);
+        if (renamed == null || newerModClassTargets.isEmpty()) return renamed;
+        NewerModTarget newer = newerModClassTargets.get(name);
+        return newer != null && modKnownFrom(newer.firstVersionWith()) ? newer.target() : renamed;
+    }
+
+    /**
      * Leaves {@code oldName} alone in a class that extends it: the redirect's target is final, so such a subclass
      * fails either way, and keeping its old superclass keeps its own calls as they were.
      */
@@ -1739,15 +1764,19 @@ public class RetromodTransformer implements ClassFileTransformer {
     private boolean limitedToNewerMods(String name) {
         if (newerOnlyClassRedirects.isEmpty()) return false;
         String firstVersionWith = newerOnlyClassRedirects.get(name);
-        if (firstVersionWith == null) return false;
+        return firstVersionWith != null && !modKnownFrom(firstVersionWith);
+    }
+
+    /** Whether the current mod is known to be built for {@code firstVersionWith} or later. */
+    private boolean modKnownFrom(String firstVersionWith) {
         // Only the declared version decides. A jar's own version number can read as a newer build, as 26.6.0 does for
         // a 1.12.2 mod at that version, and the game registers before it has read any jar.
         String source = modSourceVersion();
         if (source == null || RetromodVersion.compareMcVersions(source, firstVersionWith) < 0) {
-            return true;
+            return false;
         }
         // A 1.12.2 jar can carry a stale mods.toml that declares a newer version; its other metadata tells.
-        return modJarPredates113();
+        return !modJarPredates113();
     }
 
     /** Whether the jar the current thread transforms has a class file for {@code name}. */
@@ -1782,7 +1811,7 @@ public class RetromodTransformer implements ClassFileTransformer {
 
     /** The name the current mod's reference to {@code name} takes once class redirects apply. */
     private String redirectedClass(String name) {
-        String renamed = classRedirects.get(name);
+        String renamed = registeredTarget(name);
         return renamed == null || keepsOldName(name) ? name : renamed;
     }
 
@@ -1793,7 +1822,7 @@ public class RetromodTransformer implements ClassFileTransformer {
 
     /** The same hop for a pass after the class pass, where {@code jarDefines} answers which classes the jar holds. */
     public String classRedirectForJar(String name, Predicate<String> jarDefines) {
-        String renamed = classRedirects.get(name);
+        String renamed = registeredTarget(name);
         return renamed == null || keepsOldName(name, jarDefines) ? name : renamed;
     }
 
@@ -4584,6 +4613,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         legacyOnlyClassRedirects.clear();
         knownVersionClassRedirects.clear();
         newerOnlyClassRedirects.clear();
+        newerModClassTargets.clear();
         superKeepingClassRedirects.clear();
         hostParentCache.clear();
         libraryYieldingClassRedirects.clear();
@@ -10139,6 +10169,7 @@ public class RetromodTransformer implements ClassFileTransformer {
                 legacyOnlyClassRedirects.remove(owner);
                 knownVersionClassRedirects.remove(owner);
                 newerOnlyClassRedirects.remove(owner);
+                newerModClassTargets.remove(owner);
                 superKeepingClassRedirects.remove(owner);
                 libraryYieldingClassRedirects.remove(owner);
                 bundleYieldingClassRedirects.remove(owner);
@@ -10314,7 +10345,7 @@ public class RetromodTransformer implements ClassFileTransformer {
 
     /** The class {@code name} becomes for the current mod, or null when it has no redirect the mod takes. */
     private String takenRedirect(String name) {
-        String renamed = classRedirects.get(name);
+        String renamed = registeredTarget(name);
         return renamed == null || keepsOldName(name) ? null : renamed;
     }
 

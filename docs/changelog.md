@@ -28,6 +28,7 @@ This page keeps the release history readable. The [full technical changelog](htt
 - Lists the items of 1.16 to 1.19.2 mods in creative tabs again on Fabric 26.1 and newer, Forge and NeoForge, including the old vanilla tabs and Fabric API's old item group builder.
 - Moves the class names of Forge mods for 1.14 to 1.16.5 onto Forge 1.20 to 1.21.11 and NeoForge 1.20.1 to 1.21.11 hosts, as 26.x hosts already did.
 - Lists the items of 1.16 to 1.19.2 Fabric mods in creative tabs on Fabric 1.20 to 1.21.11 too, as on 26.1 and newer.
+- Sends `Potion` in old Forge mods to the right class: the potion for mods from 1.14, the effect for older ones.
 <!--s7-docs-->
 
 ### Snapshot 6, November 28, 2026

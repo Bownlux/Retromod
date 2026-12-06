@@ -1067,7 +1067,7 @@ net/minecraft/tileentity/TileEntitySign	net/minecraft/world/level/block/entity/S
 net/minecraft/tileentity/TileEntitySkull	net/minecraft/world/level/block/entity/SkullBlockEntity
 net/minecraft/tileentity/TileEntityStructure	net/minecraft/world/level/block/entity/StructureBlockEntity
 net/minecraft/tileentity/TileEntityStructure$Mode	net/minecraft/world/level/block/state/properties/StructureMode
-net/minecraft/util/BitArray	net/minecraft/util/BitStorage
+net/minecraft/util/BitArray	net/minecraft/util/SimpleBitStorage
 net/minecraft/util/ChatAllowedCharacters	net/minecraft/SharedConstants
 net/minecraft/util/ClassInheritanceMultiMap	net/minecraft/util/ClassInstanceMultiMap
 net/minecraft/util/CombatEntry	net/minecraft/world/damagesource/CombatEntry
