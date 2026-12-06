@@ -63,6 +63,8 @@ import com.retromod.testmod.tests.Test95FabricBakedModelOnHost;
 import com.retromod.testmod.tests.Test100DecocraftShapes;
 import com.retromod.testmod.tests.Test101IconButtonBuilder;
 import com.retromod.testmod.tests.Test102OldPictureInPictureRenderer;
+import com.retromod.testmod.tests.Test103OldParticleGroup;
+import com.retromod.testmod.tests.Test106OldExtractionMatrices;
 import com.retromod.testmod.tests.Test27OwnOverrideMob;
 import com.retromod.testmod.tests.Test28LegacyProcedureMembers;
 import com.retromod.testmod.tests.Test29OwnDamageOverride;
@@ -153,6 +155,8 @@ public final class TestRunner {
         all.add(new Test32CrossClassRegistryId());
         all.add(new Test33EntityTypeBuildKey());
         all.add(new Test94OldFabricBakedModel());
+        // Registers its extraction callback before the first frame, which logs the matrices once.
+        all.add(new Test106OldExtractionMatrices());
         return List.copyOf(all);
     }
 
@@ -187,6 +191,8 @@ public final class TestRunner {
         all.add(new Test95FabricBakedModelOnHost());
         // Fabric API initializes model loading plugins while the client loads its models, before any world.
         all.add(Test100DecocraftShapes.checkOnWorldJoin());
+        // Particles need a client world to be built in.
+        all.add(new Test103OldParticleGroup());
         return List.copyOf(all);
     }
 

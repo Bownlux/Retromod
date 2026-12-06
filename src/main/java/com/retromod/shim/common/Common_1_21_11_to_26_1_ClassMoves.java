@@ -18,7 +18,7 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
 
     private Common_1_21_11_to_26_1_ClassMoves() {}
 
-    /** Moves the sprite particle factory from {@code ParticleEngine} to {@code ParticleResources}. */
+    /** Moves the sprite particle factory from {@code ParticleEngine} to {@code ParticleResources}, as 1.21.9 did. */
     public static void registerParticleRegistrationMove(RetromodTransformer transformer) {
         transformer.registerClassRedirect("net/minecraft/client/particle/ParticleEngine$SpriteParticleRegistration",
                 "net/minecraft/client/particle/ParticleResources$SpriteParticleRegistration");
@@ -809,40 +809,11 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
     }
 
 
-    /**
-     * {@code TextureSheetParticle} -> {@code SingleQuadParticle} rebase (6 corpus mods; the 26.1
-     * particle rework deleted the old base; the successor exists identically on both 26.x jars with
-     * matching fields/protected helpers and a non-abstract {@code getGroup()}, so simple content-mod
-     * particles inherit everything). Its constructors gained a trailing {@code TextureAtlasSprite}:
-     * the insert-defaults super-ctor redirect appends null (the sprite is set post-construction via
-     * {@code setSprite}/{@code SpriteSet}, exactly like the old flow). {@code pickSprite(SpriteSet)}
-     * did not survive: bridged receiver-as-arg0 to the reflective
-     * {@link com.retromod.polyfill.minecraft.RetroParticleCompat}. A subclass that overrode the old
-     * {@code render(VertexConsumer,...)} keeps loading but its override is never called (the render
-     * contract became {@code extract(QuadParticleRenderState,...)}): such a particle is invisible,
-     * not a crash. Registered on BOTH owner spellings (pre/post rebase).
-     */
+    /** The 1.21.9 particle rework on 26.1 and newer hosts. */
     public static void registerParticleBridge26x(RetromodTransformer t) {
-        String oldBase = "net/minecraft/client/particle/TextureSheetParticle";
-        String newBase = "net/minecraft/client/particle/SingleQuadParticle";
-        String poly = "com/retromod/polyfill/minecraft/RetroParticleCompat";
-        ensureSyntheticRegistered(t, poly);
-        t.registerSuperclassRebase(oldBase, newBase);
-        LegacyParticleRenderTypeAdapter.register(t);
-        // Non-extends references (instanceof, method descs, provider generics).
-        t.registerClassRedirect(oldBase, newBase);
-        String level = "Lnet/minecraft/client/multiplayer/ClientLevel;";
-        String sprite = "Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;";
-        for (String owner : new String[]{oldBase, newBase}) {
-            t.registerSuperConstructorRedirect(owner,
-                    "(" + level + "DDD)V", "(" + level + "DDD" + sprite + ")V");
-            t.registerSuperConstructorRedirect(owner,
-                    "(" + level + "DDDDDD)V", "(" + level + "DDDDDD" + sprite + ")V");
-            // A particle's own constructor or provider names its class as the owner, as Lootr's chest particles do.
-            t.registerInheritedMethodRedirect(owner, "pickSprite",
-                    "(Lnet/minecraft/client/particle/SpriteSet;)V",
-                    poly, "pickSprite", "(Ljava/lang/Object;Ljava/lang/Object;)V");
-        }
+        // A subclass that overrode the old render(VertexConsumer, ...) keeps loading, but its override is never
+        // called, because the render contract became extract(QuadParticleRenderState, ...).
+        LegacyParticleRenderTypeAdapter.registerRework(t, LegacyParticleRenderTypeAdapter.Host.MOJANG_26_1);
     }
 
     /**

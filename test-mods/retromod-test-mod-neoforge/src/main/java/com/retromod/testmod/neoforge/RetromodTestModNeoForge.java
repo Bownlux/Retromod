@@ -83,6 +83,8 @@ public class RetromodTestModNeoForge {
         if (FMLEnvironment.dist.isClient()) OldGuiDrawCase.register();
         // #451: an icon button builder's public constructor, which 26.2 made private behind SpriteIconButton.builder. Client only.
         if (FMLEnvironment.dist.isClient()) IconButtonBuilderCase.register();
+        // #451: an old particle without the group 1.21.9 made abstract, and a sheet particle without a layer. Client only.
+        if (FMLEnvironment.dist.isClient()) ParticleGroupCase.register();
         // Old model calls through ItemRenderer and BlockRenderDispatcher, as Sophisticated Backpacks, Farmer's Delight and Carry On make them.
         if (FMLEnvironment.dist.isClient()) BakedItemModelCase.register(modBus);
         // A dynamic model, a wrapper and NeoForge's model data calls, which NeoForge 26.x removed with BakedModel. Client only.

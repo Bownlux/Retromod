@@ -247,6 +247,9 @@ public class RetromodTransformer implements ClassFileTransformer {
     private final Set<String> rebasesSkippingMixins = ConcurrentHashMap.newKeySet();
     /** Whether the class being transformed carries the Mixin annotation. */
     private final ThreadLocal<Boolean> currentClassIsMixin = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    /** The sheet the class's own old particle render type returned, read before any pass rewrites its constant. */
+    private final ThreadLocal<com.retromod.shim.common.LegacyParticleRenderTypeAdapter.OldSheet> currentOldParticleSheet =
+            new ThreadLocal<>();
     /** Rebases keyed on a class redirect's destination, mapped to the removed class whose version limit they follow. */
     private final Map<String, String> rebasesThroughRedirects = new ConcurrentHashMap<>();
 
@@ -4391,6 +4394,11 @@ public class RetromodTransformer implements ClassFileTransformer {
         postProcessFlags.add(flag);
     }
 
+    /** Whether {@link #enablePostProcess} turned this adapter on. */
+    public boolean isPostProcessEnabled(String flag) {
+        return postProcessFlags.contains(flag);
+    }
+
     /** Marks a stand-in type no host signature can name, with the {@code "owner.name(desc)"} supplier a dropped call that returned it gets, or null. */
     public void registerStandInType(String type, String supplier) {
         standInTypes.put(type, supplier == null ? "" : supplier);
@@ -4974,6 +4982,9 @@ public class RetromodTransformer implements ClassFileTransformer {
         // Read once, before any pass, for rebases that must leave Mixin classes alone.
         currentClassIsMixin.set(!rebasesSkippingMixins.isEmpty() && originalBytes != null
                 && com.retromod.shim.common.LegacyWidgetInputAdapter.mentions(originalBytes, "Lorg/spongepowered/asm/mixin/Mixin;"));
+        // Only where a particle rework is registered: the layer an old particle gets follows its old render type.
+        currentOldParticleSheet.set(com.retromod.shim.common.LegacyParticleRenderTypeAdapter.registeredHost(postProcessFlags::contains) == null
+                ? null : com.retromod.shim.common.LegacyParticleRenderTypeAdapter.oldSheet(originalBytes));
 
         // No redirects registered: no pass would do anything, skip the loop.
         // constructorRedirects + fieldAccessorRedirects are included here too, or a
@@ -5352,10 +5363,12 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (syntheticClasses.containsKey(com.retromod.shim.common.LegacyKeyCodeAdapter.POLY)) {
             repaired = com.retromod.shim.common.LegacyKeyCodeAdapter.apply(repaired);
         }
-        // Only where the 26.1 particle bridge registered its polyfill, so older hosts are untouched.
-        if (syntheticClasses.containsKey(
-                com.retromod.shim.common.LegacyParticleRenderTypeAdapter.POLY)) {
-            repaired = com.retromod.shim.common.LegacyParticleRenderTypeAdapter.apply(repaired);
+        // Only where a particle rework is registered (1.21.9 and newer), so older hosts are untouched.
+        com.retromod.shim.common.LegacyParticleRenderTypeAdapter.Host particleHost =
+                com.retromod.shim.common.LegacyParticleRenderTypeAdapter.registeredHost(postProcessFlags::contains);
+        if (particleHost != null) {
+            repaired = com.retromod.shim.common.LegacyParticleRenderTypeAdapter.apply(repaired, particleHost,
+                    currentOldParticleSheet.get());
         }
         // Only where the Forge capability bridge is registered, which is the Forge-on-NeoForge path.
         if (com.retromod.shim.forge.capability.LegacyCapabilitySynthetics.isRegistered(this)) {
@@ -5436,7 +5449,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (syntheticClasses.containsKey(com.retromod.shim.common.LegacyPlayerLayersBridge.LAYERS)) {
             repaired = com.retromod.shim.common.LegacyRenderLayerAdapter.apply(repaired, modSourceVersion);
         }
-        repaired = com.retromod.shim.common.LegacyParticleProviderAdapter.apply(repaired);
+        repaired = com.retromod.shim.common.LegacyParticleProviderAdapter.apply(repaired, particleHost);
         // Only on hosts from 1.21.5, where the old weighted wrapper became Weighted, which no entry type covers.
         if (postProcessFlags.contains(com.retromod.shim.common.LegacyWeightedEntryErasure.FLAG)) {
             repaired = com.retromod.shim.common.LegacyWeightedEntryErasure.apply(repaired);

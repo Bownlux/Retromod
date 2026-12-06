@@ -38,6 +38,7 @@ class FabricEntityTypeBuilder261Test {
 
     private static final String OLD = LegacyFabricEntityTypeBuilderBridge.OLD;
     private static final String VANILLA = LegacyFabricEntityTypeBuilderBridge.BUILDER;
+    private static final String KEYED_BUILD = "com/retromod/polyfill/minecraft/RetroEntityTypeBuild.buildKeyed";
 
     private String savedTarget;
     private RetromodTransformer transformer;
@@ -86,11 +87,145 @@ class FabricEntityTypeBuilder261Test {
             assertEquals(VANILLA, transformer.getClassRedirects().get(OLD));
             assertTrue(transformer.getSyntheticClasses().containsKey(LegacyFabricEntityTypeBuilderBridge.HELPER));
             List<String> calls = calls(method(transformer.transformClass(createAndBuild(), "test/Seat"), "make"));
-            assertEquals(List.of(LegacyFabricEntityTypeBuilderBridge.HELPER + ".create", VANILLA + ".build"), calls,
+            assertEquals(List.of(LegacyFabricEntityTypeBuilderBridge.HELPER + ".create", KEYED_BUILD), calls,
                     "no call may stay on the builder 26.3 does not have");
         } finally {
             transformer.setModSourceVersion(null);
         }
+    }
+
+    @Test
+    @DisplayName("where Fabric API dropped the builder, Kiwi's old mob builder keeps its attributes, placement, category and factory")
+    void mobBuilderTakesTheVanillaBuilderAndKeepsItsExtras() throws Exception {
+        RetromodVersion.TARGET_MC_VERSION = "26.3";
+        registerLikeTheGame();
+
+        String mob = OLD + "$Mob";
+        assertEquals(VANILLA, transformer.getClassRedirects().get(mob), "26.2 dropped the mob builder with the rest");
+        ClassNode out = read(transformer.transformClass(mobBuild(), "test/KiwiMob"));
+        MethodNode make = out.methods.stream().filter(m -> m.name.equals("make")).findFirst().orElseThrow();
+        String bridge = LegacyFabricEntityTypeBuilderBridge.MOB_BUILDER;
+        assertEquals(List.of(LegacyFabricEntityTypeBuilderBridge.HELPER + ".create", bridge + ".defaultAttributes",
+                bridge + ".spawnRestriction", bridge + ".spawnGroup", bridge + ".entityFactory",
+                "com/retromod/polyfill/minecraft/RetroEntityTypeBuild.buildOfficial"), calls(make),
+                "createMob, defaultAttributes and spawnRestriction failed with NoSuchMethodError on 26.2 and newer");
+        for (MethodNode method : out.methods) {
+            new org.objectweb.asm.tree.analysis.Analyzer<>(new org.objectweb.asm.tree.analysis.BasicVerifier()).analyze(out.name, method);
+        }
+        assertTrue(transformer.getSyntheticClasses().containsKey(bridge), "the mob builder bridge must ship with the mod");
+    }
+
+    @ParameterizedTest(name = "build(key) named on {0}")
+    @ValueSource(strings = {"", "$Living", "$Mob"})
+    @DisplayName("where Fabric API dropped the builder, a keyed build still registers what the mob builder recorded")
+    void keyedBuildRunsTheRecordedWork(String form) throws Exception {
+        RetromodVersion.TARGET_MC_VERSION = "26.3";
+        registerLikeTheGame();
+
+        ClassNode out = read(transformer.transformClass(keyedMobBuild(OLD + form), "test/KeyedMob"));
+        MethodNode make = out.methods.stream().filter(m -> m.name.equals("make")).findFirst().orElseThrow();
+        assertEquals(List.of(LegacyFabricEntityTypeBuilderBridge.HELPER + ".create",
+                LegacyFabricEntityTypeBuilderBridge.MOB_BUILDER + ".defaultAttributes", KEYED_BUILD), calls(make),
+                "the vanilla build(key) would drop the attributes, and the mob would crash when it is created");
+        new org.objectweb.asm.tree.analysis.Analyzer<>(new org.objectweb.asm.tree.analysis.BasicVerifier()).analyze(out.name, make);
+    }
+
+    @Test
+    @DisplayName("a keyed build named on the vanilla builder reaches the bridge too, since the class redirect may get there first")
+    void vanillaKeyedBuildReachesTheBridge() {
+        RetromodVersion.TARGET_MC_VERSION = "26.3";
+        registerLikeTheGame();
+
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/Current", null, "java/lang/Object", null);
+        org.objectweb.asm.MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "make",
+                "(L" + VANILLA + ";)Lnet/minecraft/world/entity/EntityType;", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, VANILLA, "build",
+                "(Lnet/minecraft/resources/ResourceKey;)Lnet/minecraft/world/entity/EntityType;", false);
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+
+        // RetroFabricMobBuilderTest shows that the bridge builds such a builder as it is when it recorded nothing.
+        assertEquals(List.of(KEYED_BUILD), calls(method(transformer.transformClass(cw.toByteArray(), "test/Current"), "make")));
+    }
+
+    /** {@code createMob().defaultAttributes(..).build(key)}, as a mod built for 1.21.2 to 26.1 writes it, with build named on {@code owner}. */
+    private static byte[] keyedMobBuild(String owner) {
+        String mob = OLD + "$Mob";
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/KeyedMob", null, "java/lang/Object", null);
+        org.objectweb.asm.MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "make",
+                "()Lnet/minecraft/world/entity/EntityType;", null, null);
+        mv.visitCode();
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, OLD, "createMob", "()L" + mob + ";", false);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, mob, "defaultAttributes", "(Ljava/util/function/Supplier;)L" + mob + ";", false);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, owner, "build",
+                "(Lnet/minecraft/resources/ResourceKey;)Lnet/minecraft/world/entity/EntityType;", false);
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    @Test
+    @DisplayName("on 26.1 an old spawnRestriction call takes the name Fabric API gave it, spawnPlacement")
+    void spawnRestrictionIsRenamedOn26_1() {
+        RetromodVersion.TARGET_MC_VERSION = "26.1.2";
+        ClassResourceInspector.setOfflineHost(hostWithBuilder(false));
+        registerLikeTheGame();
+
+        List<String> calls = calls(method(transformer.transformClass(mobBuild(), "test/KiwiMob"), "make"));
+        assertTrue(calls.contains(OLD + "$Mob.spawnPlacement"), calls.toString());
+        assertFalse(calls.contains(OLD + "$Mob.spawnRestriction"), "Fabric API 26.1's mob builder has no spawnRestriction");
+    }
+
+    /**
+     * Kiwi 15.8.8's mob builder: {@code createMob().defaultAttributes(..).spawnRestriction(..)}, kept as a plain
+     * builder, then {@code spawnGroup(..).entityFactory(..).build()} on the plain builder's owner.
+     */
+    private static byte[] mobBuild() {
+        String mob = OLD + "$Mob";
+        String placement = "(Lnet/minecraft/world/entity/SpawnPlacementType;Lnet/minecraft/world/level/levelgen/Heightmap$Types;"
+                + "Lnet/minecraft/world/entity/SpawnPlacements$SpawnPredicate;)L" + mob + ";";
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/KiwiMob", null, "java/lang/Object", null);
+        org.objectweb.asm.MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "make",
+                "()Lnet/minecraft/world/entity/EntityType;", null, null);
+        mv.visitCode();
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, OLD, "createMob", "()L" + mob + ";", false);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, mob, "defaultAttributes", "(Ljava/util/function/Supplier;)L" + mob + ";", false);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, mob, "spawnRestriction", placement, false);
+        mv.visitVarInsn(Opcodes.ASTORE, 0);
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, OLD, "spawnGroup", "(Lnet/minecraft/world/entity/MobCategory;)L" + OLD + ";", false);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, OLD, "entityFactory",
+                "(Lnet/minecraft/world/entity/EntityType$EntityFactory;)L" + OLD + ";", false);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, OLD, "build", "()Lnet/minecraft/world/entity/EntityType;", false);
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static ClassNode read(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        return node;
     }
 
     @Test

@@ -125,6 +125,8 @@ public class RetromodTestModForge {
             RenamedMixinTargetCase.register();
             // #451: an icon button builder's public constructor, which 26.2 made private behind SpriteIconButton.builder.
             IconButtonBuilderCase.register();
+            // #451: an old particle without the group 1.21.9 made abstract, and a sheet particle without a layer.
+            ParticleGroupCase.register();
             // Item properties registered in client setup's queued work, as Farmer's Delight and Sophisticated Core register theirs.
             ItemPropertyCase.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
             // The server brand and connection id that JEI reads while joining a world.

@@ -247,6 +247,37 @@ class LegacyLevelRenderBridgeTest {
     }
 
     @Test
+    @DisplayName("the 1.21.9 to 1.21.11 extraction context's view and cull projection matrices come from the camera on 26.x")
+    void extractionContextMatricesReachTheRebuiltClass() {
+        String world = "net/fabricmc/fabric/api/client/rendering/v1/world/WorldExtractionContext";
+        ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "probe/Extraction", null, "java/lang/Object", null);
+        MethodVisitor read = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "read", "(L" + world + ";)V", null, null);
+        read.visitCode();
+        for (String name : new String[]{"viewMatrix", "cullProjectionMatrix"}) {
+            read.visitVarInsn(Opcodes.ALOAD, 0);
+            read.visitMethodInsn(Opcodes.INVOKEINTERFACE, world, name, "()Lorg/joml/Matrix4fc;", true);
+            read.visitInsn(Opcodes.POP);
+        }
+        read.visitInsn(Opcodes.RETURN);
+        read.visitMaxs(1, 1);
+        read.visitEnd();
+        cw.visitEnd();
+
+        MethodNode out = method(transformer.transformClass(cw.toByteArray(), "probe/Extraction"), "read");
+        List<String> calls = new ArrayList<>();
+        for (AbstractInsnNode insn : out.instructions) {
+            if (insn instanceof MethodInsnNode call) calls.add(call.getOpcode() + " " + call.owner + "." + call.name + call.desc);
+        }
+        String helper = Opcodes.INVOKESTATIC + " " + LegacyLevelRenderBridge.CONTEXT_MATRICES;
+        assertEquals(List.of(helper + ".viewMatrix(Ljava/lang/Object;)Lorg/joml/Matrix4fc;",
+                helper + ".cullProjectionMatrix(Ljava/lang/Object;)Lorg/joml/Matrix4fc;"), calls,
+                "26.x's extraction context has neither matrix, so the old calls failed with NoSuchMethodError");
+        assertTrue(transformer.getSyntheticClasses().containsKey(LegacyLevelRenderBridge.CONTEXT_MATRICES),
+                "the rebuilt class must ship with the mod that calls it");
+    }
+
+    @Test
     void vertexBufferUploadGoesToTheStandIn() {
         MethodNode upload = method(transformer.transformClass(fixture(), PROBE), "upload");
         MethodInsnNode call = first(upload, MethodInsnNode.class);

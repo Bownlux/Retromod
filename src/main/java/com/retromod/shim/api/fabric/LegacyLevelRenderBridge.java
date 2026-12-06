@@ -10,6 +10,7 @@ import com.retromod.core.RetromodVersion;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.ClassNode;
 
 import java.io.InputStream;
 
@@ -62,6 +63,8 @@ public final class LegacyLevelRenderBridge {
     static final String OUTLINE_STATE = "net/minecraft/client/renderer/state/level/BlockOutlineRenderState";
 
     private static final String CONTEXT_POLYFILL = "com/retromod/polyfill/minecraft/LegacyWorldRenderContext";
+    static final String CONTEXT_MATRICES = com.retromod.shim.common.RebuiltApiClasses.ROOT
+            + "minecraft/client/LegacyLevelContextMatrices";
     static final String VERTEX_BUFFER_POLYFILL = "com/retromod/polyfill/minecraft/LegacyVertexBuffer";
 
     /** {old field, old callback, old method, new field, new callback, new method, new context}. */
@@ -297,6 +300,21 @@ public final class LegacyLevelRenderBridge {
                 CONTEXT_POLYFILL, "frustum", "(Ljava/lang/Object;)Ljava/lang/Object;");
         t.registerMethodRedirect(EXTRACTION_CONTEXT, "blockOutlines", "()Z", CONTEXT_POLYFILL, "blockOutlines",
                 "(Ljava/lang/Object;)Z");
+        registerExtractionMatrices(t);
+    }
+
+    /** The extraction context's {@code viewMatrix()} and {@code cullProjectionMatrix()}, which 26.1 dropped; the camera still has both. */
+    static void registerExtractionMatrices(RetromodTransformer t) {
+        String matrix = "()Lorg/joml/Matrix4fc;";
+        ClassNode host = ClassResourceInspector.read(EXTRACTION_CONTEXT);
+        if (host != null && host.methods.stream().anyMatch(m -> m.name.equals("viewMatrix") && m.desc.equals(matrix))) return;
+        com.retromod.shim.common.RebuiltApiClasses.registerTree(t, CONTEXT_MATRICES);
+        // The class redirect may reach a call before or after this lookup, so both owners are keyed.
+        for (String owner : new String[]{FAPI + "world/WorldExtractionContext", EXTRACTION_CONTEXT}) {
+            for (String name : new String[]{"viewMatrix", "cullProjectionMatrix"}) {
+                t.registerMethodRedirect(owner, name, matrix, CONTEXT_MATRICES, name, "(Ljava/lang/Object;)Lorg/joml/Matrix4fc;", true);
+            }
+        }
     }
 
     private static void registerVertexBuffer(RetromodTransformer t) {

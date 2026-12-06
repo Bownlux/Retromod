@@ -158,7 +158,7 @@
       ],
       "targetAtLeast": "1.21.9",
       "issue": "#451",
-      "reason": "Shimmer 0.3.0 for Fabric and Forge 1.20.1 wraps each particle its bloom list names, minecraft:flame by default, in a PostParticle that extends Particle and still answers the old getRenderType. 1.21.9 made Particle.getGroup abstract and the particle engine calls it when the particle is added, so every torch flame would end in AbstractMethodError. Shimmer's bloom pass never runs on those hosts, so the wrap draws nothing: without this handler flames are the game's own."
+      "reason": "Shimmer 0.3.0 for Fabric and Forge 1.20.1 wraps each particle its bloom list names, minecraft:flame by default, in a PostParticle that extends Particle and draws only through Shimmer's bloom pass. That pass never runs from 1.21.9, which also made Particle.getGroup abstract: Retromod files such a particle under the no-render group, so every wrapped torch flame would vanish. Without this handler flames are the game's own."
     },
     {
       "mixin": "com/lowdragmc/shimmer/forge/core/mixins/ForgeParticleEngineMixin",
@@ -167,7 +167,7 @@
       ],
       "targetAtLeast": "1.21.9",
       "issue": "#451",
-      "reason": "Shimmer 0.3.0 for Fabric and Forge 1.20.1 wraps each particle its bloom list names, minecraft:flame by default, in a PostParticle that extends Particle and still answers the old getRenderType. 1.21.9 made Particle.getGroup abstract and the particle engine calls it when the particle is added, so every torch flame would end in AbstractMethodError. Shimmer's bloom pass never runs on those hosts, so the wrap draws nothing: without this handler flames are the game's own."
+      "reason": "Shimmer 0.3.0 for Fabric and Forge 1.20.1 wraps each particle its bloom list names, minecraft:flame by default, in a PostParticle that extends Particle and draws only through Shimmer's bloom pass. That pass never runs from 1.21.9, which also made Particle.getGroup abstract: Retromod files such a particle under the no-render group, so every wrapped torch flame would vanish. Without this handler flames are the game's own."
     }
   ]
 }

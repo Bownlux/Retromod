@@ -109,6 +109,12 @@ public class FabricRegistryPolyfill implements PolyfillProvider {
             transformer.registerClassRedirect(
                 "net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityTypeBuilder",
                 "net/minecraft/world/entity/EntityType$Builder");
+            // Its living and mob forms become the same vanilla builder; their extras are kept until the build.
+            for (String form : new String[]{"$Living", "$Mob"}) {
+                transformer.registerClassRedirect(
+                    "net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityTypeBuilder" + form,
+                    "net/minecraft/world/entity/EntityType$Builder");
+            }
         }
 
         // FabricRegistryBuilder is not redirected. Fabric API still ships it on every host, and

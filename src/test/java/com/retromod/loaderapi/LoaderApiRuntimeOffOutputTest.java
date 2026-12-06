@@ -57,6 +57,7 @@ class LoaderApiRuntimeOffOutputTest {
     // the mod's own fabricloader floor. EntityType.Builder.build now goes through RetroEntityTypeBuild.
     // Updated again for FabricEntityTypeBuilder: its old calls now go through LegacyFabricEntityTypeBuilder,
     // and RetroEntityTypeBuild reads the Fabric registration window for a nameless build.
+    // Updated again for the old mob builder: RetroEntityTypeBuild runs the work a builder bridge left once the type is built.
     @ParameterizedTest(name = "{0} {1}")
     @CsvSource({"transform, fabric", "transform, quilt", "aot, fabric", "aot, quilt"})
     @DisplayName("Output matches the pre-runtime CLI entry for entry")
