@@ -84,6 +84,9 @@ public class FabricApiPolyfill implements PolyfillProvider {
         if (itemSettingsRemoved()) {
             transformer.registerClassRedirect(FABRIC_ITEM_SETTINGS, hostItemSettings());
             registerItemSettingsBuilders(transformer, hostItemSettings());
+        } else if (!forgeFamilyHost()) {
+            // Fabric API for 1.19.3 to 1.20.4 keeps FabricItemSettings but dropped its group call with the old tabs.
+            com.retromod.shim.common.LegacyItemCategoryBridge.registerFabricItemSettings(transformer, null);
         }
 
         // FabricMineableTags: generate class with ASM (needs TagKey-typed fields
@@ -100,14 +103,19 @@ public class FabricApiPolyfill implements PolyfillProvider {
     }
 
     static final String FABRIC_ITEM_SETTINGS = "net/fabricmc/fabric/api/item/v1/FabricItemSettings";
+    /** Whether Retromod translates for Forge or NeoForge, whose mods never name FabricItemSettings. */
+    private static boolean forgeFamilyHost() {
+        return McReflect.isNeoForge() || McReflect.isForge() || McReflect.isForgeTarget();
+    }
+
     /** A Fabric API item class every version ships, which shows whether Fabric API can be read at all. */
     private static final String FABRIC_ITEM = "net/fabricmc/fabric/api/item/v1/FabricItem";
 
-    /** Whether the installed Fabric API lacks FabricItemSettings; with none to read, whether the target is 1.21 or newer. */
+    /** Whether the installed Fabric API lacks FabricItemSettings; with none to read, whether the target is 1.20.5 or newer. */
     static boolean itemSettingsRemoved() {
-        // Fabric API for 1.21.1, 1.21.11 and 26.3 has no FabricItemSettings; offline only the version tells.
+        // Fabric API for 1.20.5 and newer has no FabricItemSettings, and 1.20.4's has; offline only the version tells.
         if (!ClassResourceInspector.exists(FABRIC_ITEM)) {
-            return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "1.21") >= 0;
+            return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "1.20.5") >= 0;
         }
         return !ClassResourceInspector.exists(FABRIC_ITEM_SETTINGS);
     }

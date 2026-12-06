@@ -73,9 +73,17 @@ public class Fabric_1_19_2_to_1_19_3 implements VersionShim {
             "net/minecraft/data/loot/EntityLoot",
             "net/minecraft/data/loot/EntityLootSubProvider"
         );
+        // The creative tab rework took Item.Properties.tab, the vanilla tab constants and the item category calls. A host
+        // before 26.1 runs intermediary names, which a Fabric mod carries as they are.
+        String host = com.retromod.core.RetromodVersion.TARGET_MC_VERSION;
+        boolean mojangNames = com.retromod.core.RetromodVersion.isUnobfuscatedTarget(host);
+        if (!mojangNames) {
+            com.retromod.shim.common.LegacyItemCategoryBridge.register(transformer,
+                    com.retromod.shim.common.LegacyItemCategoryBridge.INTERMEDIARY, true);
+        }
         // The registries and registry keys that left Registry, by the Mojang names a Fabric mod carries
         // only after the 26.1 remap, as the Forge 1.19.3 shim moves them.
-        if (com.retromod.core.RetromodVersion.isUnobfuscatedTarget(com.retromod.core.RetromodVersion.TARGET_MC_VERSION)) {
+        if (mojangNames) {
             com.retromod.shim.forge.LegacyRegistryKeyMoves.register(transformer);
             // 1.19.3 replaced com.mojang.math's vectors, quaternions and matrices with JOML. After the 26.1 remap a
             // Fabric mod names them as a Forge mod does, so the same bridge applies.

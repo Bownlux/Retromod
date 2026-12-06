@@ -155,12 +155,15 @@ public final class LegacyCreativeTabContents {
         }
     }
 
+    // The old fillItemCategory under Mojang's, SRG and intermediary names.
+    private static final Set<String> FILL_NAMES = Set.of("fillItemCategory", "m_6787_", "method_7850", "method_9578");
+
     /** The old {@code fillItemCategory(CreativeModeTab, NonNullList)} a mod class declares; Minecraft's own classes no longer have one. */
     private static Method ownFillMethod(Class<?> type) {
         for (Class<?> c = type; c != null && !c.getName().startsWith("net.minecraft."); c = c.getSuperclass()) {
             for (Method method : c.getDeclaredMethods()) {
-                // The SRG name is the same member on an SRG host, where the mod keeps it.
-                if ((method.getName().equals("fillItemCategory") || method.getName().equals("m_6787_"))
+                // An SRG host has the SRG name, and a Fabric host before 26.1 the intermediary one of Item or Block.
+                if (FILL_NAMES.contains(method.getName())
                         && method.getParameterCount() == 2 && !java.lang.reflect.Modifier.isStatic(method.getModifiers())) {
                     try {
                         method.setAccessible(true);
@@ -174,10 +177,14 @@ public final class LegacyCreativeTabContents {
         return null;
     }
 
+    // Block and Item under Mojang's names and intermediary.
+    private static final Set<String> BLOCK_NAMES = Set.of("net.minecraft.world.level.block.Block", "net.minecraft.class_2248");
+    private static final Set<String> ITEM_NAMES = Set.of("net.minecraft.world.item.Item", "net.minecraft.class_1792");
+
     /** A block item's block, found by its return type, since the getter's name differs between SRG and Mojang hosts. */
     private static Object blockOf(Object item) {
         for (Method method : item.getClass().getMethods()) {
-            if (method.getParameterCount() == 0 && "net.minecraft.world.level.block.Block".equals(method.getReturnType().getName())) {
+            if (method.getParameterCount() == 0 && BLOCK_NAMES.contains(method.getReturnType().getName())) {
                 try {
                     return method.invoke(item);
                 } catch (ReflectiveOperationException | RuntimeException e) {
@@ -231,8 +238,9 @@ public final class LegacyCreativeTabContents {
         Method found = null;
         for (Method method : LegacyPublicMethods.methods(output)) {
             Class<?>[] parameters = method.getParameterTypes();
-            // An SRG host names the inherited Output.accept by its SRG id.
-            boolean named = method.getName().equals("accept") || method.getName().startsWith("m_");
+            // An SRG host names the inherited Output.accept by its SRG id, and an intermediary host by its intermediary id.
+            String name = method.getName();
+            boolean named = name.equals("accept") || name.startsWith("m_") || name.startsWith("method_");
             if (!named || parameters.length != 1 || method.getReturnType() != void.class
                     || parameters[0] == Object.class || !parameters[0].isInstance(entry)) {
                 continue;
@@ -409,7 +417,7 @@ public final class LegacyCreativeTabContents {
 
     private static boolean isItem(Class<?> type) {
         for (Class<?> c = type; c != null; c = c.getSuperclass()) {
-            if ("net.minecraft.world.item.Item".equals(c.getName())) return true;
+            if (ITEM_NAMES.contains(c.getName())) return true;
         }
         return false;
     }

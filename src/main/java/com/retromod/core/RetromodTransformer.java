@@ -5665,7 +5665,8 @@ public class RetromodTransformer implements ClassFileTransformer {
         }
         // Only when the old item category bridge is registered; calls of the old fillItemCategory go to its helpers.
         if (com.retromod.shim.common.LegacyItemCategoryBridge.isRegistered(syntheticClasses::containsKey)) {
-            repaired = com.retromod.shim.common.LegacyItemCategoryBridge.apply(repaired);
+            repaired = com.retromod.shim.common.LegacyItemCategoryBridge.apply(repaired,
+                    com.retromod.shim.common.LegacyItemCategoryBridge.registeredNames(this));
         }
         // Only when the 1.19.4 shim registered the damage constants, so newer mods are untouched.
         if (com.retromod.shim.common.LegacyDamageConstantBridge.isRegistered(this)) {

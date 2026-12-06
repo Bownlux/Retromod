@@ -38,8 +38,8 @@ public final class Test108OldCreativeTabs implements Test {
 
     @Override
     public TestResult run() {
-        // Only 26.1 and newer bridge these on Fabric; 1.20.1 to 1.21.11 run them as they were.
-        if (Test101IconButtonBuilder.hostBefore("26.1")) return TestResult.success();
+        // Retromod bridges these from 1.20 on, in intermediary names before 26.1.
+        if (Test101IconButtonBuilder.hostBefore("1.20")) return TestResult.success();
         oldTab = FabricItemGroupBuilder.create(new Identifier(MOD, "old_tab")).icon(() -> new ItemStack(Items.DIAMOND)).build();
         if (oldTab == null) return TestResult.fail("the old item group builder made no tab");
         class_1792.class_1793 miscSettings = new class_1792.class_1793().method_7892(class_1761.field_7932);
@@ -62,7 +62,7 @@ public final class Test108OldCreativeTabs implements Test {
 
             @Override
             public TestResult run() {
-                if (Test101IconButtonBuilder.hostBefore("26.1")) return TestResult.success();
+                if (Test101IconButtonBuilder.hostBefore("1.20")) return TestResult.success();
                 if (misc == null || own == null || oldTab == null) return TestResult.fail("the items or the tab were not made");
                 ItemGroups.updateDisplayContext(server.getOverworld().getEnabledFeatures(), true, server.getRegistryManager());
                 ItemGroup ingredients = (ItemGroup) (Object) class_1761.field_7932;
