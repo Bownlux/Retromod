@@ -44,8 +44,10 @@ public final class LegacyCreativeTabClaimAdapter {
     private static final String PROPERTIES_DESC = "Lnet/minecraft/world/item/Item$Properties;";
     private static final byte[] PROPERTIES_NAME = "net/minecraft/world/item/Item$Properties"
             .getBytes(StandardCharsets.UTF_8);
-    /** Only classes that call the bridged {@code tab(...)} are old enough to need this. */
+    /** Only classes that call the bridged {@code tab(...)} are old enough to need this: Forge's bridge, or the shared one Fabric uses. */
     private static final byte[] LEGACY_TAB_CALL = CreativeModeTabBridge.GENERATED
+            .getBytes(StandardCharsets.UTF_8);
+    private static final byte[] SHARED_TAB_CALL = com.retromod.shim.common.LegacyItemCategoryBridge.CALLS
             .getBytes(StandardCharsets.UTF_8);
     private static final String CLAIM_DESC = "(Ljava/lang/Object;Ljava/lang/Object;)V";
 
@@ -57,7 +59,7 @@ public final class LegacyCreativeTabClaimAdapter {
      */
     public static byte[] apply(byte[] classBytes) {
         if (classBytes == null || !contains(classBytes, PROPERTIES_NAME)
-                || !contains(classBytes, LEGACY_TAB_CALL)) {
+                || !contains(classBytes, LEGACY_TAB_CALL) && !contains(classBytes, SHARED_TAB_CALL)) {
             return classBytes;
         }
         ClassNode cn = new ClassNode();

@@ -21,6 +21,8 @@ public class Forge_1_19_2_to_1_19_3 implements VersionShim {
         // constructor, which 1.19.3 deleted in favour of a builder. The subclass loads and then
         // dies on its own super(...) call (#264). Rebase it onto a generated bridge.
         CreativeModeTabBridge.register(transformer);
+        // The vanilla tab constants and the item category calls went with it; the bridge above already takes tab(...).
+        com.retromod.shim.common.LegacyItemCategoryBridge.register(transformer, false);
         // 1.19.3 gave MenuType's constructor a feature flag set; NeoForge's own menu bridge adds its factory to it.
         com.retromod.shim.common.LegacyMenuTypeBridge.register(transformer,
                 com.retromod.shim.common.LegacyMenuTypeBridge.MOJANG, null, null);

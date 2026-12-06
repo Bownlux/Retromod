@@ -5659,8 +5659,13 @@ public class RetromodTransformer implements ClassFileTransformer {
         }
         // Only when the 1.19.3 tab bridge is registered; the adapter also skips classes that
         // never call the bridged Item.Properties.tab(...).
-        if (syntheticClasses.containsKey(com.retromod.shim.forge.CreativeModeTabBridge.CONTENTS)) {
+        if (syntheticClasses.containsKey(com.retromod.shim.forge.CreativeModeTabBridge.CONTENTS)
+                || com.retromod.shim.common.LegacyItemCategoryBridge.isRegistered(syntheticClasses::containsKey)) {
             repaired = com.retromod.shim.forge.LegacyCreativeTabClaimAdapter.apply(repaired);
+        }
+        // Only when the old item category bridge is registered; calls of the old fillItemCategory go to its helpers.
+        if (com.retromod.shim.common.LegacyItemCategoryBridge.isRegistered(syntheticClasses::containsKey)) {
+            repaired = com.retromod.shim.common.LegacyItemCategoryBridge.apply(repaired);
         }
         // Only when the 1.19.4 shim registered the damage constants, so newer mods are untouched.
         if (com.retromod.shim.common.LegacyDamageConstantBridge.isRegistered(this)) {

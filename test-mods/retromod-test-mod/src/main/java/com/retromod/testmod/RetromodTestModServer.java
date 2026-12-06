@@ -8,6 +8,7 @@ import com.retromod.testmod.tests.Test35ServerRawChannels;
 import com.retromod.testmod.tests.Test36ServerTypedPackets;
 import com.retromod.testmod.tests.Test37PacketSenderListeners;
 import com.retromod.testmod.tests.Test107LegacyChannelWire;
+import com.retromod.testmod.tests.Test108OldCreativeTabs;
 import com.retromod.testmod.tests.Test41LegacyRenderLayersAndColors;
 import com.retromod.testmod.tests.Test44LegacyTooltipCallbacks;
 import com.retromod.testmod.tests.Test46LibraryStandInAcrossJars;
@@ -70,6 +71,8 @@ public class RetromodTestModServer implements ModInitializer {
                 new Test65OldSurfaceRules(), new Test69OldDensityFunctions(),
                 // Item stacks built here, before a 26.x world binds item components; checked once the server starts.
                 new Test73EarlyItemStacks(),
+                // Registers two items and an old item group's tab, so before the registries freeze.
+                new Test108OldCreativeTabs(),
                 // Registers a block and items built before their ids, so before the registries freeze.
                 new Test87DeferredRegistryIds(), new Test93OldMenuTypeConstructor(),
                 new Test96OwnScreenHelperAndEitherCodec(), new Test98BundledLibraryNames(),
@@ -93,6 +96,7 @@ public class RetromodTestModServer implements ModInitializer {
                     new Test59SmallVanillaMembersOnServer(server), new Test66SurfaceRulesOnHost(server),
                     new Test68SurfaceRuleAccessorOnHost(server), new Test70RegistryTagPairs(),
                     Test73EarlyItemStacks.checkOnServer(server), new Test75OldEnchantmentRegistry(),
+                    Test108OldCreativeTabs.checkOnServer(server),
                     new Test77OldTextJson(), new Test78OldTextAdapterSubclass(),
                     Test87DeferredRegistryIds.checkOnServer(server),
                     // Players hold an inventory, so a dedicated server applies this mixin too.

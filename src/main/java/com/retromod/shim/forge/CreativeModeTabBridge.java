@@ -134,7 +134,13 @@ public final class CreativeModeTabBridge {
      * cannot be passed yet, so it starts empty and the constructor fills in {@code tab} afterward.
      */
     static byte[] generateContents() {
-        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        // Frames are computed, and every merge in this class is between references, so Object answers each one.
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES) {
+            @Override
+            protected String getCommonSuperClass(String first, String second) {
+                return "java/lang/Object";
+            }
+        };
         cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, CONTENTS, null,
                 "java/lang/Object", new String[]{GENERATOR});
         cw.visitField(Opcodes.ACC_PUBLIC, "tab", OBJ, null, null).visitEnd();
@@ -147,35 +153,63 @@ public final class CreativeModeTabBridge {
         init.visitMaxs(0, 0);
         init.visitEnd();
 
-        // for (Object item : LegacyCreativeTabContents.contents(this.tab)) output.accept((ItemLike) item);
+        // for (Object entry : LegacyCreativeTabContents.entries(this.tab)) output.accept(entry), as a stack or an item.
+        // A stack is a variant the item's own old fillItemCategory added.
         MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "accept",
                 "(L" + PARAMETERS + ";L" + OUTPUT + ";)V", null, null);
         mv.visitCode();
+        org.objectweb.asm.Label loop = new org.objectweb.asm.Label();
+        org.objectweb.asm.Label done = new org.objectweb.asm.Label();
+        org.objectweb.asm.Label tryStart = new org.objectweb.asm.Label();
+        org.objectweb.asm.Label tryEnd = new org.objectweb.asm.Label();
+        org.objectweb.asm.Label failed = new org.objectweb.asm.Label();
+        org.objectweb.asm.Label item = new org.objectweb.asm.Label();
+        org.objectweb.asm.Label next = new org.objectweb.asm.Label();
+        // The game's builder refuses a stack of more than one and a stack it already has, which an old
+        // fillItemCategory could add; one refused entry must not stop every tab from being built.
+        mv.visitTryCatchBlock(tryStart, tryEnd, failed, "java/lang/RuntimeException");
         mv.visitVarInsn(Opcodes.ALOAD, 0);
         mv.visitFieldInsn(Opcodes.GETFIELD, CONTENTS, "tab", OBJ);
-        mv.visitMethodInsn(Opcodes.INVOKESTATIC, TAB_CONTENTS, "contents", "(" + OBJ + ")[" + OBJ, false);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, TAB_CONTENTS, "entries", "(" + OBJ + ")[" + OBJ, false);
         mv.visitVarInsn(Opcodes.ASTORE, 3);
         mv.visitInsn(Opcodes.ICONST_0);
         mv.visitVarInsn(Opcodes.ISTORE, 4);
-        org.objectweb.asm.Label loop = new org.objectweb.asm.Label();
-        org.objectweb.asm.Label done = new org.objectweb.asm.Label();
         mv.visitLabel(loop);
-        mv.visitFrame(Opcodes.F_FULL, 5, new Object[]{CONTENTS, PARAMETERS, OUTPUT, "[" + OBJ, Opcodes.INTEGER},
-                0, new Object[0]);
         mv.visitVarInsn(Opcodes.ILOAD, 4);
         mv.visitVarInsn(Opcodes.ALOAD, 3);
         mv.visitInsn(Opcodes.ARRAYLENGTH);
         mv.visitJumpInsn(Opcodes.IF_ICMPGE, done);
-        mv.visitVarInsn(Opcodes.ALOAD, 2);
         mv.visitVarInsn(Opcodes.ALOAD, 3);
         mv.visitVarInsn(Opcodes.ILOAD, 4);
         mv.visitInsn(Opcodes.AALOAD);
+        mv.visitVarInsn(Opcodes.ASTORE, 5);
+        mv.visitLabel(tryStart);
+        mv.visitVarInsn(Opcodes.ALOAD, 5);
+        mv.visitTypeInsn(Opcodes.INSTANCEOF, STACK);
+        mv.visitJumpInsn(Opcodes.IFEQ, item);
+        mv.visitVarInsn(Opcodes.ALOAD, 2);
+        mv.visitVarInsn(Opcodes.ALOAD, 5);
+        mv.visitTypeInsn(Opcodes.CHECKCAST, STACK);
+        mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, OUTPUT, "accept", "(L" + STACK + ";)V", true);
+        mv.visitJumpInsn(Opcodes.GOTO, tryEnd);
+        mv.visitLabel(item);
+        mv.visitVarInsn(Opcodes.ALOAD, 2);
+        mv.visitVarInsn(Opcodes.ALOAD, 5);
         mv.visitTypeInsn(Opcodes.CHECKCAST, ITEM_LIKE);
         mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, OUTPUT, "accept", "(L" + ITEM_LIKE + ";)V", true);
+        mv.visitLabel(tryEnd);
+        mv.visitJumpInsn(Opcodes.GOTO, next);
+        mv.visitLabel(failed);
+        mv.visitVarInsn(Opcodes.ASTORE, 6);
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitFieldInsn(Opcodes.GETFIELD, CONTENTS, "tab", OBJ);
+        mv.visitVarInsn(Opcodes.ALOAD, 5);
+        mv.visitVarInsn(Opcodes.ALOAD, 6);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, TAB_CONTENTS, "skipped", "(" + OBJ + OBJ + "Ljava/lang/Throwable;)V", false);
+        mv.visitLabel(next);
         mv.visitIincInsn(4, 1);
         mv.visitJumpInsn(Opcodes.GOTO, loop);
         mv.visitLabel(done);
-        mv.visitFrame(Opcodes.F_SAME, 0, null, 0, null);
         mv.visitInsn(Opcodes.RETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();

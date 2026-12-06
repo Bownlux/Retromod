@@ -136,6 +136,8 @@ public class RetromodTestModNeoForge {
         ArmorHolderCase.register(modBus);
         // A potion, block entity builder, smithing template and boat item built with their 1.21.1 constructors.
         Legacy1212ItemsCase.register(modBus);
+        // An item tagged with the old TAB_MISC and a tab built from a label, as before 1.19.3, checked once a server runs.
+        OldCreativeTabsCase.register(modBus);
         runTests();
     }
 
@@ -148,6 +150,10 @@ public class RetromodTestModNeoForge {
                 serverResult(ArmorHolderCase::simpleItemRegistered));
         LOG.info("{} a potion, block entity builder, smithing template and boat item from 1.21.1 constructors register: {}", PREFIX,
                 serverResult(Legacy1212ItemsCase::registered));
+        if (OldCreativeTabsCase.applies()) {
+            LOG.info("{} an item tagged with the old TAB_MISC is in the ingredients tab, and a tab built from a label registers "
+                    + "and lists its item: {}", PREFIX, serverResult(() -> OldCreativeTabsCase.checkOnServer(event.getServer())));
+        }
         LOG.info("{} #366 level.getGameRules().getBoolean(rule): {}", PREFIX,
                 serverResult(() -> LegacyExplosionCase.gameRuleRead(level)));
         LOG.info("{} #366 old item, fluid, and energy handlers through the old capabilities: {}", PREFIX,

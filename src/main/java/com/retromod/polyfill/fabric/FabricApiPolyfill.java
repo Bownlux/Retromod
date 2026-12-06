@@ -132,6 +132,8 @@ public class FabricApiPolyfill implements PolyfillProvider {
             // Rarity and food kept their names under Mojang's mappings, so those calls link as written.
             if (!hostName.equals(builder[0])) transformer.registerMethodRedirect(settings, builder[0], desc, settings, hostName, desc);
         }
+        // Fabric API's group and durability calls go to the old creative tab bridge, where the host's shim registered it.
+        com.retromod.shim.common.LegacyItemCategoryBridge.registerFabricItemSettings(transformer, settings);
     }
 
     /** The host's item settings class: intermediary on a Fabric host before 26.1, Mojang everywhere else. */

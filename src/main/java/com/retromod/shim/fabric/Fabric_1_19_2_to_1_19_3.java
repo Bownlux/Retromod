@@ -80,6 +80,8 @@ public class Fabric_1_19_2_to_1_19_3 implements VersionShim {
             // 1.19.3 replaced com.mojang.math's vectors, quaternions and matrices with JOML. After the 26.1 remap a
             // Fabric mod names them as a Forge mod does, so the same bridge applies.
             com.retromod.shim.common.LegacyMojangMathBridge.register(transformer);
+            // The creative tab rework took Item.Properties.tab, the vanilla tab constants and the item category calls.
+            com.retromod.shim.common.LegacyItemCategoryBridge.register(transformer, true);
         }
     }
 

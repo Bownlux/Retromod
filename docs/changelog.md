@@ -25,6 +25,7 @@ This page keeps the release history readable. The [full technical changelog](htt
 - Lets old Fabric mods with their own block models, beds, record players, placement previews and entity builders start on 26.x, and rebuilds the 1.21.5 to 1.21.11 block model, quad and sprite calls on every loader.
 - Sends and receives old Fabric channel packets on Fabric 1.20.5 to 1.21.11, for mods built for 1.20.4 or older such as Cardinal Components, Trinkets and AppleSkin.
 - Gives old particles the group and layer 1.21.9 made abstract on every loader, rebuilds Fabric API's old living and mob entity builders on 26.2 and newer, and bridges `ContextMap.Builder` on 26.3.
+- Lists the items of 1.16 to 1.19.2 mods in creative tabs again on Fabric 26.1 and newer, Forge and NeoForge, including the old vanilla tabs and Fabric API's old item group builder.
 <!--s7-docs-->
 
 ### Snapshot 6, November 28, 2026

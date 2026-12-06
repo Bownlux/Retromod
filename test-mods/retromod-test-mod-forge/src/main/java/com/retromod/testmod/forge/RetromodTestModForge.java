@@ -80,6 +80,8 @@ public class RetromodTestModForge {
         ListenerTriggerCase.register();
         // #408 and #412: a 1.18.2 disc and a menu from a RegistryEvent.Register handler, checked once a server runs.
         Era118Checks.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
+        // An item tagged with the old TAB_MISC and a tab built from a label, as before 1.19.3, checked once a server runs.
+        OldCreativeTabsCase.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(this::checkLoadedData);
         // Old listener objects with explicit priorities and a lone listener, checked when the server starts.
         ListenerPriorities.register();
@@ -392,6 +394,16 @@ public class RetromodTestModForge {
             dataSave = "fail: " + t.getClass().getSimpleName() + ": " + t.getMessage();
         }
         LOG.info("{} SavedData.save(tag) through SavedData after 1.20.5 (server started): {}", PREFIX, dataSave);
+        if (OldCreativeTabsCase.applies()) {
+            String tabs;
+            try {
+                tabs = OldCreativeTabsCase.checkOnServer(event.getServer());
+            } catch (Throwable t) {
+                tabs = "fail: " + t.getClass().getSimpleName() + ": " + t.getMessage();
+            }
+            LOG.info("{} an item tagged with the old TAB_MISC is in the ingredients tab, and a tab built from a label registers "
+                    + "and lists its item (server started): {}", PREFIX, tabs);
+        }
         // A mod-bus class whose key-mapping event left the mod bus on Forge 26.2; a dedicated server never loads it.
         if (net.minecraftforge.fml.loading.FMLEnvironment.dist.isClient()) MovedModBusSubscriber.report();
     }
