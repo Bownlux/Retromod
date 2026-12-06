@@ -7,7 +7,8 @@
 # (forge or neoforge); '-' leaves the name alone. LIVE 'host' means a 1.17 or newer version or Yarn
 # has a class under the MCP name. The rows after forge-mcp-class-names.tsv's are the MCP names the
 # 1.12.2 tables also map (Block, Entity, PlayerEntity...), from the first host where
-# forge-1.12.2-class-moves-1201.tsv no longer maps them.
+# forge-1.12.2-class-moves-1201.tsv no longer maps them. Then come the MCP names that table leaves out
+# although an older host names the class otherwise (Util, PotionUtils...).
 # MCPConfig data (c) 2018 Forge Development LLC, under the license in META-INF/licenses/mcpconfig;
 # this table is an altered work derived from it. Do not edit by hand.
 # MCP_NAME	LIVE	VERSION[@LOADER]=TARGET...
@@ -3596,3 +3597,902 @@ net/minecraft/world/storage/loot/functions/SetAttributes$Modifier		1.17=-	1.21.2
 net/minecraft/world/storage/loot/functions/SetCount		1.17=-	1.21.2=net/minecraft/world/level/storage/loot/functions/SetItemCountFunction
 net/minecraft/world/storage/loot/functions/SetDamage		1.17=-	1.21.2=net/minecraft/world/level/storage/loot/functions/SetItemDamageFunction
 net/minecraft/world/storage/loot/functions/Smelt		1.17=-	1.21.2=net/minecraft/world/level/storage/loot/functions/SmeltItemFunction
+com/mojang/blaze3d/Empty3i		1.17=com/mojang/blaze3d/pipeline/RenderPipeline	1.21.2=-	1.21.5=com/mojang/blaze3d/pipeline/RenderPipeline
+com/mojang/blaze3d/platform/PlatformDescriptors		1.17=com/mojang/blaze3d/platform/GlUtil	1.21.5=-
+com/mojang/blaze3d/systems/IRenderCall		1.17=com/mojang/blaze3d/pipeline/RenderCall	1.21.5=-	1.21.11=com/mojang/blaze3d/pipeline/RenderCall
+com/mojang/blaze3d/vertex/DefaultColorVertexBuilder		1.17=com/mojang/blaze3d/vertex/DefaultedVertexConsumer	1.21=-
+com/mojang/blaze3d/vertex/IVertexConsumer		1.17=com/mojang/blaze3d/vertex/BufferVertexConsumer	1.21=-
+com/mojang/realmsclient/RealmsMainScreen$InfoButton		1.17=com/mojang/realmsclient/RealmsMainScreen$ShowPopupButton	1.19=-
+com/mojang/realmsclient/RealmsMainScreen$ServerState		1.17=com/mojang/realmsclient/RealmsMainScreen$HoveredElement	1.19.4=-
+com/mojang/realmsclient/RealmsMainScreen$TrialServerEntry		1.17=com/mojang/realmsclient/RealmsMainScreen$TrialEntry	1.20.2=-
+com/mojang/realmsclient/dto/RealmsServerPlayerList	host	1.17=-	1.21=com/mojang/realmsclient/dto/RealmsServerPlayerLists
+com/mojang/realmsclient/gui/ListButton		1.17=com/mojang/realmsclient/gui/RowButton	1.21.9=-
+com/mojang/realmsclient/gui/screens/RealmsPendingInvitesScreen$InvitationEntry$AcceptButton		1.17=com/mojang/realmsclient/gui/screens/RealmsPendingInvitesScreen$Entry$AcceptRowButton	1.21.9=-
+com/mojang/realmsclient/gui/screens/RealmsPendingInvitesScreen$InvitationEntry$RejectButton		1.17=com/mojang/realmsclient/gui/screens/RealmsPendingInvitesScreen$Entry$RejectRowButton	1.21.9=-
+com/mojang/realmsclient/gui/screens/RealmsPlayerScreen$GuestAction		1.17=com/mojang/realmsclient/gui/screens/RealmsPlayerScreen$UserAction	1.20=-
+com/mojang/realmsclient/gui/screens/RealmsPlayerScreen$InvitedEntry		1.17=com/mojang/realmsclient/gui/screens/RealmsPlayerScreen$Entry	1.21.6=com/mojang/realmsclient/gui/screens/configuration/RealmsPlayersTab$Entry	1.21.9=com/mojang/realmsclient/gui/screens/configuration/RealmsPlayersTab$PlayerEntry
+com/mojang/realmsclient/gui/screens/RealmsPlayerScreen$InvitedList		1.17=com/mojang/realmsclient/gui/screens/RealmsPlayerScreen$InvitedObjectSelectionList	1.21.6=com/mojang/realmsclient/gui/screens/configuration/RealmsPlayersTab$InvitedObjectSelectionList
+com/mojang/realmsclient/gui/screens/RealmsSelectFileToUploadScreen$WorldSelectionEntry		1.17=com/mojang/realmsclient/gui/screens/RealmsSelectFileToUploadScreen$Entry	1.21.9=-
+net/minecraft/advancements/FunctionManager$QueuedCommand		1.17=net/minecraft/server/ServerFunctionManager$QueuedCommand	1.20.3=-
+net/minecraft/advancements/IRequirementsStrategy		1.17=net/minecraft/advancements/RequirementsStrategy	1.20.2=-
+net/minecraft/advancements/criterion/BeeNestDestroyedTrigger	host	1.17=net/minecraft/advancements/critereon/BeeNestDestroyedTrigger	1.21.11=-
+net/minecraft/advancements/criterion/BlockPredicate	host	1.17=net/minecraft/advancements/critereon/BlockPredicate	1.21.11=-
+net/minecraft/advancements/criterion/BlockPredicate$Builder	host	1.17=net/minecraft/advancements/critereon/BlockPredicate$Builder	1.21.11=-
+net/minecraft/advancements/criterion/BredAnimalsTrigger	host	1.17=net/minecraft/advancements/critereon/BredAnimalsTrigger	1.21.11=-
+net/minecraft/advancements/criterion/BrewedPotionTrigger	host	1.17=net/minecraft/advancements/critereon/BrewedPotionTrigger	1.21.11=-
+net/minecraft/advancements/criterion/ChangeDimensionTrigger	host	1.17=net/minecraft/advancements/critereon/ChangeDimensionTrigger	1.21.11=-
+net/minecraft/advancements/criterion/ChanneledLightningTrigger	host	1.17=net/minecraft/advancements/critereon/ChanneledLightningTrigger	1.21.11=-
+net/minecraft/advancements/criterion/ConstructBeaconTrigger	host	1.17=net/minecraft/advancements/critereon/ConstructBeaconTrigger	1.21.11=-
+net/minecraft/advancements/criterion/ConsumeItemTrigger	host	1.17=net/minecraft/advancements/critereon/ConsumeItemTrigger	1.21.11=-
+net/minecraft/advancements/criterion/CriterionInstance		1.17=net/minecraft/advancements/critereon/AbstractCriterionTriggerInstance	1.20.3@forge=-	1.21=net/minecraft/advancements/critereon/AbstractCriterionTriggerInstance
+net/minecraft/advancements/criterion/CuredZombieVillagerTrigger	host	1.17=net/minecraft/advancements/critereon/CuredZombieVillagerTrigger	1.21.11=-
+net/minecraft/advancements/criterion/DamagePredicate	host	1.17=net/minecraft/advancements/critereon/DamagePredicate	1.21.11=-
+net/minecraft/advancements/criterion/DamagePredicate$Builder	host	1.17=net/minecraft/advancements/critereon/DamagePredicate$Builder	1.21.11=-
+net/minecraft/advancements/criterion/DamageSourcePredicate	host	1.17=net/minecraft/advancements/critereon/DamageSourcePredicate	1.21.11=-
+net/minecraft/advancements/criterion/DamageSourcePredicate$Builder	host	1.17=net/minecraft/advancements/critereon/DamageSourcePredicate$Builder	1.21.11=-
+net/minecraft/advancements/criterion/DistancePredicate	host	1.17=net/minecraft/advancements/critereon/DistancePredicate	1.21.11=-
+net/minecraft/advancements/criterion/EffectsChangedTrigger	host	1.17=net/minecraft/advancements/critereon/EffectsChangedTrigger	1.21.11=-
+net/minecraft/advancements/criterion/EnchantedItemTrigger	host	1.17=net/minecraft/advancements/critereon/EnchantedItemTrigger	1.21.11=-
+net/minecraft/advancements/criterion/EnchantmentPredicate	host	1.17=net/minecraft/advancements/critereon/EnchantmentPredicate	1.21.11=-
+net/minecraft/advancements/criterion/EnterBlockTrigger	host	1.17=net/minecraft/advancements/critereon/EnterBlockTrigger	1.21.11=-
+net/minecraft/advancements/criterion/EntityEquipmentPredicate	host	1.17=net/minecraft/advancements/critereon/EntityEquipmentPredicate	1.21.11=-
+net/minecraft/advancements/criterion/EntityEquipmentPredicate$Builder	host	1.17=net/minecraft/advancements/critereon/EntityEquipmentPredicate$Builder	1.21.11=-
+net/minecraft/advancements/criterion/EntityFlagsPredicate	host	1.17=net/minecraft/advancements/critereon/EntityFlagsPredicate	1.21.11=-
+net/minecraft/advancements/criterion/EntityFlagsPredicate$Builder	host	1.17=net/minecraft/advancements/critereon/EntityFlagsPredicate$Builder	1.21.11=-
+net/minecraft/advancements/criterion/EntityHurtPlayerTrigger	host	1.17=net/minecraft/advancements/critereon/EntityHurtPlayerTrigger	1.21.11=-
+net/minecraft/advancements/criterion/EntityPredicate	host	1.17=net/minecraft/advancements/critereon/EntityPredicate	1.21.11=-
+net/minecraft/advancements/criterion/EntityPredicate$AndPredicate		1.17=net/minecraft/advancements/critereon/EntityPredicate$Composite	1.20=-
+net/minecraft/advancements/criterion/EntityPredicate$Builder	host	1.17=net/minecraft/advancements/critereon/EntityPredicate$Builder	1.21.11=-
+net/minecraft/advancements/criterion/EntityTypePredicate	host	1.17=net/minecraft/advancements/critereon/EntityTypePredicate	1.21.11=-
+net/minecraft/advancements/criterion/EntityTypePredicate$TagPredicate		1.17=net/minecraft/advancements/critereon/EntityTypePredicate$TagPredicate	1.20.2=-
+net/minecraft/advancements/criterion/EntityTypePredicate$TypePredicate		1.17=net/minecraft/advancements/critereon/EntityTypePredicate$TypePredicate	1.20.2=-
+net/minecraft/advancements/criterion/FilledBucketTrigger	host	1.17=net/minecraft/advancements/critereon/FilledBucketTrigger	1.21.11=-
+net/minecraft/advancements/criterion/FishingRodHookedTrigger	host	1.17=net/minecraft/advancements/critereon/FishingRodHookedTrigger	1.21.11=-
+net/minecraft/advancements/criterion/FluidPredicate	host	1.17=net/minecraft/advancements/critereon/FluidPredicate	1.21.11=-
+net/minecraft/advancements/criterion/ImpossibleTrigger	host	1.17=net/minecraft/advancements/critereon/ImpossibleTrigger	1.21.11=-
+net/minecraft/advancements/criterion/InventoryChangeTrigger	host	1.17=net/minecraft/advancements/critereon/InventoryChangeTrigger	1.21.11=-
+net/minecraft/advancements/criterion/ItemDurabilityTrigger	host	1.17=net/minecraft/advancements/critereon/ItemDurabilityTrigger	1.21.11=-
+net/minecraft/advancements/criterion/ItemPredicate	host	1.17=net/minecraft/advancements/critereon/ItemPredicate	1.21.11=-
+net/minecraft/advancements/criterion/ItemPredicate$Builder	host	1.17=net/minecraft/advancements/critereon/ItemPredicate$Builder	1.21.11=-
+net/minecraft/advancements/criterion/KilledTrigger	host	1.17=net/minecraft/advancements/critereon/KilledTrigger	1.21.11=-
+net/minecraft/advancements/criterion/LevitationTrigger	host	1.17=net/minecraft/advancements/critereon/LevitationTrigger	1.21.11=-
+net/minecraft/advancements/criterion/LightPredicate	host	1.17=net/minecraft/advancements/critereon/LightPredicate	1.21.11=-
+net/minecraft/advancements/criterion/LocationPredicate	host	1.17=net/minecraft/advancements/critereon/LocationPredicate	1.21.11=-
+net/minecraft/advancements/criterion/LocationPredicate$Builder	host	1.17=net/minecraft/advancements/critereon/LocationPredicate$Builder	1.21.11=-
+net/minecraft/advancements/criterion/MinMaxBounds	host	1.17=net/minecraft/advancements/critereon/MinMaxBounds	1.21.11=-
+net/minecraft/advancements/criterion/MinMaxBounds$IBoundFactory		1.17=net/minecraft/advancements/critereon/MinMaxBounds$BoundsFactory	1.21.9=-
+net/minecraft/advancements/criterion/MinMaxBounds$IBoundReader		1.17=net/minecraft/advancements/critereon/MinMaxBounds$BoundsFromReaderFactory	1.21.9=-
+net/minecraft/advancements/criterion/MinMaxBoundsWrapped		1.17=net/minecraft/advancements/critereon/WrappedMinMaxBounds	1.21.9=-
+net/minecraft/advancements/criterion/MobEffectsPredicate	host	1.17=net/minecraft/advancements/critereon/MobEffectsPredicate	1.21.11=-
+net/minecraft/advancements/criterion/NetherTravelTrigger		1.17=net/minecraft/advancements/critereon/NetherTravelTrigger	1.18=net/minecraft/advancements/critereon/DistanceTrigger	1.21.11=net/minecraft/advancements/criterion/DistanceTrigger
+net/minecraft/advancements/criterion/PlacedBlockTrigger		1.17=net/minecraft/advancements/critereon/PlacedBlockTrigger	1.20=-
+net/minecraft/advancements/criterion/PlacedBlockTrigger$Instance		1.17=net/minecraft/advancements/critereon/PlacedBlockTrigger$TriggerInstance	1.20=-
+net/minecraft/advancements/criterion/PlayerHurtEntityTrigger	host	1.17=net/minecraft/advancements/critereon/PlayerHurtEntityTrigger	1.21.11=-
+net/minecraft/advancements/criterion/PlayerPredicate	host	1.17=net/minecraft/advancements/critereon/PlayerPredicate	1.21.11=-
+net/minecraft/advancements/criterion/PositionTrigger		1.17=net/minecraft/advancements/critereon/LocationTrigger	1.19=-
+net/minecraft/advancements/criterion/PositionTrigger$Instance		1.17=net/minecraft/advancements/critereon/LocationTrigger$TriggerInstance	1.19=-
+net/minecraft/advancements/criterion/RecipeUnlockedTrigger	host	1.17=net/minecraft/advancements/critereon/RecipeUnlockedTrigger	1.21.11=-
+net/minecraft/advancements/criterion/RightClickBlockWithItemTrigger		1.17=net/minecraft/advancements/critereon/ItemUsedOnBlockTrigger	1.19=net/minecraft/advancements/critereon/ItemInteractWithBlockTrigger	1.20=net/minecraft/advancements/critereon/ItemUsedOnLocationTrigger	1.21.11=net/minecraft/advancements/criterion/ItemUsedOnLocationTrigger
+net/minecraft/advancements/criterion/ShotCrossbowTrigger	host	1.17=net/minecraft/advancements/critereon/ShotCrossbowTrigger	1.21.11=-
+net/minecraft/advancements/criterion/SlideDownBlockTrigger	host	1.17=net/minecraft/advancements/critereon/SlideDownBlockTrigger	1.21.11=-
+net/minecraft/advancements/criterion/StatePropertiesPredicate	host	1.17=net/minecraft/advancements/critereon/StatePropertiesPredicate	1.21.11=-
+net/minecraft/advancements/criterion/StatePropertiesPredicate$Builder	host	1.17=net/minecraft/advancements/critereon/StatePropertiesPredicate$Builder	1.21.11=-
+net/minecraft/advancements/criterion/StatePropertiesPredicate$ExactMatcher	host	1.17=net/minecraft/advancements/critereon/StatePropertiesPredicate$ExactPropertyMatcher	1.20.2=net/minecraft/advancements/critereon/StatePropertiesPredicate$ExactMatcher	1.21.11=-
+net/minecraft/advancements/criterion/StatePropertiesPredicate$RangedMacher		1.17=net/minecraft/advancements/critereon/StatePropertiesPredicate$RangedPropertyMatcher	1.20.2=net/minecraft/advancements/critereon/StatePropertiesPredicate$RangedMatcher	1.21.11=net/minecraft/advancements/criterion/StatePropertiesPredicate$RangedMatcher
+net/minecraft/advancements/criterion/SummonedEntityTrigger	host	1.17=net/minecraft/advancements/critereon/SummonedEntityTrigger	1.21.11=-
+net/minecraft/advancements/criterion/TameAnimalTrigger	host	1.17=net/minecraft/advancements/critereon/TameAnimalTrigger	1.21.11=-
+net/minecraft/advancements/criterion/ThrownItemPickedUpByEntityTrigger		1.17=net/minecraft/advancements/critereon/ItemPickedUpByEntityTrigger	1.19=net/minecraft/advancements/critereon/PickedUpItemTrigger	1.21.11=net/minecraft/advancements/criterion/PickedUpItemTrigger
+net/minecraft/advancements/criterion/TickTrigger		1.17=net/minecraft/advancements/critereon/TickTrigger	1.19=net/minecraft/advancements/critereon/PlayerTrigger	1.21.11=net/minecraft/advancements/criterion/PlayerTrigger
+net/minecraft/advancements/criterion/UsedEnderEyeTrigger	host	1.17=net/minecraft/advancements/critereon/UsedEnderEyeTrigger	1.21.11=-
+net/minecraft/advancements/criterion/UsedTotemTrigger	host	1.17=net/minecraft/advancements/critereon/UsedTotemTrigger	1.21.11=-
+net/minecraft/block/Block$RenderSideCacheKey		1.17=net/minecraft/world/level/block/Block$BlockStatePairKey	1.21.2=-
+net/minecraft/block/FletchingTableBlock	host	1.17=net/minecraft/world/level/block/FletchingTableBlock	1.21.9=-
+net/minecraft/block/GravelBlock	host	1.17=net/minecraft/world/level/block/GravelBlock	1.20.3@forge=-	1.21=net/minecraft/world/level/block/GravelBlock
+net/minecraft/block/MelonBlock	host	1.17=net/minecraft/world/level/block/MelonBlock	1.20.3=-
+net/minecraft/block/SpreadableSnowyDirtBlock		1.17=net/minecraft/world/level/block/SpreadingSnowyDirtBlock
+net/minecraft/block/StemGrownBlock		1.17=net/minecraft/world/level/block/StemGrownBlock	1.20.3=-
+net/minecraft/block/StoneButtonBlock	host	1.17=net/minecraft/world/level/block/StoneButtonBlock	1.19.3=-	1.19.4=net/minecraft/world/level/block/StoneButtonBlock
+net/minecraft/block/WoodButtonBlock	host	1.17=net/minecraft/world/level/block/WoodButtonBlock	1.19.3=-	1.19.4=net/minecraft/world/level/block/WoodButtonBlock
+net/minecraft/block/material/Material		1.17=net/minecraft/world/level/material/Material	1.20=-
+net/minecraft/block/material/Material$Builder		1.17=net/minecraft/world/level/material/Material$Builder	1.20=-
+net/minecraft/block/pattern/BlockMaterialMatcher		1.17=net/minecraft/world/level/block/state/predicate/BlockMaterialPredicate	1.20=-
+net/minecraft/block/trees/AcaciaTree		1.17=net/minecraft/world/level/block/grower/AcaciaTreeGrower	1.20.3@forge=-	1.21=net/minecraft/world/level/block/grower/AcaciaTreeGrower
+net/minecraft/block/trees/BigTree		1.17=net/minecraft/world/level/block/grower/AbstractMegaTreeGrower	1.20.3@forge=-	1.21=net/minecraft/world/level/block/grower/AbstractMegaTreeGrower
+net/minecraft/block/trees/BirchTree		1.17=net/minecraft/world/level/block/grower/BirchTreeGrower	1.20.3@forge=-	1.21=net/minecraft/world/level/block/grower/BirchTreeGrower
+net/minecraft/block/trees/DarkOakTree		1.17=net/minecraft/world/level/block/grower/DarkOakTreeGrower	1.20.3@forge=-	1.21=net/minecraft/world/level/block/grower/DarkOakTreeGrower
+net/minecraft/block/trees/JungleTree		1.17=net/minecraft/world/level/block/grower/JungleTreeGrower	1.20.3@forge=-	1.21=net/minecraft/world/level/block/grower/JungleTreeGrower
+net/minecraft/block/trees/OakTree		1.17=net/minecraft/world/level/block/grower/OakTreeGrower	1.20.3@forge=-	1.21=net/minecraft/world/level/block/grower/OakTreeGrower
+net/minecraft/block/trees/SpruceTree		1.17=net/minecraft/world/level/block/grower/SpruceTreeGrower	1.20.3@forge=-	1.21=net/minecraft/world/level/block/grower/SpruceTreeGrower
+net/minecraft/block/trees/Tree		1.17=net/minecraft/world/level/block/grower/AbstractTreeGrower	1.20.3@forge=-	1.21=net/minecraft/world/level/block/grower/AbstractTreeGrower
+net/minecraft/client/AbstractOption		1.17=net/minecraft/client/Option	1.19=-
+net/minecraft/client/ClientGameSession	host	1.17=net/minecraft/client/Session	1.19.4=-
+net/minecraft/client/FullscreenResolutionOption		1.17=net/minecraft/client/FullscreenResolutionProgressOption	1.19=-
+net/minecraft/client/GameConfiguration$ServerInformation		1.17=net/minecraft/client/main/GameConfig$ServerData	1.20=-
+net/minecraft/client/Minecraft$PackManager		1.17=net/minecraft/client/Minecraft$ServerStem	1.18.2=-
+net/minecraft/client/Minecraft$WorldSelectionType		1.17=net/minecraft/client/Minecraft$ExperimentalDialogType	1.19=-
+net/minecraft/client/MinecraftGame		1.17=net/minecraft/client/Game	1.19.4=-
+net/minecraft/client/MinecraftGame$MinecraftPerformanceMetrics		1.17=net/minecraft/client/Game$Metrics	1.19.4=-
+net/minecraft/client/audio/OggAudioStream		1.17=com/mojang/blaze3d/audio/OggAudioStream	1.20.5@forge=-	1.21=com/mojang/blaze3d/audio/OggAudioStream
+net/minecraft/client/audio/OggAudioStream$Buffer		1.17=com/mojang/blaze3d/audio/OggAudioStream$OutputConcat	1.20.5=-
+net/minecraft/client/gui/DisplayEffectsScreen		1.17=net/minecraft/client/gui/screens/inventory/EffectRenderingInventoryScreen	1.21.2=net/minecraft/client/gui/screens/inventory/EffectsInInventory
+net/minecraft/client/gui/FontRenderer$CharacterRenderer		1.17=net/minecraft/client/gui/Font$StringRenderOutput	1.21.6=net/minecraft/client/gui/Font$PreparedTextBuilder
+net/minecraft/client/gui/IBidiTooltip		1.17=net/minecraft/client/gui/components/TooltipAccessor	1.19.3=-
+net/minecraft/client/gui/IProgressMeter		1.17=net/minecraft/client/gui/screens/achievement/StatsUpdateListener	1.20.5=-
+net/minecraft/client/gui/chat/IChatListener		1.17=net/minecraft/client/gui/chat/ChatListener	1.19.1=-
+net/minecraft/client/gui/chat/NormalChatListener		1.17=net/minecraft/client/gui/chat/StandardChatListener	1.19.1=-
+net/minecraft/client/gui/fonts/DefaultGlyph		1.17=net/minecraft/client/gui/font/glyphs/MissingGlyph	1.19=-
+net/minecraft/client/gui/fonts/IGlyphInfo		1.17=com/mojang/blaze3d/font/RawGlyph	1.19=com/mojang/blaze3d/font/SheetGlyphInfo	1.21.9=com/mojang/blaze3d/font/GlyphBitmap
+net/minecraft/client/gui/fonts/WhiteGlyph		1.17=net/minecraft/client/gui/font/glyphs/WhiteGlyph	1.19=-
+net/minecraft/client/gui/fonts/providers/GlyphProviderTypes		1.17=net/minecraft/client/gui/font/providers/GlyphProviderBuilderType	1.20=-
+net/minecraft/client/gui/fonts/providers/IGlyphProviderFactory		1.17=net/minecraft/client/gui/font/providers/GlyphProviderBuilder	1.20=-
+net/minecraft/client/gui/fonts/providers/TextureGlyphProvider$Factory		1.17=net/minecraft/client/gui/font/providers/BitmapProvider$Builder	1.20=-
+net/minecraft/client/gui/fonts/providers/TrueTypeGlyphProviderFactory		1.17=net/minecraft/client/gui/font/providers/TrueTypeGlyphProviderBuilder	1.20=-
+net/minecraft/client/gui/fonts/providers/UnicodeTextureGlyphProvider		1.17=net/minecraft/client/gui/font/providers/LegacyUnicodeBitmapsProvider	1.20=-
+net/minecraft/client/gui/fonts/providers/UnicodeTextureGlyphProvider$Factory		1.17=net/minecraft/client/gui/font/providers/LegacyUnicodeBitmapsProvider$Builder	1.20=-
+net/minecraft/client/gui/fonts/providers/UnicodeTextureGlyphProvider$GlpyhInfo		1.17=net/minecraft/client/gui/font/providers/LegacyUnicodeBitmapsProvider$Glyph	1.20=net/minecraft/client/gui/font/providers/UnihexProvider$Glyph
+net/minecraft/client/gui/overlay/PlayerTabOverlayGui$PlayerComparator		1.17=net/minecraft/client/gui/components/PlayerTabOverlay$PlayerInfoComparator	1.19.3=-
+net/minecraft/client/gui/recipebook/AbstractRecipeBookGui		1.17=net/minecraft/client/gui/screens/recipebook/AbstractFurnaceRecipeBookComponent	1.21.2=-
+net/minecraft/client/gui/recipebook/BlastFurnaceRecipeGui		1.17=net/minecraft/client/gui/screens/recipebook/BlastingRecipeBookComponent	1.21.2=-
+net/minecraft/client/gui/recipebook/FurnaceRecipeGui		1.17=net/minecraft/client/gui/screens/recipebook/SmeltingRecipeBookComponent	1.21.2=-
+net/minecraft/client/gui/recipebook/IRecipeUpdateListener		1.17=net/minecraft/client/gui/screens/recipebook/RecipeShownListener	1.21.2=-
+net/minecraft/client/gui/recipebook/SmokerRecipeGui		1.17=net/minecraft/client/gui/screens/recipebook/SmokingRecipeBookComponent	1.21.2=-
+net/minecraft/client/gui/screen/BiomeGeneratorTypeScreens		1.17=net/minecraft/client/gui/screens/worldselection/WorldPreset	1.19=-
+net/minecraft/client/gui/screen/BiomeGeneratorTypeScreens$IFactory		1.17=net/minecraft/client/gui/screens/worldselection/WorldPreset$PresetEditor	1.19=-
+net/minecraft/client/gui/screen/CreateWorldScreen$DatapackException		1.17=net/minecraft/client/gui/screens/worldselection/CreateWorldScreen$OperationFailedException	1.19=-
+net/minecraft/client/gui/screen/DemoScreen	host	1.17=net/minecraft/client/gui/screens/DemoIntroScreen
+net/minecraft/client/gui/screen/EditBookScreen$BookLine		1.17=net/minecraft/client/gui/screens/inventory/BookEditScreen$LineInfo	1.21.6=-
+net/minecraft/client/gui/screen/EditBookScreen$BookPage		1.17=net/minecraft/client/gui/screens/inventory/BookEditScreen$DisplayCache	1.21.6=-
+net/minecraft/client/gui/screen/EditBookScreen$Point		1.17=net/minecraft/client/gui/screens/inventory/BookEditScreen$Pos2i	1.21.6=-
+net/minecraft/client/gui/screen/EditGamerulesScreen		1.17=net/minecraft/client/gui/screens/worldselection/EditGameRulesScreen
+net/minecraft/client/gui/screen/EditGamerulesScreen$BooleanEntry		1.17=net/minecraft/client/gui/screens/worldselection/EditGameRulesScreen$BooleanRuleEntry
+net/minecraft/client/gui/screen/EditGamerulesScreen$Gamerule		1.17=net/minecraft/client/gui/screens/worldselection/EditGameRulesScreen$RuleEntry
+net/minecraft/client/gui/screen/EditGamerulesScreen$GamerulesList		1.17=net/minecraft/client/gui/screens/worldselection/EditGameRulesScreen$RuleList
+net/minecraft/client/gui/screen/EditGamerulesScreen$IRuleEntry		1.17=net/minecraft/client/gui/screens/worldselection/EditGameRulesScreen$EntryFactory
+net/minecraft/client/gui/screen/EditGamerulesScreen$IntegerEntry		1.17=net/minecraft/client/gui/screens/worldselection/EditGameRulesScreen$IntegerRuleEntry
+net/minecraft/client/gui/screen/EditGamerulesScreen$NameEntry		1.17=net/minecraft/client/gui/screens/worldselection/EditGameRulesScreen$CategoryRuleEntry
+net/minecraft/client/gui/screen/EditGamerulesScreen$ValueEntry		1.17=net/minecraft/client/gui/screens/worldselection/EditGameRulesScreen$GameRuleEntry
+net/minecraft/client/gui/screen/FlatPresetsScreen$LayerItem		1.17=net/minecraft/client/gui/screens/PresetFlatWorldScreen$PresetInfo	1.19=-
+net/minecraft/client/gui/screen/ReadBookScreen$UnwrittenBookInfo		1.17=net/minecraft/client/gui/screens/inventory/BookViewScreen$WritableBookAccess	1.20.5=-
+net/minecraft/client/gui/screen/ReadBookScreen$WrittenBookInfo		1.17=net/minecraft/client/gui/screens/inventory/BookViewScreen$WrittenBookAccess	1.20.5=-
+net/minecraft/client/gui/screen/WithNarratorSettingsScreen		1.17=net/minecraft/client/gui/screens/SimpleOptionsSubScreen	1.21=-
+net/minecraft/client/gui/screen/WorldOptionsScreen		1.17=net/minecraft/client/gui/screens/worldselection/WorldGenSettingsComponent	1.19.4=-
+net/minecraft/client/gui/widget/OptionSlider		1.17=net/minecraft/client/gui/components/SliderButton	1.19=-
+net/minecraft/client/gui/widget/SoundSlider		1.17=net/minecraft/client/gui/components/VolumeSlider	1.19.3=-
+net/minecraft/client/gui/widget/ToggleWidget		1.17=net/minecraft/client/gui/components/StateSwitchingButton	1.21.11=-
+net/minecraft/client/gui/widget/button/Button$ITooltip		1.17=net/minecraft/client/gui/components/Button$OnTooltip	1.19.3=-
+net/minecraft/client/gui/widget/list/AbstractList$Ordering		1.17=net/minecraft/client/gui/components/AbstractSelectionList$SelectionDirection	1.19.4=-
+net/minecraft/client/particle/MobAppearanceParticle$Factory		1.17=net/minecraft/client/particle/MobAppearanceParticle$Provider	1.21.9=-
+net/minecraft/client/particle/SpellParticle$AmbientMobFactory		1.17=net/minecraft/client/particle/SpellParticle$AmbientMobProvider	1.20.5=-
+net/minecraft/client/renderer/BufferBuilder$DrawState		1.17=com/mojang/blaze3d/vertex/BufferBuilder$DrawState	1.21=-
+net/minecraft/client/renderer/FaceDirection$Constants		1.17=net/minecraft/client/renderer/FaceInfo$Constants	1.21.11=-
+net/minecraft/client/renderer/GLAllocation		1.17=com/mojang/blaze3d/platform/MemoryTracker	1.21=-
+net/minecraft/client/renderer/ItemRenderer		1.17=net/minecraft/client/renderer/entity/ItemRenderer
+net/minecraft/client/renderer/RenderSkybox		1.17=net/minecraft/client/renderer/PanoramaRenderer
+net/minecraft/client/renderer/RenderState		1.17=net/minecraft/client/renderer/RenderStateShard
+net/minecraft/client/renderer/RenderState$BooleanState		1.17=net/minecraft/client/renderer/RenderStateShard$BooleanStateShard
+net/minecraft/client/renderer/RenderState$CullState		1.17=net/minecraft/client/renderer/RenderStateShard$CullStateShard	1.21.5=-	1.21.11=net/minecraft/client/renderer/RenderStateShard$CullStateShard
+net/minecraft/client/renderer/RenderState$DepthTestState		1.17=net/minecraft/client/renderer/RenderStateShard$DepthTestStateShard	1.21.5=-	1.21.11=net/minecraft/client/renderer/RenderStateShard$DepthTestStateShard
+net/minecraft/client/renderer/RenderState$LayerState		1.17=net/minecraft/client/renderer/RenderStateShard$LayeringStateShard
+net/minecraft/client/renderer/RenderState$LightmapState		1.17=net/minecraft/client/renderer/RenderStateShard$LightmapStateShard
+net/minecraft/client/renderer/RenderState$LineState		1.17=net/minecraft/client/renderer/RenderStateShard$LineStateShard
+net/minecraft/client/renderer/RenderState$OffsetTexturingState		1.17=net/minecraft/client/renderer/RenderStateShard$OffsetTexturingStateShard
+net/minecraft/client/renderer/RenderState$OverlayState		1.17=net/minecraft/client/renderer/RenderStateShard$OverlayStateShard
+net/minecraft/client/renderer/RenderState$TargetState		1.17=net/minecraft/client/renderer/RenderStateShard$OutputStateShard
+net/minecraft/client/renderer/RenderState$TextureState		1.17=net/minecraft/client/renderer/RenderStateShard$TextureStateShard
+net/minecraft/client/renderer/RenderState$TexturingState		1.17=net/minecraft/client/renderer/RenderStateShard$TexturingStateShard
+net/minecraft/client/renderer/RenderState$TransparencyState		1.17=net/minecraft/client/renderer/RenderStateShard$TransparencyStateShard	1.21.5=-	1.21.11=net/minecraft/client/renderer/RenderStateShard$TransparencyStateShard
+net/minecraft/client/renderer/RenderState$WriteMaskState		1.17=net/minecraft/client/renderer/RenderStateShard$WriteMaskStateShard	1.21.5=-	1.21.11=net/minecraft/client/renderer/RenderStateShard$WriteMaskStateShard
+net/minecraft/client/renderer/RenderType$State		1.17=net/minecraft/client/renderer/RenderType$CompositeState
+net/minecraft/client/renderer/RenderType$State$Builder		1.17=net/minecraft/client/renderer/RenderType$CompositeState$CompositeStateBuilder
+net/minecraft/client/renderer/RenderTypeLookup		1.17=net/minecraft/client/renderer/ItemBlockRenderTypes
+net/minecraft/client/renderer/WorldRenderer$ShaderException		1.17=net/minecraft/client/renderer/LevelRenderer$TransparencyShaderException	1.21.2=-
+net/minecraft/client/renderer/WorldVertexBufferUploader		1.17=com/mojang/blaze3d/vertex/BufferUploader	1.21.5=-
+net/minecraft/client/renderer/chunk/ChunkRenderCache		1.17=net/minecraft/client/renderer/chunk/RenderChunkRegion	1.21.6=net/minecraft/client/renderer/chunk/RenderSectionRegion
+net/minecraft/client/renderer/chunk/ChunkRenderDispatcher	host	1.17=-	1.20.2=net/minecraft/client/renderer/chunk/SectionRenderDispatcher
+net/minecraft/client/renderer/chunk/ChunkRenderDispatcher$ChunkRender		1.17=net/minecraft/client/renderer/chunk/ChunkRenderDispatcher$RenderChunk	1.20.2=net/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection
+net/minecraft/client/renderer/chunk/ChunkRenderDispatcher$ChunkRender$SortTransparencyTask		1.17=net/minecraft/client/renderer/chunk/ChunkRenderDispatcher$RenderChunk$ResortTransparencyTask	1.20.2=net/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection$ResortTransparencyTask
+net/minecraft/client/renderer/chunk/ChunkRenderDispatcher$CompiledChunk	host	1.17=-	1.20.2=net/minecraft/client/renderer/chunk/SectionRenderDispatcher$CompiledSection	1.21.6=-
+net/minecraft/client/renderer/debug/BeeDebugRenderer$Bee		1.17=net/minecraft/client/renderer/debug/BeeDebugRenderer$BeeInfo	1.20.2=-
+net/minecraft/client/renderer/debug/BeeDebugRenderer$Hive		1.17=net/minecraft/client/renderer/debug/BeeDebugRenderer$HiveInfo	1.20.2=-
+net/minecraft/client/renderer/debug/EntityAIDebugRenderer$Entry		1.17=net/minecraft/client/renderer/debug/GoalSelectorDebugRenderer$DebugGoal	1.20.2=-
+net/minecraft/client/renderer/debug/GameTestDebugRenderer$Marker	host	1.17=-	1.21.11=net/minecraft/client/renderer/debug/GameTestBlockHighlightRenderer$Marker
+net/minecraft/client/renderer/debug/PointOfInterestDebugRenderer$BrainInfo		1.17=net/minecraft/client/renderer/debug/BrainDebugRenderer$BrainDump	1.20.2=-
+net/minecraft/client/renderer/debug/PointOfInterestDebugRenderer$POIInfo		1.17=net/minecraft/client/renderer/debug/BrainDebugRenderer$PoiInfo	1.21.9=-
+net/minecraft/client/renderer/debug/WorldGenAttemptsDebugRenderer		1.17=net/minecraft/client/renderer/debug/WorldGenAttemptRenderer	1.21.9=-
+net/minecraft/client/renderer/entity/layers/ArmorLayer		1.17=net/minecraft/client/renderer/entity/layers/HumanoidArmorLayer
+net/minecraft/client/renderer/entity/layers/ElytraLayer	host	1.17=-	1.21.2=net/minecraft/client/renderer/entity/layers/WingsLayer
+net/minecraft/client/renderer/entity/layers/LeatherHorseArmorLayer		1.17=net/minecraft/client/renderer/entity/layers/HorseArmorLayer	1.21.5=-
+net/minecraft/client/renderer/entity/layers/SheepWoolLayer	host	1.17=net/minecraft/client/renderer/entity/layers/SheepFurLayer	1.21.2=-
+net/minecraft/client/renderer/entity/layers/ShulkerColorLayer		1.17=net/minecraft/client/renderer/entity/layers/ShulkerHeadLayer	1.21.2=-
+net/minecraft/client/renderer/entity/layers/StayClothingLayer		1.17=net/minecraft/client/renderer/entity/layers/StrayClothingLayer	1.20.5=net/minecraft/client/renderer/entity/layers/SkeletonClothingLayer
+net/minecraft/client/renderer/entity/model/AbstractTropicalFishModel		1.17=net/minecraft/client/model/ColorableHierarchicalModel	1.21.2=-
+net/minecraft/client/renderer/entity/model/AgeableModel		1.17=net/minecraft/client/model/AgeableListModel	1.21.2=-	1.21.11=net/minecraft/client/model/AgeableListModel
+net/minecraft/client/renderer/entity/model/CatModel		1.17=net/minecraft/client/model/CatModel	1.21.11=net/minecraft/client/model/animal/feline/CatModel
+net/minecraft/client/renderer/entity/model/HorseArmorChestsModel		1.17=net/minecraft/client/model/ChestedHorseModel	1.21.2=-
+net/minecraft/client/renderer/entity/model/IHeadToggle		1.17=net/minecraft/client/model/VillagerHeadModel	1.21.4=net/minecraft/client/model/VillagerLikeModel
+net/minecraft/client/renderer/entity/model/ModelUtils		1.17=net/minecraft/client/model/ModelUtils	1.21.2=-
+net/minecraft/client/renderer/entity/model/SegmentedModel		1.17=net/minecraft/client/model/ListModel	1.21.2=-
+net/minecraft/client/renderer/entity/model/TintedAgeableModel		1.17=net/minecraft/client/model/ColorableAgeableListModel	1.21.2=-
+net/minecraft/client/renderer/entity/model/TropicalFishAModel		1.17=net/minecraft/client/model/TropicalFishModelA	1.21.11=net/minecraft/client/model/animal/fish/TropicalFishSmallModel
+net/minecraft/client/renderer/entity/model/TropicalFishBModel		1.17=net/minecraft/client/model/TropicalFishModelB	1.21.11=net/minecraft/client/model/animal/fish/TropicalFishLargeModel
+net/minecraft/client/renderer/model/BlockFaceUV		1.17=net/minecraft/client/renderer/block/model/BlockFaceUV	1.21.5=-
+net/minecraft/client/renderer/model/BlockFaceUV$Deserializer		1.17=net/minecraft/client/renderer/block/model/BlockFaceUV$Deserializer	1.21.5=-
+net/minecraft/client/renderer/model/BlockModelDefinition		1.17=net/minecraft/client/renderer/block/model/BlockModelDefinition
+net/minecraft/client/renderer/model/BlockModelDefinition$ContainerHolder		1.17=net/minecraft/client/renderer/block/model/BlockModelDefinition$Context	1.21.2=-
+net/minecraft/client/renderer/model/BlockModelDefinition$Deserializer		1.17=net/minecraft/client/renderer/block/model/BlockModelDefinition$Deserializer	1.21.5=-
+net/minecraft/client/renderer/model/BlockPart$Deserializer		1.17=net/minecraft/client/renderer/block/model/BlockElement$Deserializer
+net/minecraft/client/renderer/model/BuiltInModel		1.17=net/minecraft/client/resources/model/BuiltInModel	1.21.4=-
+net/minecraft/client/renderer/model/IBakedModel		1.17=net/minecraft/client/resources/model/BakedModel	1.21.5=-
+net/minecraft/client/renderer/model/ItemModelGenerator$Span		1.17=net/minecraft/client/renderer/block/model/ItemModelGenerator$Span	1.21.11=-
+net/minecraft/client/renderer/model/ItemOverride		1.17=net/minecraft/client/renderer/block/model/ItemOverride	1.21.4=-
+net/minecraft/client/renderer/model/ItemOverride$Deserializer		1.17=net/minecraft/client/renderer/block/model/ItemOverride$Deserializer	1.21.4=-
+net/minecraft/client/renderer/model/ItemOverrideList		1.17=net/minecraft/client/renderer/block/model/ItemOverrides	1.21.2=net/minecraft/client/renderer/block/model/BakedOverrides	1.21.4=-
+net/minecraft/client/renderer/model/ModelBakery$BlockStateDefinitionException		1.17=net/minecraft/client/resources/model/ModelBakery$BlockStateDefinitionException	1.21=-
+net/minecraft/client/renderer/model/MultipartBakedModel		1.17=net/minecraft/client/resources/model/MultiPartBakedModel	1.21.5=-
+net/minecraft/client/renderer/model/MultipartBakedModel$Builder		1.17=net/minecraft/client/resources/model/MultiPartBakedModel$Builder	1.21.2=-
+net/minecraft/client/renderer/model/SimpleBakedModel		1.17=net/minecraft/client/resources/model/SimpleBakedModel	1.21.5=-
+net/minecraft/client/renderer/model/SimpleBakedModel$Builder		1.17=net/minecraft/client/resources/model/SimpleBakedModel$Builder	1.21.5=-
+net/minecraft/client/renderer/model/Variant$Deserializer		1.17=net/minecraft/client/renderer/block/model/Variant$Deserializer	1.21.5=-
+net/minecraft/client/renderer/model/VariantList$Deserializer		1.17=net/minecraft/client/renderer/block/model/MultiVariant$Deserializer	1.21.5=-
+net/minecraft/client/renderer/model/WeightedBakedModel		1.17=net/minecraft/client/resources/model/WeightedBakedModel	1.21.5=net/minecraft/client/resources/model/WeightedVariants
+net/minecraft/client/renderer/model/WeightedBakedModel$Builder		1.17=net/minecraft/client/resources/model/WeightedBakedModel$Builder	1.21.2=-
+net/minecraft/client/renderer/model/multipart/AndCondition		1.17=net/minecraft/client/renderer/block/model/multipart/AndCondition	1.21.5=-
+net/minecraft/client/renderer/model/multipart/Multipart		1.17=net/minecraft/client/renderer/block/model/multipart/MultiPart	1.21.5=-
+net/minecraft/client/renderer/model/multipart/Multipart$Deserializer		1.17=net/minecraft/client/renderer/block/model/multipart/MultiPart$Deserializer	1.21.5=-
+net/minecraft/client/renderer/model/multipart/OrCondition		1.17=net/minecraft/client/renderer/block/model/multipart/OrCondition	1.21.5=-
+net/minecraft/client/renderer/model/multipart/Selector$Deserializer		1.17=net/minecraft/client/renderer/block/model/multipart/Selector$Deserializer	1.21.5=-
+net/minecraft/client/renderer/texture/AtlasTexture$SheetData		1.17=net/minecraft/client/renderer/texture/TextureAtlas$Preparations	1.19.3=-
+net/minecraft/client/renderer/texture/DownloadingTexture		1.17=net/minecraft/client/renderer/texture/HttpTexture	1.21.4=-
+net/minecraft/client/renderer/texture/NativeImage$PixelFormatGLCode		1.17=com/mojang/blaze3d/platform/NativeImage$InternalGlFormat	1.21.5=-
+net/minecraft/client/renderer/texture/PaintingSpriteUploader		1.17=net/minecraft/client/resources/PaintingTextureManager	1.21.9=-
+net/minecraft/client/renderer/texture/PngSizeInfo		1.17=com/mojang/blaze3d/platform/PngInfo	1.19.3=-
+net/minecraft/client/renderer/texture/PngSizeInfo$Reader		1.17=com/mojang/blaze3d/platform/PngInfo$StbReader	1.19.3=-
+net/minecraft/client/renderer/texture/PngSizeInfo$ReaderBuffer		1.17=com/mojang/blaze3d/platform/PngInfo$StbReaderBufferedChannel	1.19.3=-
+net/minecraft/client/renderer/texture/PngSizeInfo$ReaderSeekable		1.17=com/mojang/blaze3d/platform/PngInfo$StbReaderSeekableByteChannel	1.19.3=-
+net/minecraft/client/renderer/texture/PotionSpriteUploader		1.17=net/minecraft/client/resources/MobEffectTextureManager	1.21.6=-
+net/minecraft/client/renderer/texture/SimpleTexture$TextureData		1.17=net/minecraft/client/renderer/texture/SimpleTexture$TextureImage	1.21.4=-
+net/minecraft/client/renderer/texture/SpriteMap		1.17=net/minecraft/client/renderer/texture/AtlasSet	1.19.3=net/minecraft/client/resources/model/AtlasSet	1.21.9=-
+net/minecraft/client/renderer/texture/SpriteUploader		1.17=net/minecraft/client/resources/TextureAtlasHolder	1.21.9=-	1.21.11=net/minecraft/client/resources/TextureAtlasHolder
+net/minecraft/client/renderer/texture/TextureAtlasSpriteStitcher		1.17=net/minecraft/client/resources/metadata/animation/VillagerMetadataSectionSerializer	1.21.4=-
+net/minecraft/client/renderer/tileentity/ItemStackTileEntityRenderer		1.17=net/minecraft/client/renderer/BlockEntityWithoutLevelRenderer	1.21.4=-
+net/minecraft/client/renderer/tileentity/SignTileEntityRenderer		1.17=net/minecraft/client/renderer/blockentity/SignRenderer
+net/minecraft/client/renderer/tileentity/SignTileEntityRenderer$SignModel		1.17=net/minecraft/client/renderer/blockentity/SignRenderer$SignModel	1.21.2=-
+net/minecraft/client/renderer/vertex/VertexFormatElement$Type		1.17=com/mojang/blaze3d/vertex/VertexFormatElement$Type
+net/minecraft/client/renderer/vertex/VertexFormatElement$Usage		1.17=com/mojang/blaze3d/vertex/VertexFormatElement$Usage
+net/minecraft/client/renderer/vertex/VertexFormatElement$Usage$ISetupState		1.17=com/mojang/blaze3d/vertex/VertexFormatElement$Usage$SetupState	1.21.5=-
+net/minecraft/client/resources/FolderResourceIndex		1.17=net/minecraft/client/resources/DirectAssetIndex	1.19.3=-
+net/minecraft/client/resources/LegacyResourcePackWrapper		1.17=net/minecraft/client/resources/LegacyPackResourcesAdapter	1.19.3=-
+net/minecraft/client/resources/LegacyResourcePackWrapperV4		1.17=net/minecraft/client/resources/PackResourcesAdapterV4	1.19.3=-
+net/minecraft/client/resources/ResourceIndex		1.17=net/minecraft/client/resources/AssetIndex	1.19.3=-
+net/minecraft/client/resources/SkinManager$ISkinAvailableCallback		1.17=net/minecraft/client/resources/SkinManager$SkinTextureCallback	1.20.2=-
+net/minecraft/client/resources/VirtualAssetsPack		1.17=net/minecraft/client/resources/DefaultClientPackResources	1.19.3=-
+net/minecraft/client/resources/data/LanguageMetadataSectionSerializer		1.17=net/minecraft/client/resources/metadata/language/LanguageMetadataSectionSerializer	1.19.4=-
+net/minecraft/client/resources/data/TextureMetadataSectionSerializer		1.17=net/minecraft/client/resources/metadata/texture/TextureMetadataSectionSerializer	1.21.4=-
+net/minecraft/client/resources/data/VillagerMetadataSection		1.17=net/minecraft/client/resources/metadata/animation/VillagerMetaDataSection	1.21.4=-
+net/minecraft/client/settings/AbstractOption		1.17=net/minecraft/client/Option	1.19=-
+net/minecraft/client/settings/AmbientOcclusionStatus		1.17=net/minecraft/client/AmbientOcclusionStatus	1.19.3=-
+net/minecraft/client/settings/FullscreenResolutionOption		1.17=net/minecraft/client/FullscreenResolutionProgressOption	1.19=-
+net/minecraft/client/settings/SliderMultiplierOption		1.17=net/minecraft/client/LogaritmicProgressOption	1.19=-
+net/minecraft/client/settings/SliderPercentageOption		1.17=net/minecraft/client/ProgressOption	1.19=-
+net/minecraft/client/shader/ShaderDefault		1.17=com/mojang/blaze3d/shaders/AbstractUniform	1.21.6=-
+net/minecraft/client/shader/ShaderInstance		1.17=net/minecraft/client/renderer/EffectInstance	1.21.2=-
+net/minecraft/client/tutorial/Tutorial$ToastTimeInfo		1.17=net/minecraft/client/tutorial/Tutorial$TimedToast	1.21.2=-
+net/minecraft/client/util/IMutableSearchTree		1.17=net/minecraft/client/searchtree/MutableSearchTree	1.19=-
+net/minecraft/client/util/JSONBlendingMode		1.17=com/mojang/blaze3d/shaders/BlendMode	1.21.2=-
+net/minecraft/client/util/KeyCombo		1.17=com/mojang/realmsclient/KeyCombo	1.20.2=-
+net/minecraft/client/util/SearchTree		1.17=net/minecraft/client/searchtree/ReloadableSearchTree	1.19=-
+net/minecraft/client/util/SearchTree$MergingIterator		1.17=net/minecraft/client/searchtree/ReloadableSearchTree$MergingUniqueIterator	1.19=-
+net/minecraft/client/util/SearchTreeManager		1.17=net/minecraft/client/searchtree/SearchRegistry	1.21=-
+net/minecraft/client/util/SearchTreeReloadable		1.17=net/minecraft/client/searchtree/ReloadableIdSearchTree	1.19=-
+net/minecraft/client/util/SearchTreeReloadable$JoinedIterator		1.17=net/minecraft/client/searchtree/ReloadableIdSearchTree$IntersectionIterator	1.19=-
+net/minecraft/client/world/DimensionRenderInfo		1.17=net/minecraft/client/renderer/DimensionSpecialEffects	1.21.11=-
+net/minecraft/client/world/DimensionRenderInfo$End		1.17=net/minecraft/client/renderer/DimensionSpecialEffects$EndEffects	1.21.11=-
+net/minecraft/client/world/DimensionRenderInfo$FogType		1.17=net/minecraft/client/renderer/DimensionSpecialEffects$SkyType	1.21.11=-
+net/minecraft/client/world/DimensionRenderInfo$Nether		1.17=net/minecraft/client/renderer/DimensionSpecialEffects$NetherEffects	1.21.11=-
+net/minecraft/client/world/DimensionRenderInfo$Overworld		1.17=net/minecraft/client/renderer/DimensionSpecialEffects$OverworldEffects	1.21.11=-
+net/minecraft/command/FunctionObject$CommandEntry		1.17=net/minecraft/commands/CommandFunction$CommandEntry	1.20.3=-
+net/minecraft/command/FunctionObject$FunctionEntry		1.17=net/minecraft/commands/CommandFunction$FunctionEntry	1.20.3=-
+net/minecraft/command/FunctionObject$IEntry		1.17=net/minecraft/commands/CommandFunction$Entry	1.20.3=-
+net/minecraft/command/ITimerCallback$Serializer		1.17=net/minecraft/world/level/timers/TimerCallback$Serializer	1.21.5=-
+net/minecraft/command/TimedFunction$Serializer		1.17=net/minecraft/world/level/timers/FunctionCallback$Serializer	1.21.5=-
+net/minecraft/command/TimedFunctionTag$Serializer		1.17=net/minecraft/world/level/timers/FunctionTagCallback$Serializer	1.21.5=-
+net/minecraft/command/arguments/ArgumentTypes	host	1.17=net/minecraft/commands/synchronization/ArgumentTypes	1.19=-
+net/minecraft/command/arguments/ArgumentTypes$Entry	host	1.17=net/minecraft/commands/synchronization/ArgumentTypes$Entry	1.19=-
+net/minecraft/command/arguments/EnchantmentArgument		1.17=net/minecraft/commands/arguments/ItemEnchantmentArgument	1.19.3=-
+net/minecraft/command/arguments/EntitySummonArgument		1.17=net/minecraft/commands/arguments/EntitySummonArgument	1.19.3=-
+net/minecraft/command/arguments/ItemPredicateArgument$ItemPredicate		1.17=net/minecraft/commands/arguments/item/ItemPredicateArgument$ItemPredicate	1.19=-
+net/minecraft/command/arguments/ItemPredicateArgument$TagPredicate		1.17=net/minecraft/commands/arguments/item/ItemPredicateArgument$TagPredicate	1.19=-
+net/minecraft/command/arguments/PotionArgument		1.17=net/minecraft/commands/arguments/MobEffectArgument	1.19.3=-
+net/minecraft/command/arguments/serializers/BrigadierSerializers		1.17=net/minecraft/commands/synchronization/brigadier/BrigadierArgumentSerializers	1.19=-
+net/minecraft/command/impl/LocateBiomeCommand		1.17=net/minecraft/server/commands/LocateBiomeCommand	1.19=-
+net/minecraft/command/impl/SetBlockCommand$IFilter		1.17=net/minecraft/server/commands/SetBlockCommand$Filter	1.21.5=-
+net/minecraft/command/impl/TeleportCommand$Facing		1.17=net/minecraft/server/commands/TeleportCommand$LookAt	1.21.2=-
+net/minecraft/data/BlockModeInfo		1.17=net/minecraft/data/models/blockstates/VariantProperty	1.21.4=net/minecraft/client/data/models/blockstates/VariantProperty	1.21.5=-
+net/minecraft/data/BlockModeInfo$Field		1.17=net/minecraft/data/models/blockstates/VariantProperty$Value	1.21.4=net/minecraft/client/data/models/blockstates/VariantProperty$Value	1.21.5=-
+net/minecraft/data/BlockModelDefinition		1.17=net/minecraft/data/models/blockstates/Variant	1.21.4=net/minecraft/client/data/models/blockstates/Variant	1.21.5=-
+net/minecraft/data/BlockModelFields		1.17=net/minecraft/data/models/blockstates/VariantProperties	1.21.4=net/minecraft/client/data/models/blockstates/VariantProperties	1.21.5=-
+net/minecraft/data/BlockModelFields$Rotation		1.17=net/minecraft/data/models/blockstates/VariantProperties$Rotation	1.21.4=net/minecraft/client/data/models/blockstates/VariantProperties$Rotation	1.21.5=-
+net/minecraft/data/BlockModelProvider$BreakParticleHelper		1.17=net/minecraft/data/models/BlockModelGenerators$BlockEntityModelGenerator	1.21.4=-
+net/minecraft/data/BlockStateVariantBuilder$ITriFunction		1.17=net/minecraft/data/models/blockstates/PropertyDispatch$TriFunction	1.21.4=net/minecraft/client/data/models/blockstates/PropertyDispatch$TriFunction	1.21.5=-
+net/minecraft/data/CookingRecipeBuilder$Result		1.17=net/minecraft/data/recipes/SimpleCookingRecipeBuilder$Result	1.20.3=-
+net/minecraft/data/FinishedMultiPartBlockState$ConditionalPart		1.17=net/minecraft/data/models/blockstates/MultiPartGenerator$ConditionalEntry	1.21.4=net/minecraft/client/data/models/blockstates/MultiPartGenerator$ConditionalEntry	1.21.5=-
+net/minecraft/data/IFinishedBlockState		1.17=net/minecraft/data/models/blockstates/BlockStateGenerator	1.21.4=net/minecraft/client/data/models/blockstates/BlockStateGenerator
+net/minecraft/data/IFinishedRecipe		1.17=net/minecraft/data/recipes/FinishedRecipe	1.20.3=-
+net/minecraft/data/IMultiPartPredicateBuilder		1.17=net/minecraft/data/models/blockstates/Condition	1.21.4=net/minecraft/client/data/models/blockstates/Condition	1.21.5=-
+net/minecraft/data/IMultiPartPredicateBuilder$Operator		1.17=net/minecraft/data/models/blockstates/Condition$Operation	1.21.4=net/minecraft/client/data/models/blockstates/Condition$Operation	1.21.5=-
+net/minecraft/data/IMultiPartPredicateBuilder$Properties		1.17=net/minecraft/data/models/blockstates/Condition$TerminalCondition	1.21.4=net/minecraft/client/data/models/blockstates/Condition$TerminalCondition	1.21.5=-
+net/minecraft/data/IMultiPartPredicateBuilder$Serializer		1.17=net/minecraft/data/models/blockstates/Condition$CompositeCondition	1.21.4=net/minecraft/client/data/models/blockstates/Condition$CompositeCondition	1.21.5=-
+net/minecraft/data/ShapedRecipeBuilder$Result		1.17=net/minecraft/data/recipes/ShapedRecipeBuilder$Result	1.20.3=-
+net/minecraft/data/ShapelessRecipeBuilder$Result		1.17=net/minecraft/data/recipes/ShapelessRecipeBuilder$Result	1.20.3=-
+net/minecraft/data/SingleItemRecipeBuilder$Result		1.17=net/minecraft/data/recipes/SingleItemRecipeBuilder$Result	1.20.3=-
+net/minecraft/data/SmithingRecipeBuilder		1.17=net/minecraft/data/recipes/UpgradeRecipeBuilder	1.19.4=net/minecraft/data/recipes/LegacyUpgradeRecipeBuilder	1.20=-
+net/minecraft/data/SmithingRecipeBuilder$Result		1.17=net/minecraft/data/recipes/UpgradeRecipeBuilder$Result	1.19.4=net/minecraft/data/recipes/LegacyUpgradeRecipeBuilder$Result	1.20=-
+net/minecraft/data/TagsProvider$Builder		1.17=net/minecraft/data/tags/TagsProvider$TagAppender	1.21.6=-
+net/minecraft/data/advancements/EndAdvancements		1.17=net/minecraft/data/advancements/TheEndAdvancements	1.19.3=-
+net/minecraft/data/advancements/NetherAdvancements	host	1.17=-	1.19.3=net/minecraft/data/advancements/packs/VanillaNetherAdvancements
+net/minecraft/data/loot/ChestLootTables		1.17=net/minecraft/data/loot/ChestLoot	1.19.3=-
+net/minecraft/data/loot/FishingLootTables		1.17=net/minecraft/data/loot/FishingLoot	1.19.3=net/minecraft/data/loot/packs/VanillaFishingLoot
+net/minecraft/data/loot/GiftLootTables		1.17=net/minecraft/data/loot/GiftLoot	1.19.3=-
+net/minecraft/dispenser/Position		1.17=net/minecraft/core/PositionImpl	1.20.2=-
+net/minecraft/dispenser/ProjectileDispenseBehavior		1.17=net/minecraft/core/dispenser/AbstractProjectileDispenseBehavior	1.20.5@forge=-	1.21=net/minecraft/core/dispenser/AbstractProjectileDispenseBehavior
+net/minecraft/enchantment/AquaAffinityEnchantment	host	1.17=net/minecraft/world/item/enchantment/WaterWorkerEnchantment	1.20.5=-
+net/minecraft/enchantment/BindingCurseEnchantment	host	1.17=net/minecraft/world/item/enchantment/BindingCurseEnchantment	1.21=-
+net/minecraft/enchantment/ChannelingEnchantment	host	1.17=net/minecraft/world/item/enchantment/TridentChannelingEnchantment	1.20.5=-
+net/minecraft/enchantment/DamageEnchantment	host	1.17=net/minecraft/world/item/enchantment/DamageEnchantment	1.21=-
+net/minecraft/enchantment/DepthStriderEnchantment	host	1.17=net/minecraft/world/item/enchantment/WaterWalkerEnchantment	1.21=-
+net/minecraft/enchantment/EfficiencyEnchantment	host	1.17=net/minecraft/world/item/enchantment/DiggingEnchantment	1.20.5=-
+net/minecraft/enchantment/Enchantment$Rarity	host	1.17=net/minecraft/world/item/enchantment/Enchantment$Rarity	1.20.5=-
+net/minecraft/enchantment/EnchantmentType		1.17=net/minecraft/world/item/enchantment/EnchantmentCategory	1.20.5=-	1.21@neoforge=net/minecraft/world/item/enchantment/EnchantmentCategory
+net/minecraft/enchantment/FireAspectEnchantment	host	1.17=net/minecraft/world/item/enchantment/FireAspectEnchantment	1.20.5=-
+net/minecraft/enchantment/FlameEnchantment	host	1.17=net/minecraft/world/item/enchantment/ArrowFireEnchantment	1.20.5=-
+net/minecraft/enchantment/FrostWalkerEnchantment	host	1.17=net/minecraft/world/item/enchantment/FrostWalkerEnchantment	1.21=-
+net/minecraft/enchantment/IArmorVanishable		1.17=net/minecraft/world/item/Wearable	1.19.4=net/minecraft/world/item/Equipable
+net/minecraft/enchantment/IVanishable		1.17=net/minecraft/world/item/Vanishable	1.20.5@forge=-	1.21=net/minecraft/world/item/Vanishable
+net/minecraft/enchantment/ImpalingEnchantment	host	1.17=net/minecraft/world/item/enchantment/TridentImpalerEnchantment	1.20.5=-
+net/minecraft/enchantment/InfinityEnchantment	host	1.17=net/minecraft/world/item/enchantment/ArrowInfiniteEnchantment	1.21=-
+net/minecraft/enchantment/KnockbackEnchantment	host	1.17=net/minecraft/world/item/enchantment/KnockbackEnchantment	1.20.5=-
+net/minecraft/enchantment/LootBonusEnchantment		1.17=net/minecraft/world/item/enchantment/LootBonusEnchantment	1.21=-
+net/minecraft/enchantment/LoyaltyEnchantment	host	1.17=net/minecraft/world/item/enchantment/TridentLoyaltyEnchantment	1.20.5=-
+net/minecraft/enchantment/LureEnchantment	host	1.17=net/minecraft/world/item/enchantment/FishingSpeedEnchantment	1.20.5=-
+net/minecraft/enchantment/MendingEnchantment	host	1.17=net/minecraft/world/item/enchantment/MendingEnchantment	1.21=-
+net/minecraft/enchantment/MultishotEnchantment	host	1.17=net/minecraft/world/item/enchantment/MultiShotEnchantment	1.21=-
+net/minecraft/enchantment/PiercingEnchantment	host	1.17=net/minecraft/world/item/enchantment/ArrowPiercingEnchantment	1.21=-
+net/minecraft/enchantment/PowerEnchantment	host	1.17=net/minecraft/world/item/enchantment/ArrowDamageEnchantment	1.20.5=-
+net/minecraft/enchantment/ProtectionEnchantment	host	1.17=net/minecraft/world/item/enchantment/ProtectionEnchantment	1.21=-
+net/minecraft/enchantment/ProtectionEnchantment$Type	host	1.17=net/minecraft/world/item/enchantment/ProtectionEnchantment$Type	1.21=-
+net/minecraft/enchantment/PunchEnchantment	host	1.17=net/minecraft/world/item/enchantment/ArrowKnockbackEnchantment	1.20.5=-
+net/minecraft/enchantment/QuickChargeEnchantment	host	1.17=net/minecraft/world/item/enchantment/QuickChargeEnchantment	1.20.5=-
+net/minecraft/enchantment/RespirationEnchantment	host	1.17=net/minecraft/world/item/enchantment/OxygenEnchantment	1.20.5=-
+net/minecraft/enchantment/RiptideEnchantment	host	1.17=net/minecraft/world/item/enchantment/TridentRiptideEnchantment	1.21=-
+net/minecraft/enchantment/SilkTouchEnchantment	host	1.17=net/minecraft/world/item/enchantment/UntouchingEnchantment	1.21=-
+net/minecraft/enchantment/SoulSpeedEnchantment	host	1.17=net/minecraft/world/item/enchantment/SoulSpeedEnchantment	1.21=-
+net/minecraft/enchantment/SweepingEnchantment	host	1.17=net/minecraft/world/item/enchantment/SweepingEdgeEnchantment	1.20.5=-
+net/minecraft/enchantment/ThornsEnchantment	host	1.17=net/minecraft/world/item/enchantment/ThornsEnchantment	1.21=-
+net/minecraft/enchantment/UnbreakingEnchantment	host	1.17=net/minecraft/world/item/enchantment/DigDurabilityEnchantment	1.21=-
+net/minecraft/enchantment/VanishingCurseEnchantment	host	1.17=net/minecraft/world/item/enchantment/VanishingCurseEnchantment	1.21=-
+net/minecraft/entity/CreatureAttribute		1.17=net/minecraft/world/entity/MobType	1.20.5@forge=-	1.21=net/minecraft/world/entity/MobType
+net/minecraft/entity/FlyingEntity		1.17=net/minecraft/world/entity/FlyingMob	1.21.6=-	1.21.11=net/minecraft/world/entity/FlyingMob
+net/minecraft/entity/IChargeableMob		1.17=net/minecraft/world/entity/PowerableMob	1.21.2=-
+net/minecraft/entity/IEquipable		1.17=net/minecraft/world/entity/Saddleable	1.21.5=-	1.21.11=net/minecraft/world/entity/Saddleable
+net/minecraft/entity/ai/brain/Brain$MemoryCodec		1.17=net/minecraft/world/entity/ai/Brain$MemoryValue
+net/minecraft/entity/ai/brain/schedule/DutyTime		1.17=net/minecraft/world/entity/schedule/Keyframe	1.21.11=-
+net/minecraft/entity/ai/brain/schedule/Schedule		1.17=net/minecraft/world/entity/schedule/Schedule	1.21.11=-
+net/minecraft/entity/ai/brain/schedule/ScheduleBuilder		1.17=net/minecraft/world/entity/schedule/ScheduleBuilder	1.21.11=-
+net/minecraft/entity/ai/brain/schedule/ScheduleBuilder$ActivityEntry		1.17=net/minecraft/world/entity/schedule/ScheduleBuilder$ActivityTransition	1.21.11=-
+net/minecraft/entity/ai/brain/task/FindHidingPlaceDuringRaidTask		1.17=net/minecraft/world/entity/ai/behavior/LocateHidingPlaceDuringRaid	1.19.3=-
+net/minecraft/entity/ai/brain/task/FindWalkTargetAfterRaidVictoryTask		1.17=net/minecraft/world/entity/ai/behavior/VictoryStroll	1.19.3=-
+net/minecraft/entity/ai/brain/task/GoOutsideAfterRaidTask		1.17=net/minecraft/world/entity/ai/behavior/GoOutsideToCelebrate	1.19.3=-
+net/minecraft/entity/ai/brain/task/HuntCelebrationTask		1.17=net/minecraft/world/entity/ai/behavior/GoToCelebrateLocation	1.19=net/minecraft/world/entity/ai/behavior/GoToTargetLocation
+net/minecraft/entity/ai/brain/task/RunSometimesTask		1.17=net/minecraft/world/entity/ai/behavior/RunSometimes	1.19.3=-
+net/minecraft/entity/ai/brain/task/SupplementedTask		1.17=net/minecraft/world/entity/ai/behavior/RunIf	1.19.3=-
+net/minecraft/entity/ai/goal/BoatGoals		1.17=net/minecraft/world/entity/ai/goal/BoatGoals
+net/minecraft/entity/item/BoatEntity$Type		1.17=net/minecraft/world/entity/vehicle/Boat$Type
+net/minecraft/entity/item/PaintingType		1.17=net/minecraft/world/entity/decoration/Motive	1.20.1@neoforge=-
+net/minecraft/entity/item/minecart/AbstractMinecartEntity$Type		1.17=net/minecraft/world/entity/vehicle/AbstractMinecart$Type	1.21.2=-
+net/minecraft/entity/merchant/villager/VillagerTrades$DyedArmorForEmeraldsTrade		1.17=net/minecraft/world/entity/npc/VillagerTrades$DyedArmorForEmeralds	1.21.11=net/minecraft/world/entity/npc/villager/VillagerTrades$DyedArmorForEmeralds
+net/minecraft/entity/merchant/villager/VillagerTrades$EmeraldForItemsTrade		1.17=net/minecraft/world/entity/npc/VillagerTrades$EmeraldForItems	1.21.11=net/minecraft/world/entity/npc/villager/VillagerTrades$EmeraldForItems
+net/minecraft/entity/merchant/villager/VillagerTrades$EmeraldForMapTrade		1.17=net/minecraft/world/entity/npc/VillagerTrades$TreasureMapForEmeralds	1.21.11=net/minecraft/world/entity/npc/villager/VillagerTrades$TreasureMapForEmeralds
+net/minecraft/entity/merchant/villager/VillagerTrades$EmeraldForVillageTypeItemTrade		1.17=net/minecraft/world/entity/npc/VillagerTrades$EmeraldsForVillagerTypeItem	1.21.11=net/minecraft/world/entity/npc/villager/VillagerTrades$EmeraldsForVillagerTypeItem
+net/minecraft/entity/merchant/villager/VillagerTrades$EnchantedBookForEmeraldsTrade		1.17=net/minecraft/world/entity/npc/VillagerTrades$EnchantBookForEmeralds	1.21.11=net/minecraft/world/entity/npc/villager/VillagerTrades$EnchantBookForEmeralds
+net/minecraft/entity/merchant/villager/VillagerTrades$EnchantedItemForEmeraldsTrade		1.17=net/minecraft/world/entity/npc/VillagerTrades$EnchantedItemForEmeralds	1.21.11=net/minecraft/world/entity/npc/villager/VillagerTrades$EnchantedItemForEmeralds
+net/minecraft/entity/merchant/villager/VillagerTrades$ITrade		1.17=net/minecraft/world/entity/npc/VillagerTrades$ItemListing	1.21.11=net/minecraft/world/entity/npc/villager/VillagerTrades$ItemListing
+net/minecraft/entity/merchant/villager/VillagerTrades$ItemWithPotionForEmeraldsAndItemsTrade		1.17=net/minecraft/world/entity/npc/VillagerTrades$TippedArrowForItemsAndEmeralds	1.21.11=net/minecraft/world/entity/npc/villager/VillagerTrades$TippedArrowForItemsAndEmeralds
+net/minecraft/entity/merchant/villager/VillagerTrades$ItemsForEmeraldsAndItemsTrade		1.17=net/minecraft/world/entity/npc/VillagerTrades$ItemsAndEmeraldsToItems	1.21.11=net/minecraft/world/entity/npc/villager/VillagerTrades$ItemsAndEmeraldsToItems
+net/minecraft/entity/merchant/villager/VillagerTrades$ItemsForEmeraldsTrade		1.17=net/minecraft/world/entity/npc/VillagerTrades$ItemsForEmeralds	1.21.11=net/minecraft/world/entity/npc/villager/VillagerTrades$ItemsForEmeralds
+net/minecraft/entity/merchant/villager/VillagerTrades$SuspiciousStewForEmeraldTrade		1.17=net/minecraft/world/entity/npc/VillagerTrades$SuspisciousStewForEmerald	1.18=net/minecraft/world/entity/npc/VillagerTrades$SuspiciousStewForEmerald	1.21.11=net/minecraft/world/entity/npc/villager/VillagerTrades$SuspiciousStewForEmerald
+net/minecraft/entity/monster/RavagerEntity$AttackGoal		1.17=net/minecraft/world/entity/monster/Ravager$RavagerMeleeAttackGoal	1.20.2=-
+net/minecraft/entity/monster/RavagerEntity$Navigator		1.17=net/minecraft/world/entity/monster/Ravager$RavagerNavigation	1.19.4=-
+net/minecraft/entity/monster/RavagerEntity$Processor		1.17=net/minecraft/world/entity/monster/Ravager$RavagerNodeEvaluator	1.19.4=-
+net/minecraft/entity/monster/VindicatorEntity$AttackGoal		1.17=net/minecraft/world/entity/monster/Vindicator$VindicatorMeleeAttackGoal	1.20.2=-
+net/minecraft/entity/passive/PolarBearEntity$PanicGoal		1.17=net/minecraft/world/entity/animal/PolarBear$PolarBearPanicGoal	1.21=-
+net/minecraft/entity/passive/RabbitEntity$EvilAttackGoal		1.17=net/minecraft/world/entity/animal/Rabbit$EvilRabbitAttackGoal	1.20.2=-
+net/minecraft/inventory/IInventoryChangedListener		1.17=net/minecraft/world/ContainerListener
+net/minecraft/item/AbstractMapItem		1.17=net/minecraft/world/item/ComplexItem
+net/minecraft/item/ArmorItem	host	1.17=net/minecraft/world/item/ArmorItem
+net/minecraft/item/BannerPatternItem	host	1.17=net/minecraft/world/item/BannerPatternItem
+net/minecraft/item/BookItem	host	1.17=net/minecraft/world/item/BookItem
+net/minecraft/item/ChorusFruitItem	host	1.17=net/minecraft/world/item/ChorusFruitItem
+net/minecraft/item/DyeableArmorItem	host	1.17=net/minecraft/world/item/DyeableArmorItem	1.20.5@forge=-	1.21=net/minecraft/world/item/DyeableArmorItem	1.21.2=-	1.21.5=net/minecraft/world/item/DyeableArmorItem
+net/minecraft/item/DyeableHorseArmorItem	host	1.17=net/minecraft/world/item/DyeableHorseArmorItem	1.20.5=-	1.21.5=net/minecraft/world/item/DyeableHorseArmorItem
+net/minecraft/item/ElytraItem	host	1.17=net/minecraft/world/item/ElytraItem
+net/minecraft/item/EnchantedBookItem	host	1.17=net/minecraft/world/item/EnchantedBookItem
+net/minecraft/item/EnchantedGoldenAppleItem	host	1.17=net/minecraft/world/item/EnchantedGoldenAppleItem	1.20.5=-
+net/minecraft/item/FireworkStarItem	host	1.17=net/minecraft/world/item/FireworkStarItem
+net/minecraft/item/HoneyBottleItem	host	1.17=net/minecraft/world/item/HoneyBottleItem
+net/minecraft/item/HorseArmorItem	host	1.17=net/minecraft/world/item/HorseArmorItem	1.20.5@forge=-	1.21=net/minecraft/world/item/HorseArmorItem
+net/minecraft/item/IDyeableArmorItem		1.17=net/minecraft/world/item/DyeableLeatherItem	1.20.5@forge=-	1.21=net/minecraft/world/item/DyeableLeatherItem	1.21.2=-	1.21.5=net/minecraft/world/item/DyeableLeatherItem
+net/minecraft/item/ItemModelsProperties		1.17=net/minecraft/client/renderer/item/ItemProperties	1.21.4=-	1.21.11@neoforge=net/minecraft/client/renderer/item/ItemProperties
+net/minecraft/item/ItemModelsProperties$Angle		1.17=net/minecraft/client/renderer/item/ItemProperties$CompassWobble	1.19=-
+net/minecraft/item/ItemStack$TooltipDisplayFlags		1.17=net/minecraft/world/item/ItemStack$TooltipPart	1.20.5=-
+net/minecraft/item/MilkBucketItem	host	1.17=net/minecraft/world/item/MilkBucketItem
+net/minecraft/item/MusicDiscItem	host	1.17=net/minecraft/world/item/RecordItem
+net/minecraft/item/PickaxeItem	host	1.17=net/minecraft/world/item/PickaxeItem
+net/minecraft/item/SaddleItem	host	1.17=net/minecraft/world/item/SaddleItem
+net/minecraft/item/SimpleFoiledItem		1.17=net/minecraft/world/item/SimpleFoiledItem	1.20.5@forge=-	1.21=net/minecraft/world/item/SimpleFoiledItem
+net/minecraft/item/SoupItem		1.17=net/minecraft/world/item/BowlFoodItem
+net/minecraft/item/SuspiciousStewItem	host	1.17=net/minecraft/world/item/SuspiciousStewItem
+net/minecraft/item/SwordItem	host	1.17=net/minecraft/world/item/SwordItem
+net/minecraft/item/TieredItem		1.17=net/minecraft/world/item/TieredItem
+net/minecraft/item/ToolItem	host	1.17=net/minecraft/world/item/DiggerItem
+net/minecraft/item/crafting/ArmorDyeRecipe		1.17=net/minecraft/world/item/crafting/ArmorDyeRecipe
+net/minecraft/item/crafting/CookingRecipeSerializer		1.17=net/minecraft/world/item/crafting/SimpleCookingSerializer	1.21.2=-
+net/minecraft/item/crafting/CookingRecipeSerializer$IFactory		1.17=net/minecraft/world/item/crafting/SimpleCookingSerializer$CookieBaker	1.20.3=-
+net/minecraft/item/crafting/IRecipePlacer		1.17=net/minecraft/recipebook/PlaceRecipe	1.21.2=-
+net/minecraft/item/crafting/Ingredient$IItemList		1.17=net/minecraft/world/item/crafting/Ingredient$Value	1.21.2=-	1.21.11@neoforge=net/minecraft/world/item/crafting/Ingredient$Value
+net/minecraft/item/crafting/Ingredient$SingleItemList		1.17=net/minecraft/world/item/crafting/Ingredient$ItemValue	1.21.2=-	1.21.11@neoforge=net/minecraft/world/item/crafting/Ingredient$ItemValue
+net/minecraft/item/crafting/Ingredient$TagList		1.17=net/minecraft/world/item/crafting/Ingredient$TagValue	1.21.2=-	1.21.11@neoforge=net/minecraft/world/item/crafting/Ingredient$TagValue
+net/minecraft/item/crafting/MapCloningRecipe		1.17=net/minecraft/world/item/crafting/MapCloningRecipe
+net/minecraft/item/crafting/ShapedRecipe$Serializer		1.17=net/minecraft/world/item/crafting/ShapedRecipe$Serializer
+net/minecraft/item/crafting/ShapelessRecipe$Serializer		1.17=net/minecraft/world/item/crafting/ShapelessRecipe$Serializer
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe		1.17=net/minecraft/world/item/crafting/ShulkerBoxColoring
+net/minecraft/item/crafting/SingleItemRecipe$Serializer		1.17=net/minecraft/world/item/crafting/SingleItemRecipe$Serializer
+net/minecraft/item/crafting/SingleItemRecipe$Serializer$IRecipeFactory		1.17=net/minecraft/world/item/crafting/SingleItemRecipe$Serializer$SingleItemMaker	1.20.3=-
+net/minecraft/item/crafting/SmithingRecipe		1.17=net/minecraft/world/item/crafting/UpgradeRecipe	1.19.4=net/minecraft/world/item/crafting/LegacyUpgradeRecipe	1.20=-
+net/minecraft/item/crafting/SmithingRecipe$Serializer		1.17=net/minecraft/world/item/crafting/UpgradeRecipe$Serializer	1.19.4=net/minecraft/world/item/crafting/LegacyUpgradeRecipe$Serializer	1.20=-
+net/minecraft/item/crafting/SpecialRecipeSerializer		1.17=net/minecraft/world/item/crafting/SimpleRecipeSerializer	1.19.3=net/minecraft/world/item/crafting/SimpleCraftingRecipeSerializer	1.21.2=-	1.21.11=net/minecraft/world/item/crafting/SimpleCraftingRecipeSerializer
+net/minecraft/item/crafting/SuspiciousStewRecipe		1.17=net/minecraft/world/item/crafting/SuspiciousStewRecipe	1.21.2=-
+net/minecraft/item/crafting/TippedArrowRecipe		1.17=net/minecraft/world/item/crafting/TippedArrowRecipe
+net/minecraft/loot/BinomialRange$Serializer		1.17=net/minecraft/world/level/storage/loot/providers/number/BinomialDistributionGenerator$Serializer	1.20.2=-
+net/minecraft/loot/ConditionArrayParser		1.17=net/minecraft/advancements/critereon/DeserializationContext	1.20.3@forge=-	1.21=net/minecraft/advancements/critereon/DeserializationContext
+net/minecraft/loot/ConditionArraySerializer		1.17=net/minecraft/advancements/critereon/SerializationContext	1.20.2@forge=-	1.21=net/minecraft/advancements/critereon/SerializationContext
+net/minecraft/loot/DynamicLootEntry$Serializer		1.17=net/minecraft/world/level/storage/loot/entries/DynamicLoot$Serializer	1.20.2=-
+net/minecraft/loot/EmptyLootEntry$Serializer		1.17=net/minecraft/world/level/storage/loot/entries/EmptyLootItem$Serializer	1.20.2=-
+net/minecraft/loot/ILootSerializer		1.17=net/minecraft/world/level/storage/loot/Serializer	1.20.2=-	1.20.5@neoforge=net/minecraft/world/level/storage/loot/Serializer	1.21=net/minecraft/world/level/storage/loot/Serializer
+net/minecraft/loot/ItemLootEntry$Serializer		1.17=net/minecraft/world/level/storage/loot/entries/LootItem$Serializer	1.20.2=-
+net/minecraft/loot/LootConditionType		1.17=net/minecraft/world/level/storage/loot/predicates/LootItemConditionType
+net/minecraft/loot/LootContext$EntityTarget$Serializer		1.17=net/minecraft/world/level/storage/loot/LootContext$EntityTarget$Serializer	1.20.2=-
+net/minecraft/loot/LootContext$IDynamicDropProvider		1.17=net/minecraft/world/level/storage/loot/LootContext$DynamicDrop	1.20=-
+net/minecraft/loot/LootEntry$Serializer		1.17=net/minecraft/world/level/storage/loot/entries/LootPoolEntryContainer$Serializer	1.20.2=-
+net/minecraft/loot/LootFunction$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/LootItemConditionalFunction$Serializer	1.20.2=-	1.20.5@neoforge=net/minecraft/world/level/storage/loot/functions/LootItemConditionalFunction$Serializer	1.21=net/minecraft/world/level/storage/loot/functions/LootItemConditionalFunction$Serializer
+net/minecraft/loot/LootFunctionType		1.17=net/minecraft/world/level/storage/loot/functions/LootItemFunctionType
+net/minecraft/loot/LootPool$Serializer	host	1.17=net/minecraft/world/level/storage/loot/LootPool$Serializer	1.20.2=-
+net/minecraft/loot/LootPoolEntryType		1.17=net/minecraft/world/level/storage/loot/entries/LootPoolEntryType
+net/minecraft/loot/LootPredicateManager		1.17=net/minecraft/world/level/storage/loot/PredicateManager	1.20=-
+net/minecraft/loot/LootPredicateManager$AndCombiner		1.17=net/minecraft/world/level/storage/loot/PredicateManager$CompositePredicate	1.20=-
+net/minecraft/loot/LootSerializers		1.17=net/minecraft/world/level/storage/loot/Deserializers	1.20.2=-
+net/minecraft/loot/LootTable$Serializer	host	1.17=net/minecraft/world/level/storage/loot/LootTable$Serializer	1.20.2=-
+net/minecraft/loot/LootTableManager		1.17=net/minecraft/world/level/storage/loot/LootTables	1.20=-
+net/minecraft/loot/LootType		1.17=net/minecraft/world/level/storage/loot/SerializerType	1.20.2=-
+net/minecraft/loot/LootTypesManager		1.17=net/minecraft/world/level/storage/loot/GsonAdapterFactory	1.20.2=-
+net/minecraft/loot/LootTypesManager$ISerializer		1.17=net/minecraft/world/level/storage/loot/GsonAdapterFactory$InlineSerializer	1.20.2=-
+net/minecraft/loot/LootTypesManager$LootTypeRegistryWrapper		1.17=net/minecraft/world/level/storage/loot/GsonAdapterFactory$Builder	1.20.2=-
+net/minecraft/loot/LootTypesManager$Serializer		1.17=net/minecraft/world/level/storage/loot/GsonAdapterFactory$JsonAdapter	1.20.2=-
+net/minecraft/loot/PiglinBarteringAddition		1.17=net/minecraft/data/loot/PiglinBarterLoot	1.19.3=-
+net/minecraft/loot/StandaloneLootEntry$Serializer		1.17=net/minecraft/world/level/storage/loot/entries/LootPoolSingletonContainer$Serializer	1.20.2=-
+net/minecraft/loot/TableLootEntry		1.17=net/minecraft/world/level/storage/loot/entries/LootTableReference	1.20.5=net/minecraft/world/level/storage/loot/entries/NestedLootTable
+net/minecraft/loot/TableLootEntry$Serializer		1.17=net/minecraft/world/level/storage/loot/entries/LootTableReference$Serializer	1.20.2=-
+net/minecraft/loot/TagLootEntry$Serializer		1.17=net/minecraft/world/level/storage/loot/entries/TagEntry$Serializer	1.20.2=-
+net/minecraft/loot/conditions/Alternative$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/AlternativeLootItemCondition$Serializer	1.20=net/minecraft/world/level/storage/loot/predicates/CompositeLootItemCondition$Serializer	1.20.2=-
+net/minecraft/loot/conditions/BlockStateProperty$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/LootItemBlockStatePropertyCondition$Serializer	1.20.2=-
+net/minecraft/loot/conditions/DamageSourceProperties$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/DamageSourceCondition$Serializer	1.20.2=-
+net/minecraft/loot/conditions/EntityHasProperty$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/LootItemEntityPropertyCondition$Serializer	1.20.2=-
+net/minecraft/loot/conditions/EntityHasScore$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/EntityHasScoreCondition$Serializer	1.20.2=-
+net/minecraft/loot/conditions/Inverted$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/InvertedLootItemCondition$Serializer	1.20.2=-
+net/minecraft/loot/conditions/KilledByPlayer$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/LootItemKilledByPlayerCondition$Serializer	1.20.2=-
+net/minecraft/loot/conditions/LocationCheck$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/LocationCheck$Serializer	1.20.2=-
+net/minecraft/loot/conditions/MatchTool$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/MatchTool$Serializer	1.20.2=-
+net/minecraft/loot/conditions/RandomChance$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/LootItemRandomChanceCondition$Serializer	1.20.2=-
+net/minecraft/loot/conditions/RandomChanceWithLooting$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/LootItemRandomChanceWithLootingCondition$Serializer	1.20.2=-
+net/minecraft/loot/conditions/Reference$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/ConditionReference$Serializer	1.20.2=-
+net/minecraft/loot/conditions/SurvivesExplosion$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/ExplosionCondition$Serializer	1.20.2=-
+net/minecraft/loot/conditions/TableBonus$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/BonusLevelTableCondition$Serializer	1.20.2=-
+net/minecraft/loot/conditions/TimeCheck$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/TimeCheck$Serializer	1.20.2=-
+net/minecraft/loot/conditions/WeatherCheck$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/WeatherCheck$Serializer	1.20.2=-
+net/minecraft/loot/functions/ApplyBonus$IFormulaDeserializer		1.17=net/minecraft/world/level/storage/loot/functions/ApplyBonusCount$FormulaDeserializer	1.20.2=-
+net/minecraft/loot/functions/ApplyBonus$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/ApplyBonusCount$Serializer	1.20.2=-
+net/minecraft/loot/functions/CopyBlockState$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/CopyBlockState$Serializer	1.20.2=-
+net/minecraft/loot/functions/CopyName$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/CopyNameFunction$Serializer	1.20.2=-
+net/minecraft/loot/functions/CopyName$Source		1.17=net/minecraft/world/level/storage/loot/functions/CopyNameFunction$NameSource	1.21.9=-
+net/minecraft/loot/functions/CopyNbt$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/CopyNbtFunction$Serializer	1.20.2=-
+net/minecraft/loot/functions/EnchantRandomly$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/EnchantRandomlyFunction$Serializer	1.20.2=-
+net/minecraft/loot/functions/EnchantWithLevels$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/EnchantWithLevelsFunction$Serializer	1.20.2=-
+net/minecraft/loot/functions/ExplorationMap$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/ExplorationMapFunction$Serializer	1.20.2=-
+net/minecraft/loot/functions/ExplosionDecay$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/ApplyExplosionDecay$Serializer	1.20.2=-
+net/minecraft/loot/functions/FillPlayerHead$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/FillPlayerHead$Serializer	1.20.2=-
+net/minecraft/loot/functions/LimitCount$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/LimitCount$Serializer	1.20.2=-
+net/minecraft/loot/functions/LootingEnchantBonus$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/LootingEnchantFunction$Serializer	1.20.2=-
+net/minecraft/loot/functions/SetAttributes$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetAttributesFunction$Serializer	1.20.2=-
+net/minecraft/loot/functions/SetContents$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetContainerContents$Serializer	1.20.2=-
+net/minecraft/loot/functions/SetCount$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetItemCountFunction$Serializer	1.20.2=-
+net/minecraft/loot/functions/SetDamage$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetItemDamageFunction$Serializer	1.20.2=-
+net/minecraft/loot/functions/SetLootTable$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetContainerLootTable$Serializer	1.20.2=-
+net/minecraft/loot/functions/SetLore$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetLoreFunction$Serializer	1.20.2=-
+net/minecraft/loot/functions/SetNBT$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetNbtFunction$Serializer	1.20.2=-
+net/minecraft/loot/functions/SetName$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetNameFunction$Serializer	1.20.2=-
+net/minecraft/loot/functions/SetStewEffect$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetStewEffectFunction$Serializer	1.20.2=-
+net/minecraft/loot/functions/Smelt$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SmeltItemFunction$Serializer	1.20.2=-
+net/minecraft/network/DebugPacketSender		1.17=net/minecraft/network/protocol/game/DebugPackets	1.21.9=-
+net/minecraft/network/NetworkManager$QueuedPacket		1.17=net/minecraft/network/Connection$PacketHolder	1.20.2=-
+net/minecraft/network/ProtocolType$PacketList		1.17=net/minecraft/network/ConnectionProtocol$PacketSet	1.20.5=-
+net/minecraft/network/ProtocolType$PacketRegistry		1.17=net/minecraft/network/ConnectionProtocol$ProtocolBuilder	1.20.5=-
+net/minecraft/network/ServerStatusResponse$Players$Serializer		1.17=net/minecraft/network/protocol/status/ServerStatus$Players$Serializer	1.19.4=-
+net/minecraft/network/ServerStatusResponse$Serializer		1.17=net/minecraft/network/protocol/status/ServerStatus$Serializer	1.19.4=-
+net/minecraft/network/ServerStatusResponse$Version$Serializer		1.17=net/minecraft/network/protocol/status/ServerStatus$Version$Serializer	1.19.4=-
+net/minecraft/network/play/client/CPickItemPacket		1.17=net/minecraft/network/protocol/game/ServerboundPickItemPacket	1.21.4=-
+net/minecraft/network/play/server/SChatPacket		1.17=net/minecraft/network/protocol/game/ClientboundChatPacket	1.19=-
+net/minecraft/network/play/server/SChunkDataPacket		1.17=net/minecraft/network/protocol/game/ClientboundLevelChunkPacket	1.18=-
+net/minecraft/network/play/server/SHeldItemChangePacket		1.17=net/minecraft/network/protocol/game/ClientboundSetCarriedItemPacket	1.21.2=net/minecraft/network/protocol/game/ClientboundSetHeldSlotPacket
+net/minecraft/network/play/server/SPlaySoundPacket		1.17=net/minecraft/network/protocol/game/ClientboundCustomSoundPacket	1.19.3=-
+net/minecraft/network/play/server/SPlayerDiggingPacket		1.17=net/minecraft/network/protocol/game/ClientboundBlockBreakAckPacket	1.19=net/minecraft/network/protocol/game/ClientboundBlockChangedAckPacket
+net/minecraft/network/play/server/SPlayerPositionLookPacket$Flags		1.17=net/minecraft/network/protocol/game/ClientboundPlayerPositionPacket$RelativeArgument	1.19.4=-
+net/minecraft/network/play/server/SRecipeBookPacket		1.17=net/minecraft/network/protocol/game/ClientboundRecipePacket	1.21.2=-
+net/minecraft/network/play/server/SRecipeBookPacket$State		1.17=net/minecraft/network/protocol/game/ClientboundRecipePacket$State	1.21.2=-
+net/minecraft/network/play/server/SSendResourcePackPacket		1.17=net/minecraft/network/protocol/game/ClientboundResourcePackPacket	1.20.2=net/minecraft/network/protocol/common/ClientboundResourcePackPacket	1.20.3=net/minecraft/network/protocol/common/ClientboundResourcePackPushPacket
+net/minecraft/network/play/server/SSpawnExperienceOrbPacket		1.17=net/minecraft/network/protocol/game/ClientboundAddExperienceOrbPacket	1.21.5=-
+net/minecraft/network/play/server/SSpawnPaintingPacket		1.17=net/minecraft/network/protocol/game/ClientboundAddPaintingPacket	1.19=-
+net/minecraft/network/play/server/SSpawnPlayerPacket		1.17=net/minecraft/network/protocol/game/ClientboundAddPlayerPacket	1.20.2=-
+net/minecraft/network/play/server/SSpawnPositionPacket		1.17=net/minecraft/network/protocol/game/ClientboundSetDefaultSpawnPositionPacket
+net/minecraft/particles/IParticleData$IDeserializer		1.17=net/minecraft/core/particles/ParticleOptions$Deserializer	1.20.5@forge=-	1.21=net/minecraft/core/particles/ParticleOptions$Deserializer
+net/minecraft/potion/AttackDamageEffect		1.17=net/minecraft/world/effect/AttackDamageMobEffect	1.20.2=-
+net/minecraft/potion/HealthBoostEffect		1.17=net/minecraft/world/effect/HealthBoostMobEffect	1.20.2=-
+net/minecraft/potion/PotionUtils		1.17=net/minecraft/world/item/alchemy/PotionUtils	1.20.5@forge=-	1.21=net/minecraft/world/item/alchemy/PotionUtils
+net/minecraft/profiler/ISnooperInfo		1.17=net/minecraft/world/SnooperPopulator	1.18=-
+net/minecraft/profiler/Snooper		1.17=net/minecraft/world/Snooper	1.18=-
+net/minecraft/realms/IErrorConsumer		1.17=com/mojang/realmsclient/gui/ErrorCallback	1.20.2=-
+net/minecraft/resources/ResourcePackFileNotFoundException		1.17=net/minecraft/server/packs/ResourcePackFileNotFoundException	1.19.3=-
+net/minecraft/resources/ResourcePackInfo$IFactory		1.17=net/minecraft/server/packs/repository/Pack$PackConstructor	1.19.3=-
+net/minecraft/resources/SimpleReloadableResourceManager$FailedPackException		1.17=net/minecraft/server/packs/resources/SimpleReloadableResourceManager$ResourcePackLoadingFailure	1.18.2=-
+net/minecraft/resources/SimpleReloadableResourceManager$FailedPackReloader		1.17=net/minecraft/server/packs/resources/SimpleReloadableResourceManager$FailingReloadInstance	1.18.2=-
+net/minecraft/resources/SimpleResource		1.17=net/minecraft/server/packs/resources/SimpleResource	1.19=-
+net/minecraft/resources/data/PackMetadataSectionSerializer		1.17=net/minecraft/server/packs/metadata/pack/PackMetadataSectionSerializer	1.20.2=-
+net/minecraft/scoreboard/ServerScoreboard$Action		1.17=net/minecraft/server/ServerScoreboard$Method	1.21.6=-
+net/minecraft/tags/ITag		1.17=net/minecraft/tags/Tag	1.19=-
+net/minecraft/tags/ITag$Builder		1.17=net/minecraft/tags/Tag$Builder	1.19=-
+net/minecraft/tags/ITag$INamedTag		1.17=net/minecraft/tags/Tag$Named	1.18.2=-
+net/minecraft/tags/ITag$ITagEntry		1.17=net/minecraft/tags/Tag$Entry	1.19=-
+net/minecraft/tags/ITag$ItemEntry		1.17=net/minecraft/tags/Tag$ElementEntry	1.19=-
+net/minecraft/tags/ITag$OptionalItemEntry		1.17=net/minecraft/tags/Tag$OptionalElementEntry	1.19=-
+net/minecraft/tags/ITag$OptionalTagEntry		1.17=net/minecraft/tags/Tag$OptionalTagEntry	1.19=-
+net/minecraft/tags/ITag$Proxy		1.17=net/minecraft/tags/Tag$BuilderEntry	1.19=-
+net/minecraft/tags/ITag$TagEntry		1.17=net/minecraft/tags/Tag$TagEntry	1.19=-
+net/minecraft/tags/ITagCollection		1.17=net/minecraft/tags/TagCollection	1.18.2=-
+net/minecraft/tags/ITagCollectionSupplier		1.17=net/minecraft/tags/TagContainer	1.18.2=-
+net/minecraft/tags/NetworkTagManager		1.17=net/minecraft/tags/TagManager	1.21.2=-
+net/minecraft/tags/Tag$ITagEntry		1.17=net/minecraft/tags/Tag$Entry	1.19=-
+net/minecraft/tags/TagCollectionManager		1.17=net/minecraft/tags/SerializationTags	1.18.2=-
+net/minecraft/tags/TagRegistry		1.17=net/minecraft/tags/StaticTagHelper	1.18.2=-
+net/minecraft/tags/TagRegistry$NamedTag		1.17=net/minecraft/tags/StaticTagHelper$Wrapper	1.18.2=-
+net/minecraft/tags/TagRegistryManager		1.17=net/minecraft/tags/StaticTags	1.18.2=-
+net/minecraft/test/TestArgArgument		1.17=net/minecraft/gametest/framework/TestFunctionArgument	1.21.5=-
+net/minecraft/test/TestExecutor		1.17=net/minecraft/gametest/framework/GameTestBatchRunner	1.20.5=-
+net/minecraft/test/TestFunctionInfo		1.17=net/minecraft/gametest/framework/TestFunction	1.21.5=-
+net/minecraft/test/TestRegistry		1.17=net/minecraft/gametest/framework/GameTestRegistry	1.21.5=-
+net/minecraft/test/TestTypeArgument		1.17=net/minecraft/gametest/framework/TestClassNameArgument	1.21.5=-
+net/minecraft/tileentity/BannerPattern$Builder		1.17=net/minecraft/world/level/block/entity/BannerPattern$Builder	1.20.5=-
+net/minecraft/tileentity/TileEntityType$Builder		1.17=net/minecraft/world/level/block/entity/BlockEntityType$Builder
+net/minecraft/util/BedExplosionDamageSource		1.17=net/minecraft/world/damagesource/BadRespawnPointDamage	1.19.4=-
+net/minecraft/util/EntityPredicates$ArmoredMob		1.17=net/minecraft/world/entity/EntitySelector$MobCanWearArmorEntitySelector	1.21.2=-
+net/minecraft/util/FileUtil	host	1.17=net/minecraft/FileUtil	1.21.11=-
+net/minecraft/util/LazyValue		1.17=net/minecraft/util/LazyLoadedValue	1.21.11=-
+net/minecraft/util/NetherBedDamageSource		1.17=net/minecraft/world/damagesource/BadRespawnPointDamage	1.19.4=-
+net/minecraft/util/ResourceLocation$Serializer		1.17=net/minecraft/resources/ResourceLocation$Serializer
+net/minecraft/util/ReuseableStream		1.17=net/minecraft/util/RewindableStream	1.18=-
+net/minecraft/util/Timer		1.17=net/minecraft/client/Timer	1.21=-
+net/minecraft/util/Util	host	1.17=net/minecraft/Util	1.21.11=-
+net/minecraft/util/Util$IdentityStrategy		1.17=net/minecraft/Util$IdentityStrategy	1.20.3=-
+net/minecraft/util/Util$OS	host	1.17=net/minecraft/Util$OS	1.21.11=-
+net/minecraft/util/WeightedRandom		1.17=net/minecraft/util/WeighedRandom	1.18=-
+net/minecraft/util/WeightedRandom$Item		1.17=net/minecraft/util/WeighedRandom$WeighedRandomItem	1.18=-
+net/minecraft/util/concurrent/DelegatedTaskExecutor		1.17=net/minecraft/util/thread/ProcessorMailbox	1.21.2=-
+net/minecraft/util/concurrent/ITaskExecutor		1.17=net/minecraft/util/thread/ProcessorHandle	1.21.2=-
+net/minecraft/util/datafix/fixes/BiomeName		1.17=net/minecraft/util/datafix/fixes/RenameBiomesFix	1.20=-
+net/minecraft/util/datafix/fixes/BlockStateFlattenVillageCrops		1.17=net/minecraft/util/datafix/fixes/SavedDataVillageCropFix	1.19.4=-
+net/minecraft/util/datafix/fixes/BookPagesStrictJSON		1.17=net/minecraft/util/datafix/fixes/ItemWrittenBookPagesStrictJsonFix	1.21.5=-
+net/minecraft/util/datafix/fixes/ObjectiveDisplayName		1.17=net/minecraft/util/datafix/fixes/ObjectiveDisplayNameFix	1.21.5=-
+net/minecraft/util/datafix/fixes/RecipeRenamer		1.17=net/minecraft/util/datafix/fixes/RecipesRenameFix	1.20=-
+net/minecraft/util/datafix/fixes/RenameBeehivePointOfInterest		1.17=net/minecraft/util/datafix/fixes/BeehivePoiRenameFix	1.19=-
+net/minecraft/util/datafix/fixes/TeamDisplayName		1.17=net/minecraft/util/datafix/fixes/TeamDisplayNameFix	1.21.5=-
+net/minecraft/util/datafix/versions/V1451_7		1.17=net/minecraft/util/datafix/schemas/V1451_7	1.19.4=-
+net/minecraft/util/math/shapes/VoxelShapeSpliterator		1.17=net/minecraft/world/level/CollisionSpliterator	1.18=-
+net/minecraft/util/registry/DynamicRegistries$CodecHolder		1.17=net/minecraft/core/RegistryAccess$RegistryData	1.19.3=-
+net/minecraft/util/registry/DynamicRegistries$Impl		1.17=net/minecraft/core/RegistryAccess$RegistryHolder	1.18.2=-
+net/minecraft/util/registry/RegistryLookupCodec		1.17=net/minecraft/resources/RegistryLookupCodec	1.18.2=-
+net/minecraft/util/registry/SimpleRegistry$Entry		1.17=net/minecraft/core/MappedRegistry$RegistryEntry	1.18.2=-
+net/minecraft/util/registry/SimpleRegistryCodec		1.17=net/minecraft/resources/RegistryDataPackCodec	1.18.2=-
+net/minecraft/util/registry/WorldGenRegistries		1.17=net/minecraft/data/BuiltinRegistries	1.19.3=-
+net/minecraft/util/registry/WorldGenSettingsExport		1.17=net/minecraft/resources/RegistryWriteOps	1.18.2=-
+net/minecraft/util/registry/WorldSettingsImport		1.17=net/minecraft/resources/RegistryReadOps	1.18.2=-
+net/minecraft/util/registry/WorldSettingsImport$IResourceAccess		1.17=net/minecraft/resources/RegistryReadOps$ResourceAccess	1.18=-
+net/minecraft/util/registry/WorldSettingsImport$IResourceAccess$RegistryAccess		1.17=net/minecraft/resources/RegistryReadOps$ResourceAccess$MemoryMap	1.18=-
+net/minecraft/util/registry/WorldSettingsImport$ResultMap		1.17=net/minecraft/resources/RegistryReadOps$ReadCache	1.18.2=-
+net/minecraft/util/text/ITargetedTextComponent		1.17=net/minecraft/network/chat/ContextAwareComponent	1.19=-
+net/minecraft/util/text/KeybindTextComponent		1.17=net/minecraft/network/chat/KeybindComponent	1.19=net/minecraft/network/chat/contents/KeybindContents
+net/minecraft/util/text/NBTTextComponent		1.17=net/minecraft/network/chat/NbtComponent	1.19=net/minecraft/network/chat/contents/NbtContents
+net/minecraft/util/text/NBTTextComponent$Block		1.17=net/minecraft/network/chat/NbtComponent$BlockNbtComponent	1.19=-
+net/minecraft/util/text/NBTTextComponent$Entity		1.17=net/minecraft/network/chat/NbtComponent$EntityNbtComponent	1.19=-
+net/minecraft/util/text/NBTTextComponent$Storage		1.17=net/minecraft/network/chat/NbtComponent$StorageNbtComponent	1.19=-
+net/minecraft/util/text/ScoreTextComponent		1.17=net/minecraft/network/chat/ScoreComponent	1.19=net/minecraft/network/chat/contents/ScoreContents
+net/minecraft/util/text/SelectorTextComponent		1.17=net/minecraft/network/chat/SelectorComponent	1.19=net/minecraft/network/chat/contents/SelectorContents
+net/minecraft/util/text/Style$Serializer		1.17=net/minecraft/network/chat/Style$Serializer
+net/minecraft/util/text/TextComponent		1.17=net/minecraft/network/chat/BaseComponent	1.19=-
+net/minecraft/util/text/event/HoverEvent$ItemHover		1.17=net/minecraft/network/chat/HoverEvent$ItemStackInfo	1.21.5=-	1.21.11=net/minecraft/network/chat/HoverEvent$ItemStackInfo
+net/minecraft/util/text/filter/ChatFilterClient$ConnectionException		1.17=net/minecraft/server/network/TextFilterClient$RequestFailedException	1.21.2=-
+net/minecraft/world/EmptyTickList		1.17=net/minecraft/world/level/EmptyTickList	1.18=-
+net/minecraft/world/ForcedChunksSaveData		1.17=net/minecraft/world/level/ForcedChunksSavedData	1.21.5=-
+net/minecraft/world/GameRules$BooleanValue		1.17=net/minecraft/world/level/GameRules$BooleanValue
+net/minecraft/world/GameRules$Category	host	1.17=net/minecraft/world/level/GameRules$Category
+net/minecraft/world/GameRules$IRuleEntryVisitor		1.17=net/minecraft/world/level/GameRules$GameRuleTypeVisitor
+net/minecraft/world/GameRules$IntegerValue		1.17=net/minecraft/world/level/GameRules$IntegerValue
+net/minecraft/world/GameRules$RuleType	host	1.17=net/minecraft/world/level/GameRules$Type
+net/minecraft/world/GameRules$RuleValue		1.17=net/minecraft/world/level/GameRules$Value
+net/minecraft/world/IDayTimeReader		1.17=net/minecraft/world/level/LevelTimeAccess	1.21.11=-
+net/minecraft/world/IStructureReader		1.17=net/minecraft/world/level/chunk/FeatureAccess	1.19=-
+net/minecraft/world/ITickList		1.17=net/minecraft/world/level/TickList	1.18=-
+net/minecraft/world/NextTickListEntry		1.17=net/minecraft/world/level/TickNextTickData	1.18=-
+net/minecraft/world/SerializableTickList		1.17=net/minecraft/world/level/ChunkTickList	1.18=-
+net/minecraft/world/SerializableTickList$TickHolder		1.17=net/minecraft/world/level/ChunkTickList$ScheduledTick	1.18=-
+net/minecraft/world/ServerTickList		1.17=net/minecraft/world/level/ServerTickList	1.18=-
+net/minecraft/world/WorldGenTickList		1.17=net/minecraft/server/level/WorldGenTickList	1.18=-
+net/minecraft/world/biome/Biome$Category	host	1.17=net/minecraft/world/level/biome/Biome$BiomeCategory	1.20.1@neoforge=-
+net/minecraft/world/biome/BiomeContainer		1.17=net/minecraft/world/level/chunk/ChunkBiomeContainer	1.18=-
+net/minecraft/world/biome/BiomeMaker		1.17=net/minecraft/data/worldgen/biome/VanillaBiomes	1.18=-
+net/minecraft/world/biome/BiomeRegistry		1.17=net/minecraft/data/worldgen/biome/Biomes	1.19.4=net/minecraft/data/worldgen/biome/BiomeData
+net/minecraft/world/biome/ColumnFuzzedBiomeMagnifier		1.17=net/minecraft/world/level/biome/FuzzyOffsetConstantColumnBiomeZoomer	1.18=-
+net/minecraft/world/biome/DefaultBiomeMagnifier		1.17=net/minecraft/world/level/biome/NearestNeighborBiomeZoomer	1.18=-
+net/minecraft/world/biome/FuzzedBiomeMagnifier		1.17=net/minecraft/world/level/biome/FuzzyOffsetBiomeZoomer	1.18=-
+net/minecraft/world/biome/IBiomeMagnifier		1.17=net/minecraft/world/level/biome/BiomeZoomer	1.18=-
+net/minecraft/world/biome/provider/NetherBiomeProvider$DefaultBuilder		1.17=net/minecraft/world/level/biome/MultiNoiseBiomeSource$PresetInstance	1.19.4=-
+net/minecraft/world/biome/provider/NetherBiomeProvider$Noise		1.17=net/minecraft/world/level/biome/MultiNoiseBiomeSource$NoiseParameters	1.18=-
+net/minecraft/world/biome/provider/NetherBiomeProvider$Preset		1.17=net/minecraft/world/level/biome/MultiNoiseBiomeSource$Preset	1.19.4=-
+net/minecraft/world/biome/provider/OverworldBiomeProvider		1.17=net/minecraft/world/level/biome/OverworldBiomeSource	1.18=-
+net/minecraft/world/border/IBorderListener$Impl		1.17=net/minecraft/world/level/border/BorderChangeListener$DelegateBorderChangeListener	1.21.9=-
+net/minecraft/world/chunk/ChunkPrimerTickList		1.17=net/minecraft/world/level/chunk/ProtoTickList	1.18=-
+net/minecraft/world/chunk/ChunkStatus$IGenerationWorker		1.17=net/minecraft/world/level/chunk/ChunkStatus$GenerationTask	1.20.5=net/minecraft/world/level/chunk/status/ChunkStatus$GenerationTask	1.21=-
+net/minecraft/world/chunk/ChunkStatus$ILoadingWorker		1.17=net/minecraft/world/level/chunk/ChunkStatus$LoadingTask	1.20.5=net/minecraft/world/level/chunk/status/ChunkStatus$LoadingTask	1.21=-
+net/minecraft/world/chunk/ChunkStatus$ISelectiveWorker		1.17=net/minecraft/world/level/chunk/ChunkStatus$SimpleGenerationTask	1.20.5=-
+net/minecraft/world/chunk/ChunkTaskPriorityQueueSorter		1.17=net/minecraft/server/level/ChunkTaskPriorityQueueSorter	1.21.2=-
+net/minecraft/world/chunk/ChunkTaskPriorityQueueSorter$FunctionEntry		1.17=net/minecraft/server/level/ChunkTaskPriorityQueueSorter$Message	1.21.2=-
+net/minecraft/world/chunk/ChunkTaskPriorityQueueSorter$RunnableEntry		1.17=net/minecraft/server/level/ChunkTaskPriorityQueueSorter$Release	1.21.2=-
+net/minecraft/world/chunk/listener/ChainedChunkStatusListener		1.17=net/minecraft/server/level/progress/ProcessorChunkProgressListener	1.21.9=-
+net/minecraft/world/chunk/listener/IChunkStatusListener		1.17=net/minecraft/server/level/progress/ChunkProgressListener	1.21.9=-
+net/minecraft/world/chunk/listener/IChunkStatusListenerFactory		1.17=net/minecraft/server/level/progress/ChunkProgressListenerFactory	1.21.9=-
+net/minecraft/world/chunk/listener/LoggingChunkStatusListener		1.17=net/minecraft/server/level/progress/LoggerChunkProgressListener	1.21.9=-
+net/minecraft/world/chunk/listener/TrackingChunkStatusListener		1.17=net/minecraft/server/level/progress/StoringChunkProgressListener	1.21.9=-
+net/minecraft/world/chunk/storage/ChunkLoaderUtil		1.17=net/minecraft/world/level/chunk/storage/OldChunkStorage	1.18=-
+net/minecraft/world/chunk/storage/ChunkLoaderUtil$AnvilConverterData		1.17=net/minecraft/world/level/chunk/storage/OldChunkStorage$OldLevelChunk	1.18=-
+net/minecraft/world/chunk/storage/NibbleArrayReader		1.17=net/minecraft/world/level/chunk/OldDataLayer	1.18=-
+net/minecraft/world/gen/GenerationStage$Carving		1.17=net/minecraft/world/level/levelgen/GenerationStep$Carving
+net/minecraft/world/gen/IDecoratable		1.17=net/minecraft/world/level/levelgen/Decoratable	1.18=-
+net/minecraft/world/gen/IExtendedNoiseRandom		1.17=net/minecraft/world/level/newbiome/context/BigContext	1.18=-
+net/minecraft/world/gen/INoiseGenerator		1.17=net/minecraft/world/level/levelgen/synth/SurfaceNoise	1.18=-
+net/minecraft/world/gen/INoiseRandom		1.17=net/minecraft/world/level/newbiome/context/Context	1.18=-
+net/minecraft/world/gen/LazyAreaLayerContext		1.17=net/minecraft/world/level/newbiome/context/LazyAreaContext	1.18=-
+net/minecraft/world/gen/area/IArea		1.17=net/minecraft/world/level/newbiome/area/Area	1.18=-
+net/minecraft/world/gen/area/IAreaFactory		1.17=net/minecraft/world/level/newbiome/area/AreaFactory	1.18=-
+net/minecraft/world/gen/area/LazyArea		1.17=net/minecraft/world/level/newbiome/area/LazyArea	1.18=-
+net/minecraft/world/gen/blockplacer/BlockPlacer		1.17=net/minecraft/world/level/levelgen/feature/blockplacers/BlockPlacer	1.18=-
+net/minecraft/world/gen/blockplacer/BlockPlacerType		1.17=net/minecraft/world/level/levelgen/feature/blockplacers/BlockPlacerType	1.18=-
+net/minecraft/world/gen/blockplacer/ColumnBlockPlacer		1.17=net/minecraft/world/level/levelgen/feature/blockplacers/ColumnPlacer	1.18=-
+net/minecraft/world/gen/blockplacer/DoublePlantBlockPlacer		1.17=net/minecraft/world/level/levelgen/feature/blockplacers/DoublePlantPlacer	1.18=-
+net/minecraft/world/gen/blockplacer/SimpleBlockPlacer		1.17=net/minecraft/world/level/levelgen/feature/blockplacers/SimpleBlockPlacer	1.18=-
+net/minecraft/world/gen/blockstateprovider/ForestFlowerBlockStateProvider		1.17=net/minecraft/world/level/levelgen/feature/stateproviders/ForestFlowerProvider	1.18=-
+net/minecraft/world/gen/blockstateprovider/PlainFlowerBlockStateProvider		1.17=net/minecraft/world/level/levelgen/feature/stateproviders/PlainFlowerProvider	1.18=-
+net/minecraft/world/gen/feature/AbstractTreeFeature	host	1.17=net/minecraft/world/level/levelgen/feature/TreeFeature
+net/minecraft/world/gen/feature/BlockClusterFeatureConfig		1.17=net/minecraft/world/level/levelgen/feature/configurations/RandomPatchConfiguration
+net/minecraft/world/gen/feature/BlockClusterFeatureConfig$Builder		1.17=net/minecraft/world/level/levelgen/feature/configurations/RandomPatchConfiguration$GrassConfigurationBuilder	1.18=-
+net/minecraft/world/gen/feature/DecoratedFeature	host	1.17=net/minecraft/world/level/levelgen/feature/DecoratedFeature	1.18=-
+net/minecraft/world/gen/feature/DecoratedFeatureConfig	host	1.17=net/minecraft/world/level/levelgen/feature/configurations/DecoratedFeatureConfiguration	1.18=-
+net/minecraft/world/gen/feature/DefaultFlowersFeature		1.17=net/minecraft/world/level/levelgen/feature/DefaultFlowerFeature	1.18=-
+net/minecraft/world/gen/feature/EndSpikeFeature$EndSpikeCacheLoader		1.17=net/minecraft/world/level/levelgen/feature/SpikeFeature$SpikeCacheLoader
+net/minecraft/world/gen/feature/Features		1.17=net/minecraft/data/worldgen/Features	1.18=-
+net/minecraft/world/gen/feature/Features$Configs		1.17=net/minecraft/data/worldgen/Features$Configs	1.18=-
+net/minecraft/world/gen/feature/Features$Placements		1.17=net/minecraft/data/worldgen/Features$Decorators	1.18=-
+net/minecraft/world/gen/feature/Features$States		1.17=net/minecraft/data/worldgen/Features$States	1.18=-
+net/minecraft/world/gen/feature/FlowersFeature		1.17=net/minecraft/world/level/levelgen/feature/AbstractFlowerFeature	1.18=-
+net/minecraft/world/gen/feature/IcePathFeature		1.17=net/minecraft/world/level/levelgen/feature/IcePatchFeature	1.19=-
+net/minecraft/world/gen/feature/IceSpikeFeature	host	1.17=net/minecraft/world/level/levelgen/feature/IceSpikeFeature
+net/minecraft/world/gen/feature/OreFeatureConfig$FillerBlockType		1.17=net/minecraft/world/level/levelgen/feature/configurations/OreConfiguration$Predicates	1.18=-
+net/minecraft/world/gen/feature/RandomPatchFeature	host	1.17=net/minecraft/world/level/levelgen/feature/RandomPatchFeature
+net/minecraft/world/gen/feature/RuinedPortalFeature	host	1.17=net/minecraft/world/level/levelgen/feature/configurations/RuinedPortalConfiguration	1.19=-
+net/minecraft/world/gen/feature/StructureFeature	host	1.17=net/minecraft/world/level/levelgen/feature/ConfiguredStructureFeature	1.19=-
+net/minecraft/world/gen/feature/jigsaw/JigsawManager$IPieceFactory		1.17=net/minecraft/world/level/levelgen/feature/structures/JigsawPlacement$PieceFactory	1.18.2=net/minecraft/world/level/levelgen/structure/pools/JigsawPlacement$PieceFactory	1.19=-
+net/minecraft/world/gen/feature/structure/BastionRemantsStructure		1.17=net/minecraft/world/level/levelgen/feature/BastionFeature	1.19=-
+net/minecraft/world/gen/feature/structure/BuriedTreasureStructure		1.17=net/minecraft/world/level/levelgen/feature/BuriedTreasureFeature	1.19=-
+net/minecraft/world/gen/feature/structure/BuriedTreasureStructure$Start		1.17=net/minecraft/world/level/levelgen/feature/BuriedTreasureFeature$BuriedTreasureStart	1.18=-
+net/minecraft/world/gen/feature/structure/DesertPyramidStructure		1.17=net/minecraft/world/level/levelgen/feature/DesertPyramidFeature	1.19=-
+net/minecraft/world/gen/feature/structure/DesertPyramidStructure$Start		1.17=net/minecraft/world/level/levelgen/feature/DesertPyramidFeature$FeatureStart	1.18=-
+net/minecraft/world/gen/feature/structure/EndCityStructure		1.17=net/minecraft/world/level/levelgen/feature/EndCityFeature	1.19=-
+net/minecraft/world/gen/feature/structure/EndCityStructure$Start		1.17=net/minecraft/world/level/levelgen/feature/EndCityFeature$EndCityStart	1.18=-
+net/minecraft/world/gen/feature/structure/FortressStructure		1.17=net/minecraft/world/level/levelgen/feature/NetherFortressFeature	1.19=net/minecraft/world/level/levelgen/structure/structures/NetherFortressStructure
+net/minecraft/world/gen/feature/structure/FortressStructure$Start		1.17=net/minecraft/world/level/levelgen/feature/NetherFortressFeature$NetherBridgeStart	1.18=-
+net/minecraft/world/gen/feature/structure/IglooStructure		1.17=net/minecraft/world/level/levelgen/feature/IglooFeature	1.19=net/minecraft/world/level/levelgen/structure/structures/IglooStructure
+net/minecraft/world/gen/feature/structure/IglooStructure$Start		1.17=net/minecraft/world/level/levelgen/feature/IglooFeature$FeatureStart	1.18=-
+net/minecraft/world/gen/feature/structure/JigsawStructure		1.17=net/minecraft/world/level/levelgen/feature/JigsawFeature	1.19=-
+net/minecraft/world/gen/feature/structure/JigsawStructure$Start		1.17=net/minecraft/world/level/levelgen/feature/JigsawFeature$FeatureStart	1.18=-
+net/minecraft/world/gen/feature/structure/JunglePyramidStructure		1.17=net/minecraft/world/level/levelgen/feature/JunglePyramidFeature	1.19=-
+net/minecraft/world/gen/feature/structure/JunglePyramidStructure$Start		1.17=net/minecraft/world/level/levelgen/feature/JunglePyramidFeature$FeatureStart	1.18=-
+net/minecraft/world/gen/feature/structure/LegacyStructureDataUtil		1.17=net/minecraft/world/level/levelgen/structure/LegacyStructureDataHandler
+net/minecraft/world/gen/feature/structure/MineshaftConfig		1.17=net/minecraft/world/level/levelgen/feature/configurations/MineshaftConfiguration	1.19=-
+net/minecraft/world/gen/feature/structure/MineshaftStructure		1.17=net/minecraft/world/level/levelgen/feature/MineshaftFeature	1.19=-
+net/minecraft/world/gen/feature/structure/MineshaftStructure$Start		1.17=net/minecraft/world/level/levelgen/feature/MineshaftFeature$MineShaftStart	1.18=-
+net/minecraft/world/gen/feature/structure/NetherFossilStructure		1.17=net/minecraft/world/level/levelgen/structure/NetherFossilFeature	1.19=-
+net/minecraft/world/gen/feature/structure/NetherFossilStructure$Start		1.17=net/minecraft/world/level/levelgen/structure/NetherFossilFeature$FeatureStart	1.18=-
+net/minecraft/world/gen/feature/structure/OceanMonumentStructure		1.17=net/minecraft/world/level/levelgen/feature/OceanMonumentFeature	1.19=net/minecraft/world/level/levelgen/structure/structures/OceanMonumentStructure
+net/minecraft/world/gen/feature/structure/OceanMonumentStructure$Start		1.17=net/minecraft/world/level/levelgen/feature/OceanMonumentFeature$OceanMonumentStart	1.18=-
+net/minecraft/world/gen/feature/structure/OceanRuinConfig		1.17=net/minecraft/world/level/levelgen/feature/configurations/OceanRuinConfiguration	1.19=-
+net/minecraft/world/gen/feature/structure/OceanRuinStructure		1.17=net/minecraft/world/level/levelgen/structure/OceanRuinFeature	1.19=net/minecraft/world/level/levelgen/structure/structures/OceanRuinStructure
+net/minecraft/world/gen/feature/structure/OceanRuinStructure$Start		1.17=net/minecraft/world/level/levelgen/structure/OceanRuinFeature$OceanRuinStart	1.18=-
+net/minecraft/world/gen/feature/structure/PillagerOutpostStructure		1.17=net/minecraft/world/level/levelgen/feature/PillagerOutpostFeature	1.19=-
+net/minecraft/world/gen/feature/structure/RuinedPortalStructure$Location		1.17=net/minecraft/world/level/levelgen/feature/RuinedPortalFeature$Type	1.19=-
+net/minecraft/world/gen/feature/structure/RuinedPortalStructure$Start		1.17=net/minecraft/world/level/levelgen/feature/RuinedPortalFeature$FeatureStart	1.18=-
+net/minecraft/world/gen/feature/structure/ShipwreckConfig		1.17=net/minecraft/world/level/levelgen/feature/configurations/ShipwreckConfiguration	1.19=-
+net/minecraft/world/gen/feature/structure/ShipwreckStructure		1.17=net/minecraft/world/level/levelgen/feature/ShipwreckFeature	1.19=net/minecraft/world/level/levelgen/structure/structures/ShipwreckStructure
+net/minecraft/world/gen/feature/structure/ShipwreckStructure$Start		1.17=net/minecraft/world/level/levelgen/feature/ShipwreckFeature$FeatureStart	1.18=-
+net/minecraft/world/gen/feature/structure/StrongholdStructure		1.17=net/minecraft/world/level/levelgen/feature/StrongholdFeature	1.19=net/minecraft/world/level/levelgen/structure/structures/StrongholdStructure
+net/minecraft/world/gen/feature/structure/StrongholdStructure$Start		1.17=net/minecraft/world/level/levelgen/feature/StrongholdFeature$StrongholdStart	1.18=-
+net/minecraft/world/gen/feature/structure/Structure$IStartFactory		1.17=net/minecraft/world/level/levelgen/feature/StructureFeature$StructureStartFactory	1.18=-
+net/minecraft/world/gen/feature/structure/StructureIndexesSavedData		1.17=net/minecraft/world/level/levelgen/structure/StructureFeatureIndexSavedData
+net/minecraft/world/gen/feature/structure/StructureManager		1.17=net/minecraft/world/level/StructureFeatureManager	1.19=net/minecraft/world/level/StructureManager
+net/minecraft/world/gen/feature/structure/SwampHutStructure		1.17=net/minecraft/world/level/levelgen/feature/SwamplandHutFeature	1.19=net/minecraft/world/level/levelgen/structure/structures/SwampHutStructure
+net/minecraft/world/gen/feature/structure/SwampHutStructure$Start		1.17=net/minecraft/world/level/levelgen/feature/SwamplandHutFeature$FeatureStart	1.18=-
+net/minecraft/world/gen/feature/structure/VillageConfig		1.17=net/minecraft/world/level/levelgen/feature/configurations/JigsawConfiguration	1.19=-
+net/minecraft/world/gen/feature/structure/VillageStructure		1.17=net/minecraft/world/level/levelgen/feature/VillageFeature	1.19=-
+net/minecraft/world/gen/feature/structure/WoodlandMansionStructure		1.17=net/minecraft/world/level/levelgen/feature/WoodlandMansionFeature	1.19=net/minecraft/world/level/levelgen/structure/structures/WoodlandMansionStructure
+net/minecraft/world/gen/feature/structure/WoodlandMansionStructure$Start		1.17=net/minecraft/world/level/levelgen/feature/WoodlandMansionFeature$WoodlandMansionStart	1.18=-
+net/minecraft/world/gen/feature/template/TemplateManager		1.17=net/minecraft/world/level/levelgen/structure/templatesystem/StructureManager	1.19=net/minecraft/world/level/levelgen/structure/templatesystem/StructureTemplateManager
+net/minecraft/world/gen/layer/AddBambooForestLayer		1.17=net/minecraft/world/level/newbiome/layer/RareBiomeLargeLayer	1.18=-
+net/minecraft/world/gen/layer/AddIslandLayer		1.17=net/minecraft/world/level/newbiome/layer/AddIslandLayer	1.18=-
+net/minecraft/world/gen/layer/AddMushroomIslandLayer		1.17=net/minecraft/world/level/newbiome/layer/AddMushroomIslandLayer	1.18=-
+net/minecraft/world/gen/layer/AddSnowLayer		1.17=net/minecraft/world/level/newbiome/layer/AddSnowLayer	1.18=-
+net/minecraft/world/gen/layer/BiomeLayer		1.17=net/minecraft/world/level/newbiome/layer/BiomeInitLayer	1.18=-
+net/minecraft/world/gen/layer/DeepOceanLayer		1.17=net/minecraft/world/level/newbiome/layer/AddDeepOceanLayer	1.18=-
+net/minecraft/world/gen/layer/EdgeBiomeLayer		1.17=net/minecraft/world/level/newbiome/layer/BiomeEdgeLayer	1.18=-
+net/minecraft/world/gen/layer/EdgeLayer		1.17=net/minecraft/world/level/newbiome/layer/AddEdgeLayer	1.18=-
+net/minecraft/world/gen/layer/EdgeLayer$CoolWarm		1.17=net/minecraft/world/level/newbiome/layer/AddEdgeLayer$CoolWarm	1.18=-
+net/minecraft/world/gen/layer/EdgeLayer$HeatIce		1.17=net/minecraft/world/level/newbiome/layer/AddEdgeLayer$HeatIce	1.18=-
+net/minecraft/world/gen/layer/EdgeLayer$Special		1.17=net/minecraft/world/level/newbiome/layer/AddEdgeLayer$IntroduceSpecial	1.18=-
+net/minecraft/world/gen/layer/HillsLayer		1.17=net/minecraft/world/level/newbiome/layer/RegionHillsLayer	1.18=-
+net/minecraft/world/gen/layer/IslandLayer		1.17=net/minecraft/world/level/newbiome/layer/IslandLayer	1.18=-
+net/minecraft/world/gen/layer/Layer		1.17=net/minecraft/world/level/newbiome/layer/Layer	1.18=-
+net/minecraft/world/gen/layer/LayerUtil		1.17=net/minecraft/world/level/newbiome/layer/Layers	1.18=-
+net/minecraft/world/gen/layer/LayerUtil$Type		1.17=net/minecraft/world/level/newbiome/layer/Layers$Category	1.18=-
+net/minecraft/world/gen/layer/MixOceansLayer		1.17=net/minecraft/world/level/newbiome/layer/OceanMixerLayer	1.18=-
+net/minecraft/world/gen/layer/MixRiverLayer		1.17=net/minecraft/world/level/newbiome/layer/RiverMixerLayer	1.18=-
+net/minecraft/world/gen/layer/OceanLayer		1.17=net/minecraft/world/level/newbiome/layer/OceanLayer	1.18=-
+net/minecraft/world/gen/layer/RareBiomeLayer		1.17=net/minecraft/world/level/newbiome/layer/RareBiomeSpotLayer	1.18=-
+net/minecraft/world/gen/layer/RemoveTooMuchOceanLayer		1.17=net/minecraft/world/level/newbiome/layer/RemoveTooMuchOceanLayer	1.18=-
+net/minecraft/world/gen/layer/RiverLayer		1.17=net/minecraft/world/level/newbiome/layer/RiverLayer	1.18=-
+net/minecraft/world/gen/layer/ShoreLayer		1.17=net/minecraft/world/level/newbiome/layer/ShoreLayer	1.18=-
+net/minecraft/world/gen/layer/SmoothLayer		1.17=net/minecraft/world/level/newbiome/layer/SmoothLayer	1.18=-
+net/minecraft/world/gen/layer/StartRiverLayer		1.17=net/minecraft/world/level/newbiome/layer/RiverInitLayer	1.18=-
+net/minecraft/world/gen/layer/ZoomLayer		1.17=net/minecraft/world/level/newbiome/layer/ZoomLayer	1.18=-
+net/minecraft/world/gen/layer/traits/IAreaTransformer0		1.17=net/minecraft/world/level/newbiome/layer/traits/AreaTransformer0	1.18=-
+net/minecraft/world/gen/layer/traits/IAreaTransformer1		1.17=net/minecraft/world/level/newbiome/layer/traits/AreaTransformer1	1.18=-
+net/minecraft/world/gen/layer/traits/IAreaTransformer2		1.17=net/minecraft/world/level/newbiome/layer/traits/AreaTransformer2	1.18=-
+net/minecraft/world/gen/layer/traits/IBishopTransformer		1.17=net/minecraft/world/level/newbiome/layer/traits/BishopTransformer	1.18=-
+net/minecraft/world/gen/layer/traits/IC0Transformer		1.17=net/minecraft/world/level/newbiome/layer/traits/C0Transformer	1.18=-
+net/minecraft/world/gen/layer/traits/IC1Transformer		1.17=net/minecraft/world/level/newbiome/layer/traits/C1Transformer	1.18=-
+net/minecraft/world/gen/layer/traits/ICastleTransformer		1.17=net/minecraft/world/level/newbiome/layer/traits/CastleTransformer	1.18=-
+net/minecraft/world/gen/layer/traits/IDimOffset0Transformer		1.17=net/minecraft/world/level/newbiome/layer/traits/DimensionOffset0Transformer	1.18=-
+net/minecraft/world/gen/layer/traits/IDimOffset1Transformer		1.17=net/minecraft/world/level/newbiome/layer/traits/DimensionOffset1Transformer	1.18=-
+net/minecraft/world/gen/layer/traits/IDimTransformer		1.17=net/minecraft/world/level/newbiome/layer/traits/DimensionTransformer	1.18=-
+net/minecraft/world/gen/layer/traits/IPixelTransformer		1.17=net/minecraft/world/level/newbiome/layer/traits/PixelTransformer	1.18=-
+net/minecraft/world/gen/placement/AtSurfaceWithExtraConfig		1.17=net/minecraft/world/level/levelgen/placement/FrequencyWithExtraChanceDecoratorConfiguration	1.18=-
+net/minecraft/world/gen/placement/CaveEdge		1.17=net/minecraft/world/level/levelgen/placement/CarvingMaskDecorator	1.18=-
+net/minecraft/world/gen/placement/ChanceConfig		1.17=net/minecraft/world/level/levelgen/placement/ChanceDecoratorConfiguration	1.18=-
+net/minecraft/world/gen/placement/ChancePlacement		1.17=net/minecraft/world/level/levelgen/placement/ChanceDecorator	1.18=-
+net/minecraft/world/gen/placement/ConfiguredPlacement		1.17=net/minecraft/world/level/levelgen/placement/ConfiguredDecorator	1.18=-
+net/minecraft/world/gen/placement/CountExtraPlacement		1.17=net/minecraft/world/level/levelgen/placement/CountWithExtraChanceDecorator	1.18=-
+net/minecraft/world/gen/placement/CountNoiseBiasedPlacement		1.17=net/minecraft/world/level/levelgen/placement/NoiseBasedDecorator	1.18=-
+net/minecraft/world/gen/placement/CountNoisePlacement		1.17=net/minecraft/world/level/levelgen/placement/CountNoiseDecorator	1.18=-
+net/minecraft/world/gen/placement/CountPlacement		1.17=net/minecraft/world/level/levelgen/placement/CountDecorator	1.18=-
+net/minecraft/world/gen/placement/DarkOakTreePlacement		1.17=net/minecraft/world/level/levelgen/placement/DarkOakTreePlacementDecorator	1.18=-
+net/minecraft/world/gen/placement/DecoratedPlacement		1.17=net/minecraft/world/level/levelgen/placement/DecoratedDecorator	1.18=-
+net/minecraft/world/gen/placement/DecoratedPlacementConfig		1.17=net/minecraft/world/level/levelgen/placement/DecoratedDecoratorConfiguration	1.18=-
+net/minecraft/world/gen/placement/EndGateway		1.17=net/minecraft/world/level/levelgen/placement/EndGatewayPlacementDecorator	1.18=-
+net/minecraft/world/gen/placement/HeightmapSpreadDoublePlacement		1.17=net/minecraft/world/level/levelgen/placement/HeightmapDoubleDecorator	1.18=-
+net/minecraft/world/gen/placement/IPlacementConfig		1.17=net/minecraft/world/level/levelgen/feature/configurations/DecoratorConfiguration	1.18=-
+net/minecraft/world/gen/placement/LakeLava		1.17=net/minecraft/world/level/levelgen/placement/LakeLavaPlacementDecorator	1.18=-
+net/minecraft/world/gen/placement/NoPlacementConfig		1.17=net/minecraft/world/level/levelgen/feature/configurations/NoneDecoratorConfiguration	1.18=-
+net/minecraft/world/gen/placement/Placement		1.17=net/minecraft/world/level/levelgen/placement/FeatureDecorator	1.18=-
+net/minecraft/world/gen/placement/SimpleHeightmapBasedPlacement		1.17=net/minecraft/world/level/levelgen/placement/HeightmapDecorator	1.18=-
+net/minecraft/world/gen/placement/Spread32AbovePlacement		1.17=net/minecraft/world/level/levelgen/placement/Spread32Decorator	1.18=-
+net/minecraft/world/gen/placement/SquarePlacement		1.17=net/minecraft/world/level/levelgen/placement/SquareDecorator	1.18=net/minecraft/world/level/levelgen/placement/InSquarePlacement
+net/minecraft/world/gen/placement/TopSolidRangeConfig		1.17=net/minecraft/world/level/levelgen/feature/configurations/RangeDecoratorConfiguration	1.18=net/minecraft/world/level/levelgen/feature/configurations/RangeConfiguration	1.19=-
+net/minecraft/world/gen/settings/DimensionStructuresSettings		1.17=net/minecraft/world/level/levelgen/StructureSettings	1.18.2=-
+net/minecraft/world/gen/settings/ScalingSettings		1.17=net/minecraft/world/level/levelgen/NoiseSamplingSettings	1.19=-
+net/minecraft/world/gen/settings/SlideSettings		1.17=net/minecraft/world/level/levelgen/NoiseSlideSettings	1.18=net/minecraft/world/level/levelgen/NoiseSlider	1.19=-
+net/minecraft/world/gen/settings/StructureSeparationSettings		1.17=net/minecraft/world/level/levelgen/feature/configurations/StructureFeatureConfiguration	1.18.2=-
+net/minecraft/world/gen/settings/StructureSpreadSettings		1.17=net/minecraft/world/level/levelgen/feature/configurations/StrongholdConfiguration	1.18.2=-
+net/minecraft/world/gen/surfacebuilders/BadlandsSurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/BadlandsSurfaceBuilder	1.18=-
+net/minecraft/world/gen/surfacebuilders/BasaltDeltasSurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/BasaltDeltasSurfaceBuilder	1.18=-
+net/minecraft/world/gen/surfacebuilders/ConfiguredSurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/ConfiguredSurfaceBuilder	1.18=-
+net/minecraft/world/gen/surfacebuilders/ConfiguredSurfaceBuilders		1.17=net/minecraft/data/worldgen/SurfaceBuilders	1.18=-
+net/minecraft/world/gen/surfacebuilders/DefaultSurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/DefaultSurfaceBuilder	1.18=-
+net/minecraft/world/gen/surfacebuilders/ErodedBadlandsSurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/ErodedBadlandsSurfaceBuilder	1.18=-
+net/minecraft/world/gen/surfacebuilders/FrozenOceanSurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/FrozenOceanSurfaceBuilder	1.18=-
+net/minecraft/world/gen/surfacebuilders/GiantTreeTaigaSurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/GiantTreeTaigaSurfaceBuilder	1.18=-
+net/minecraft/world/gen/surfacebuilders/GravellyMountainSurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/GravellyMountainSurfaceBuilder	1.18=-
+net/minecraft/world/gen/surfacebuilders/ISurfaceBuilderConfig		1.17=net/minecraft/world/level/levelgen/surfacebuilders/SurfaceBuilderConfiguration	1.18=-
+net/minecraft/world/gen/surfacebuilders/MountainSurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/MountainSurfaceBuilder	1.18=-
+net/minecraft/world/gen/surfacebuilders/NetherForestsSurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/NetherForestSurfaceBuilder	1.18=-
+net/minecraft/world/gen/surfacebuilders/NetherSurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/NetherSurfaceBuilder	1.18=-
+net/minecraft/world/gen/surfacebuilders/NoopSurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/NopeSurfaceBuilder	1.18=-
+net/minecraft/world/gen/surfacebuilders/ShatteredSavannaSurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/ShatteredSavanaSurfaceBuilder	1.18=-
+net/minecraft/world/gen/surfacebuilders/SoulSandValleySurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/SoulSandValleySurfaceBuilder	1.18=-
+net/minecraft/world/gen/surfacebuilders/SurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/SurfaceBuilder	1.18=-
+net/minecraft/world/gen/surfacebuilders/SurfaceBuilderConfig		1.17=net/minecraft/world/level/levelgen/surfacebuilders/SurfaceBuilderBaseConfiguration	1.18=-
+net/minecraft/world/gen/surfacebuilders/SwampSurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/SwampSurfaceBuilder	1.18=-
+net/minecraft/world/gen/surfacebuilders/ValleySurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/NetherCappedSurfaceBuilder	1.18=-
+net/minecraft/world/gen/surfacebuilders/WoodedBadlandsSurfaceBuilder		1.17=net/minecraft/world/level/levelgen/surfacebuilders/WoodedBadlandsSurfaceBuilder	1.18=-
+net/minecraft/world/lighting/LightEngine		1.17=net/minecraft/world/level/lighting/LayerLightEngine	1.20=net/minecraft/world/level/lighting/LightEngine
+net/minecraft/world/lighting/NibbleArrayRepeater		1.17=net/minecraft/world/level/lighting/FlatDataLayer	1.17.1=-
+net/minecraft/world/server/ChunkHolder$IChunkLoadingError		1.17=net/minecraft/server/level/ChunkHolder$ChunkLoadingFailure	1.20.5=-
+net/minecraft/world/server/ChunkHolder$LocationType		1.17=net/minecraft/server/level/ChunkHolder$FullChunkStatus	1.20=-
+net/minecraft/world/server/ServerTickList		1.17=net/minecraft/world/level/ServerTickList	1.18=-
+net/minecraft/world/server/TicketManager$ChunkTicketTracker		1.17=net/minecraft/server/level/DistanceManager$ChunkTicketTracker	1.21.5=-
+net/minecraft/world/storage/AnvilSaveConverter		1.17=net/minecraft/world/level/storage/McRegionUpgrader	1.18=-
+net/minecraft/world/storage/MapDecoration$Type		1.17=net/minecraft/world/level/saveddata/maps/MapDecoration$Type	1.20.5=-
+net/minecraft/world/storage/loot/BinomialRange$Serializer		1.17=net/minecraft/world/level/storage/loot/providers/number/BinomialDistributionGenerator$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/DynamicLootEntry$Serializer		1.17=net/minecraft/world/level/storage/loot/entries/DynamicLoot$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/EmptyLootEntry$Serializer		1.17=net/minecraft/world/level/storage/loot/entries/EmptyLootItem$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/ItemLootEntry$Serializer		1.17=net/minecraft/world/level/storage/loot/entries/LootItem$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/LootContext$EntityTarget$Serializer		1.17=net/minecraft/world/level/storage/loot/LootContext$EntityTarget$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/LootContext$IDynamicDropProvider		1.17=net/minecraft/world/level/storage/loot/LootContext$DynamicDrop	1.20=-
+net/minecraft/world/storage/loot/LootFunction$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/LootItemConditionalFunction$Serializer	1.20.2=-	1.20.5@neoforge=net/minecraft/world/level/storage/loot/functions/LootItemConditionalFunction$Serializer	1.21=net/minecraft/world/level/storage/loot/functions/LootItemConditionalFunction$Serializer
+net/minecraft/world/storage/loot/LootPool$Serializer		1.17=net/minecraft/world/level/storage/loot/LootPool$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/LootPredicateManager		1.17=net/minecraft/world/level/storage/loot/PredicateManager	1.20=-
+net/minecraft/world/storage/loot/LootTable$Serializer		1.17=net/minecraft/world/level/storage/loot/LootTable$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/LootTableManager		1.17=net/minecraft/world/level/storage/loot/LootTables	1.20=-
+net/minecraft/world/storage/loot/StandaloneLootEntry$Serializer		1.17=net/minecraft/world/level/storage/loot/entries/LootPoolSingletonContainer$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/TableLootEntry$Serializer		1.17=net/minecraft/world/level/storage/loot/entries/LootTableReference$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/TagLootEntry$Serializer		1.17=net/minecraft/world/level/storage/loot/entries/TagEntry$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/ValidationResults		1.17=net/minecraft/world/level/storage/loot/ValidationContext
+net/minecraft/world/storage/loot/conditions/Alternative$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/AlternativeLootItemCondition$Serializer	1.20=net/minecraft/world/level/storage/loot/predicates/CompositeLootItemCondition$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/conditions/BlockStateProperty$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/LootItemBlockStatePropertyCondition$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/conditions/DamageSourceProperties$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/DamageSourceCondition$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/conditions/EntityHasProperty$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/LootItemEntityPropertyCondition$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/conditions/EntityHasScore$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/EntityHasScoreCondition$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/conditions/Inverted$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/InvertedLootItemCondition$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/conditions/KilledByPlayer$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/LootItemKilledByPlayerCondition$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/conditions/LocationCheck$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/LocationCheck$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/conditions/MatchTool$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/MatchTool$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/conditions/RandomChance$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/LootItemRandomChanceCondition$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/conditions/RandomChanceWithLooting$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/LootItemRandomChanceWithLootingCondition$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/conditions/Reference$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/ConditionReference$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/conditions/SurvivesExplosion$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/ExplosionCondition$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/conditions/TableBonus$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/BonusLevelTableCondition$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/conditions/TimeCheck$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/TimeCheck$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/conditions/WeatherCheck$Serializer		1.17=net/minecraft/world/level/storage/loot/predicates/WeatherCheck$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/ApplyBonus$IFormulaDeserializer		1.17=net/minecraft/world/level/storage/loot/functions/ApplyBonusCount$FormulaDeserializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/ApplyBonus$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/ApplyBonusCount$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/CopyBlockState$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/CopyBlockState$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/CopyName$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/CopyNameFunction$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/CopyName$Source		1.17=net/minecraft/world/level/storage/loot/functions/CopyNameFunction$NameSource	1.21.9=-
+net/minecraft/world/storage/loot/functions/CopyNbt$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/CopyNbtFunction$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/EnchantRandomly$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/EnchantRandomlyFunction$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/EnchantWithLevels$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/EnchantWithLevelsFunction$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/ExplorationMap$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/ExplorationMapFunction$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/ExplosionDecay$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/ApplyExplosionDecay$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/FillPlayerHead$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/FillPlayerHead$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/LimitCount$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/LimitCount$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/LootingEnchantBonus$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/LootingEnchantFunction$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/SetAttributes$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetAttributesFunction$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/SetContents$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetContainerContents$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/SetCount$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetItemCountFunction$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/SetDamage$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetItemDamageFunction$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/SetLootTable$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetContainerLootTable$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/SetLore$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetLoreFunction$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/SetNBT$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetNbtFunction$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/SetName$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetNameFunction$Serializer	1.20.2=-
+net/minecraft/world/storage/loot/functions/SetStewEffect$Serializer		1.17=net/minecraft/world/level/storage/loot/functions/SetStewEffectFunction$Serializer	1.20.2=-

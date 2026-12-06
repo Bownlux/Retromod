@@ -79,20 +79,40 @@ class ForgeMcpClassNamesTest {
         transformer.clearRedirectsForTesting();
     }
 
+    // Cow and AbstractCow, HorseModel and AbstractEquineModel: the chain and the intermediary id disagree.
+    private static final List<String> SPLITS = List.of("net/minecraft/entity/passive/CowEntity",
+            "net/minecraft/client/renderer/entity/model/HorseModel", "net/minecraft/data/loot/BlockLootTables",
+            "net/minecraft/data/loot/EntityLootTables", "net/minecraft/util/text/filter/ChatFilterClient",
+            "net/minecraft/world/gen/feature/structure/StructureFeatures");
+    private static final Path SKIP = Path.of("scripts", "mcp-class-names-hosts-skip.tsv");
+    private static final Path CARRIED = Path.of("scripts", "mcp-class-names-hosts-carried.tsv");
+
     @Test
     @DisplayName("names Mojang split in two are left out, while a text component follows the chain's bridge")
     void splitsAreLeftOut() {
         Set<String> names = new HashSet<>();
         for (McpClassName row : Forge_1_16_5_to_1_17.mcpClassNames()) names.add(row.mcpName());
-        // Cow and AbstractCow, HorseModel and AbstractEquineModel: the chain and the intermediary id disagree.
-        for (String split : List.of("net/minecraft/entity/passive/CowEntity",
-                "net/minecraft/client/renderer/entity/model/HorseModel", "net/minecraft/data/loot/BlockLootTables",
-                "net/minecraft/data/loot/EntityLootTables", "net/minecraft/util/text/filter/ChatFilterClient",
-                "net/minecraft/world/gen/feature/structure/StructureFeatures")) {
+        for (String split : SPLITS) {
             assertFalse(names.contains(split), split + " is a split, not a rename");
         }
         assertTrue(names.contains("net/minecraft/util/text/StringTextComponent"),
                 "the id's contents record left the Component hierarchy, so the chain's bridge wins");
+    }
+
+    @Test
+    @DisplayName("the skip list holds no name the 26.x table maps, and every split that table leaves out")
+    void skipListMatchesThe26xTable() throws Exception {
+        Set<String> skip = new HashSet<>();
+        for (String line : Files.readAllLines(SKIP)) {
+            if (!line.isBlank() && !line.startsWith("#")) skip.add(line.trim());
+        }
+        List<String> mapped = new ArrayList<>();
+        for (McpClassName row : Forge_1_16_5_to_1_17.mcpClassNames()) {
+            if (skip.contains(row.mcpName())) mapped.add(row.mcpName());
+        }
+        assertEquals(List.of(), mapped, "the 26.x table maps these, so they are not names it left out as more than one "
+                + "class: remove them from " + SKIP + " and regenerate forge-mcp-class-names-hosts.tsv");
+        for (String split : SPLITS) assertTrue(skip.contains(split), SKIP + " should list the split " + split);
     }
 
     @Test
@@ -255,9 +275,9 @@ class ForgeMcpClassNamesTest {
             String registered = transformer.getClassRedirects().get(row.mcpName());
             if (!expected.equals(registered)) changed.add(row.mcpName() + " -> " + registered);
         }
-        // The names MCP kept from 1.12.2: the 1.12.2 table maps them up to 1.21.1, these rows after.
+        // The rows the 26.x table leaves out, such as names MCP kept from 1.12.2, which the 1.12.2 table maps up to 1.21.1.
         if (!newHost) {
-            for (Forge_1_16_5_to_1_17.HostRow row : Forge_1_16_5_to_1_17.sharedWith1122()) {
+            for (Forge_1_16_5_to_1_17.HostRow row : Forge_1_16_5_to_1_17.rowsOutside26xTable()) {
                 String expected = row.target(host, loader);
                 if (expected == null) continue;
                 String registered = transformer.getClassRedirects().get(row.mcpName());
@@ -316,6 +336,55 @@ class ForgeMcpClassNamesTest {
         assertEquals(List.of(expected), owners);
     }
 
+    @ParameterizedTest(name = "{0} {1}: {2} -> {3}")
+    @CsvSource({
+            // 26.1 moved Util into net/minecraft/util, where MCP had it, so the 26.x table has no row for it.
+            "forge, 1.20.1, net/minecraft/util/Util, net/minecraft/Util",
+            "neoforge, 1.21.1, net/minecraft/util/Util$OS, net/minecraft/Util$OS",
+            "forge, 1.20.1, net/minecraft/advancements/criterion/ItemPredicate, "
+                    + "net/minecraft/advancements/critereon/ItemPredicate",
+            // 26.x has no PotionUtils; hosts up to 1.20.4 do.
+            "forge, 1.20.1, net/minecraft/potion/PotionUtils, net/minecraft/world/item/alchemy/PotionUtils",
+            "neoforge, 1.20.4, net/minecraft/potion/PotionUtils, net/minecraft/world/item/alchemy/PotionUtils",
+            // 1.21.11 has Util under the MCP name itself, so the name stays.
+            "neoforge, 1.21.11, net/minecraft/util/Util, net/minecraft/util/Util",
+            // The 26.x hosts never read the host table.
+            "neoforge, 26.3, net/minecraft/potion/PotionUtils, net/minecraft/potion/PotionUtils"})
+    @DisplayName("names the 26.x table leaves out move on older hosts that name their class otherwise")
+    void namesThe26xTableLeavesOutMove(String loader, String host, String mcpName, String expected) {
+        onHost(host);
+        McReflect.setForceForge(loader.equals("forge"));
+        McReflect.setForceNeoForge(loader.equals("neoforge"));
+        Forge_1_16_5_to_1_17.loadMcpClassNames(transformer);
+
+        transformer.setModSourceVersion("1.16.5");
+        assertEquals(expected, transformer.classRedirectForCurrentMod(mcpName));
+    }
+
+    @ParameterizedTest(name = "{0} {1}: {2} -> {3}")
+    @CsvSource({
+            // 1.19.3 removed WoodButtonBlock; the chain carries its last name to Retromod's rebuilt class from 1.19.4.
+            "forge, 1.20.1, net/minecraft/block/WoodButtonBlock, net/minecraft/world/level/block/WoodButtonBlock",
+            // Biome categories went in 1.19; only Forge has a bridge for them.
+            "forge, 1.21.1, net/minecraft/world/biome/Biome$Category, net/minecraft/world/level/biome/Biome$BiomeCategory",
+            "neoforge, 1.21.1, net/minecraft/world/biome/Biome$Category, net/minecraft/world/biome/Biome$Category",
+            // 1.20.5 gave PotionUtils' id to PotionContents, a rebuilt class. The PotionUtils bridge takes the last name
+            // on NeoForge from 1.20.5 and on Forge from 1.21, so Forge 1.20.5 and 1.20.6 leave the MCP name alone.
+            "neoforge, 1.21.1, net/minecraft/potion/PotionUtils, net/minecraft/world/item/alchemy/PotionUtils",
+            "forge, 1.20.5, net/minecraft/potion/PotionUtils, net/minecraft/potion/PotionUtils",
+            // BlockLootTables meant two classes from 1.19.3, so it has no row at all.
+            "forge, 1.18.2, net/minecraft/data/loot/BlockLootTables, net/minecraft/data/loot/BlockLootTables"})
+    @DisplayName("a removed or rebuilt class keeps its last name only where the shim chain carries it on")
+    void removedClassesKeepTheirLastNameWhereCarried(String loader, String host, String mcpName, String expected) {
+        onHost(host);
+        McReflect.setForceForge(loader.equals("forge"));
+        McReflect.setForceNeoForge(loader.equals("neoforge"));
+        Forge_1_16_5_to_1_17.loadMcpClassNames(transformer);
+
+        transformer.setModSourceVersion("1.16.5");
+        assertEquals(expected, transformer.classRedirectForCurrentMod(mcpName));
+    }
+
     // Every host the host table covers, oldest first.
     private static final List<String> OLDER_HOSTS = List.of("1.17", "1.17.1", "1.18", "1.18.1", "1.18.2", "1.19",
             "1.19.1", "1.19.2", "1.19.3", "1.19.4", "1.20", "1.20.1", "1.20.2", "1.20.3", "1.20.4", "1.20.5", "1.20.6",
@@ -358,6 +427,20 @@ class ForgeMcpClassNamesTest {
         }
         assertEquals(List.of(), stale, "no other registration maps these names on " + host + " any more: remove them from "
                 + TAKEN + " and regenerate forge-mcp-class-names-hosts.tsv");
+        // A carried row's last name must still be one a registration takes on, or the name lands on no class.
+        List<String> uncarried = new ArrayList<>();
+        for (String line : Files.readAllLines(CARRIED)) {
+            String[] entry = line.split("\t");
+            if (line.startsWith("#") || entry.length < 3 || !entry[1].equals(host) || !entry[2].equals(loader)) continue;
+            // An entry whose bridge registers only after reading the host's classes, which a test has not.
+            if (entry.length > 3 && entry[3].equals("host")) continue;
+            // NeoForge starts at 1.20.1; before that the probe took Forge's result for both loaders.
+            if (loader.equals("neoforge") && RetromodVersion.mcVersionExceeds("1.20.1", host)) continue;
+            String lastName = Forge_1_16_5_to_1_17.olderHostTarget(entry[0], host);
+            if (lastName == null || !mappedElsewhere.contains(lastName)) uncarried.add(entry[0] + " -> " + lastName);
+        }
+        assertEquals(List.of(), uncarried, "no registration carries these last names on " + host + " any more: remove them "
+                + "from " + CARRIED + " and regenerate forge-mcp-class-names-hosts.tsv");
     }
 
     @ParameterizedTest(name = "a mod for {0}: bridged {1}")

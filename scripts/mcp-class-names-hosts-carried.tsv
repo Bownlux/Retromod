@@ -1,0 +1,1357 @@
+# Where Retromod's shim chain takes the last name of a class 1.17 to 1.21.11 removed or rebuilt on to a class of the
+# host, for the MCP names forge-mcp-class-names.tsv leaves out: forge-mcp-class-names-hosts.tsv uses that last name only
+# on these hosts and loaders, and leaves the MCP name alone on the others. Found with the same probe as
+# mcp-class-names-hosts-unresolved.tsv, translated with a CLI built from the table without this list, and read back
+# against each host's Mojang names (JOML and Retromod's own classes count as classes). Each host was probed without
+# host jars, and again with --host-jar: Forge's 1.20.1 jars and NeoForge's 1.21.1 and 1.21.11 jars, which decide for
+# their hosts, and for every other host from 1.20 the vanilla client jar renamed to Mojang's names, which can only add
+# a row, since a bridge that checks a loader's own class stays off there. A fourth column, host, marks a row only a
+# host jar showed: its bridge reads the host's classes, which a unit test does not have.
+# MCP_NAME	HOST	LOADER	[host]
+com/mojang/blaze3d/systems/IRenderCall	1.21.11	forge
+com/mojang/blaze3d/systems/IRenderCall	1.21.11	neoforge
+net/minecraft/advancements/criterion/CriterionInstance	1.20.3	neoforge
+net/minecraft/advancements/criterion/CriterionInstance	1.20.4	neoforge
+net/minecraft/advancements/criterion/CriterionInstance	1.20.5	neoforge
+net/minecraft/advancements/criterion/CriterionInstance	1.20.6	neoforge
+net/minecraft/advancements/criterion/CriterionInstance	1.21	forge
+net/minecraft/advancements/criterion/CriterionInstance	1.21	neoforge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.1	forge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.1	neoforge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.2	forge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.2	neoforge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.3	forge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.3	neoforge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.4	forge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.4	neoforge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.5	forge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.5	neoforge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.6	forge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.6	neoforge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.7	forge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.7	neoforge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.8	forge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.8	neoforge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.9	forge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.9	neoforge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.10	forge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.10	neoforge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.11	forge
+net/minecraft/advancements/criterion/CriterionInstance	1.21.11	neoforge
+net/minecraft/block/GravelBlock	1.20.3	neoforge
+net/minecraft/block/GravelBlock	1.20.4	neoforge
+net/minecraft/block/GravelBlock	1.20.5	neoforge
+net/minecraft/block/GravelBlock	1.20.6	neoforge
+net/minecraft/block/GravelBlock	1.21	forge
+net/minecraft/block/GravelBlock	1.21	neoforge
+net/minecraft/block/GravelBlock	1.21.1	forge
+net/minecraft/block/GravelBlock	1.21.1	neoforge
+net/minecraft/block/GravelBlock	1.21.2	forge
+net/minecraft/block/GravelBlock	1.21.2	neoforge
+net/minecraft/block/GravelBlock	1.21.3	forge
+net/minecraft/block/GravelBlock	1.21.3	neoforge
+net/minecraft/block/GravelBlock	1.21.4	forge
+net/minecraft/block/GravelBlock	1.21.4	neoforge
+net/minecraft/block/GravelBlock	1.21.5	forge
+net/minecraft/block/GravelBlock	1.21.5	neoforge
+net/minecraft/block/GravelBlock	1.21.6	forge
+net/minecraft/block/GravelBlock	1.21.6	neoforge
+net/minecraft/block/GravelBlock	1.21.7	forge
+net/minecraft/block/GravelBlock	1.21.7	neoforge
+net/minecraft/block/GravelBlock	1.21.8	forge
+net/minecraft/block/GravelBlock	1.21.8	neoforge
+net/minecraft/block/GravelBlock	1.21.9	forge
+net/minecraft/block/GravelBlock	1.21.9	neoforge
+net/minecraft/block/GravelBlock	1.21.10	forge
+net/minecraft/block/GravelBlock	1.21.10	neoforge
+net/minecraft/block/GravelBlock	1.21.11	forge
+net/minecraft/block/GravelBlock	1.21.11	neoforge
+net/minecraft/block/StoneButtonBlock	1.19.4	forge
+net/minecraft/block/StoneButtonBlock	1.19.4	neoforge
+net/minecraft/block/StoneButtonBlock	1.20	forge
+net/minecraft/block/StoneButtonBlock	1.20	neoforge
+net/minecraft/block/StoneButtonBlock	1.20.1	forge
+net/minecraft/block/StoneButtonBlock	1.20.1	neoforge
+net/minecraft/block/StoneButtonBlock	1.20.2	forge
+net/minecraft/block/StoneButtonBlock	1.20.2	neoforge
+net/minecraft/block/StoneButtonBlock	1.20.3	forge
+net/minecraft/block/StoneButtonBlock	1.20.3	neoforge
+net/minecraft/block/StoneButtonBlock	1.20.4	forge
+net/minecraft/block/StoneButtonBlock	1.20.4	neoforge
+net/minecraft/block/StoneButtonBlock	1.20.5	forge
+net/minecraft/block/StoneButtonBlock	1.20.5	neoforge
+net/minecraft/block/StoneButtonBlock	1.20.6	forge
+net/minecraft/block/StoneButtonBlock	1.20.6	neoforge
+net/minecraft/block/StoneButtonBlock	1.21	forge
+net/minecraft/block/StoneButtonBlock	1.21	neoforge
+net/minecraft/block/StoneButtonBlock	1.21.1	forge
+net/minecraft/block/StoneButtonBlock	1.21.1	neoforge
+net/minecraft/block/StoneButtonBlock	1.21.2	forge
+net/minecraft/block/StoneButtonBlock	1.21.2	neoforge
+net/minecraft/block/StoneButtonBlock	1.21.3	forge
+net/minecraft/block/StoneButtonBlock	1.21.3	neoforge
+net/minecraft/block/StoneButtonBlock	1.21.4	forge
+net/minecraft/block/StoneButtonBlock	1.21.4	neoforge
+net/minecraft/block/StoneButtonBlock	1.21.5	forge
+net/minecraft/block/StoneButtonBlock	1.21.5	neoforge
+net/minecraft/block/StoneButtonBlock	1.21.6	forge
+net/minecraft/block/StoneButtonBlock	1.21.6	neoforge
+net/minecraft/block/StoneButtonBlock	1.21.7	forge
+net/minecraft/block/StoneButtonBlock	1.21.7	neoforge
+net/minecraft/block/StoneButtonBlock	1.21.8	forge
+net/minecraft/block/StoneButtonBlock	1.21.8	neoforge
+net/minecraft/block/StoneButtonBlock	1.21.9	forge
+net/minecraft/block/StoneButtonBlock	1.21.9	neoforge
+net/minecraft/block/StoneButtonBlock	1.21.10	forge
+net/minecraft/block/StoneButtonBlock	1.21.10	neoforge
+net/minecraft/block/StoneButtonBlock	1.21.11	forge
+net/minecraft/block/StoneButtonBlock	1.21.11	neoforge
+net/minecraft/block/WoodButtonBlock	1.19.4	forge
+net/minecraft/block/WoodButtonBlock	1.19.4	neoforge
+net/minecraft/block/WoodButtonBlock	1.20	forge
+net/minecraft/block/WoodButtonBlock	1.20	neoforge
+net/minecraft/block/WoodButtonBlock	1.20.1	forge
+net/minecraft/block/WoodButtonBlock	1.20.1	neoforge
+net/minecraft/block/WoodButtonBlock	1.20.2	forge
+net/minecraft/block/WoodButtonBlock	1.20.2	neoforge
+net/minecraft/block/WoodButtonBlock	1.20.3	forge
+net/minecraft/block/WoodButtonBlock	1.20.3	neoforge
+net/minecraft/block/WoodButtonBlock	1.20.4	forge
+net/minecraft/block/WoodButtonBlock	1.20.4	neoforge
+net/minecraft/block/WoodButtonBlock	1.20.5	forge
+net/minecraft/block/WoodButtonBlock	1.20.5	neoforge
+net/minecraft/block/WoodButtonBlock	1.20.6	forge
+net/minecraft/block/WoodButtonBlock	1.20.6	neoforge
+net/minecraft/block/WoodButtonBlock	1.21	forge
+net/minecraft/block/WoodButtonBlock	1.21	neoforge
+net/minecraft/block/WoodButtonBlock	1.21.1	forge
+net/minecraft/block/WoodButtonBlock	1.21.1	neoforge
+net/minecraft/block/WoodButtonBlock	1.21.2	forge
+net/minecraft/block/WoodButtonBlock	1.21.2	neoforge
+net/minecraft/block/WoodButtonBlock	1.21.3	forge
+net/minecraft/block/WoodButtonBlock	1.21.3	neoforge
+net/minecraft/block/WoodButtonBlock	1.21.4	forge
+net/minecraft/block/WoodButtonBlock	1.21.4	neoforge
+net/minecraft/block/WoodButtonBlock	1.21.5	forge
+net/minecraft/block/WoodButtonBlock	1.21.5	neoforge
+net/minecraft/block/WoodButtonBlock	1.21.6	forge
+net/minecraft/block/WoodButtonBlock	1.21.6	neoforge
+net/minecraft/block/WoodButtonBlock	1.21.7	forge
+net/minecraft/block/WoodButtonBlock	1.21.7	neoforge
+net/minecraft/block/WoodButtonBlock	1.21.8	forge
+net/minecraft/block/WoodButtonBlock	1.21.8	neoforge
+net/minecraft/block/WoodButtonBlock	1.21.9	forge
+net/minecraft/block/WoodButtonBlock	1.21.9	neoforge
+net/minecraft/block/WoodButtonBlock	1.21.10	forge
+net/minecraft/block/WoodButtonBlock	1.21.10	neoforge
+net/minecraft/block/WoodButtonBlock	1.21.11	forge
+net/minecraft/block/WoodButtonBlock	1.21.11	neoforge
+net/minecraft/block/trees/AcaciaTree	1.20.3	neoforge
+net/minecraft/block/trees/AcaciaTree	1.20.4	neoforge
+net/minecraft/block/trees/AcaciaTree	1.20.5	neoforge
+net/minecraft/block/trees/AcaciaTree	1.20.6	neoforge
+net/minecraft/block/trees/AcaciaTree	1.21	forge
+net/minecraft/block/trees/AcaciaTree	1.21	neoforge
+net/minecraft/block/trees/AcaciaTree	1.21.1	forge
+net/minecraft/block/trees/AcaciaTree	1.21.1	neoforge
+net/minecraft/block/trees/AcaciaTree	1.21.2	forge
+net/minecraft/block/trees/AcaciaTree	1.21.2	neoforge
+net/minecraft/block/trees/AcaciaTree	1.21.3	forge
+net/minecraft/block/trees/AcaciaTree	1.21.3	neoforge
+net/minecraft/block/trees/AcaciaTree	1.21.4	forge
+net/minecraft/block/trees/AcaciaTree	1.21.4	neoforge
+net/minecraft/block/trees/AcaciaTree	1.21.5	forge
+net/minecraft/block/trees/AcaciaTree	1.21.5	neoforge
+net/minecraft/block/trees/AcaciaTree	1.21.6	forge
+net/minecraft/block/trees/AcaciaTree	1.21.6	neoforge
+net/minecraft/block/trees/AcaciaTree	1.21.7	forge
+net/minecraft/block/trees/AcaciaTree	1.21.7	neoforge
+net/minecraft/block/trees/AcaciaTree	1.21.8	forge
+net/minecraft/block/trees/AcaciaTree	1.21.8	neoforge
+net/minecraft/block/trees/AcaciaTree	1.21.9	forge
+net/minecraft/block/trees/AcaciaTree	1.21.9	neoforge
+net/minecraft/block/trees/AcaciaTree	1.21.10	forge
+net/minecraft/block/trees/AcaciaTree	1.21.10	neoforge
+net/minecraft/block/trees/AcaciaTree	1.21.11	forge
+net/minecraft/block/trees/AcaciaTree	1.21.11	neoforge
+net/minecraft/block/trees/BigTree	1.20.3	neoforge
+net/minecraft/block/trees/BigTree	1.20.4	neoforge
+net/minecraft/block/trees/BigTree	1.20.5	neoforge
+net/minecraft/block/trees/BigTree	1.20.6	neoforge
+net/minecraft/block/trees/BigTree	1.21	forge
+net/minecraft/block/trees/BigTree	1.21	neoforge
+net/minecraft/block/trees/BigTree	1.21.1	forge
+net/minecraft/block/trees/BigTree	1.21.1	neoforge
+net/minecraft/block/trees/BigTree	1.21.2	forge
+net/minecraft/block/trees/BigTree	1.21.2	neoforge
+net/minecraft/block/trees/BigTree	1.21.3	forge
+net/minecraft/block/trees/BigTree	1.21.3	neoforge
+net/minecraft/block/trees/BigTree	1.21.4	forge
+net/minecraft/block/trees/BigTree	1.21.4	neoforge
+net/minecraft/block/trees/BigTree	1.21.5	forge
+net/minecraft/block/trees/BigTree	1.21.5	neoforge
+net/minecraft/block/trees/BigTree	1.21.6	forge
+net/minecraft/block/trees/BigTree	1.21.6	neoforge
+net/minecraft/block/trees/BigTree	1.21.7	forge
+net/minecraft/block/trees/BigTree	1.21.7	neoforge
+net/minecraft/block/trees/BigTree	1.21.8	forge
+net/minecraft/block/trees/BigTree	1.21.8	neoforge
+net/minecraft/block/trees/BigTree	1.21.9	forge
+net/minecraft/block/trees/BigTree	1.21.9	neoforge
+net/minecraft/block/trees/BigTree	1.21.10	forge
+net/minecraft/block/trees/BigTree	1.21.10	neoforge
+net/minecraft/block/trees/BigTree	1.21.11	forge
+net/minecraft/block/trees/BigTree	1.21.11	neoforge
+net/minecraft/block/trees/BirchTree	1.20.3	neoforge
+net/minecraft/block/trees/BirchTree	1.20.4	neoforge
+net/minecraft/block/trees/BirchTree	1.20.5	neoforge
+net/minecraft/block/trees/BirchTree	1.20.6	neoforge
+net/minecraft/block/trees/BirchTree	1.21	forge
+net/minecraft/block/trees/BirchTree	1.21	neoforge
+net/minecraft/block/trees/BirchTree	1.21.1	forge
+net/minecraft/block/trees/BirchTree	1.21.1	neoforge
+net/minecraft/block/trees/BirchTree	1.21.2	forge
+net/minecraft/block/trees/BirchTree	1.21.2	neoforge
+net/minecraft/block/trees/BirchTree	1.21.3	forge
+net/minecraft/block/trees/BirchTree	1.21.3	neoforge
+net/minecraft/block/trees/BirchTree	1.21.4	forge
+net/minecraft/block/trees/BirchTree	1.21.4	neoforge
+net/minecraft/block/trees/BirchTree	1.21.5	forge
+net/minecraft/block/trees/BirchTree	1.21.5	neoforge
+net/minecraft/block/trees/BirchTree	1.21.6	forge
+net/minecraft/block/trees/BirchTree	1.21.6	neoforge
+net/minecraft/block/trees/BirchTree	1.21.7	forge
+net/minecraft/block/trees/BirchTree	1.21.7	neoforge
+net/minecraft/block/trees/BirchTree	1.21.8	forge
+net/minecraft/block/trees/BirchTree	1.21.8	neoforge
+net/minecraft/block/trees/BirchTree	1.21.9	forge
+net/minecraft/block/trees/BirchTree	1.21.9	neoforge
+net/minecraft/block/trees/BirchTree	1.21.10	forge
+net/minecraft/block/trees/BirchTree	1.21.10	neoforge
+net/minecraft/block/trees/BirchTree	1.21.11	forge
+net/minecraft/block/trees/BirchTree	1.21.11	neoforge
+net/minecraft/block/trees/DarkOakTree	1.20.3	neoforge
+net/minecraft/block/trees/DarkOakTree	1.20.4	neoforge
+net/minecraft/block/trees/DarkOakTree	1.20.5	neoforge
+net/minecraft/block/trees/DarkOakTree	1.20.6	neoforge
+net/minecraft/block/trees/DarkOakTree	1.21	forge
+net/minecraft/block/trees/DarkOakTree	1.21	neoforge
+net/minecraft/block/trees/DarkOakTree	1.21.1	forge
+net/minecraft/block/trees/DarkOakTree	1.21.1	neoforge
+net/minecraft/block/trees/DarkOakTree	1.21.2	forge
+net/minecraft/block/trees/DarkOakTree	1.21.2	neoforge
+net/minecraft/block/trees/DarkOakTree	1.21.3	forge
+net/minecraft/block/trees/DarkOakTree	1.21.3	neoforge
+net/minecraft/block/trees/DarkOakTree	1.21.4	forge
+net/minecraft/block/trees/DarkOakTree	1.21.4	neoforge
+net/minecraft/block/trees/DarkOakTree	1.21.5	forge
+net/minecraft/block/trees/DarkOakTree	1.21.5	neoforge
+net/minecraft/block/trees/DarkOakTree	1.21.6	forge
+net/minecraft/block/trees/DarkOakTree	1.21.6	neoforge
+net/minecraft/block/trees/DarkOakTree	1.21.7	forge
+net/minecraft/block/trees/DarkOakTree	1.21.7	neoforge
+net/minecraft/block/trees/DarkOakTree	1.21.8	forge
+net/minecraft/block/trees/DarkOakTree	1.21.8	neoforge
+net/minecraft/block/trees/DarkOakTree	1.21.9	forge
+net/minecraft/block/trees/DarkOakTree	1.21.9	neoforge
+net/minecraft/block/trees/DarkOakTree	1.21.10	forge
+net/minecraft/block/trees/DarkOakTree	1.21.10	neoforge
+net/minecraft/block/trees/DarkOakTree	1.21.11	forge
+net/minecraft/block/trees/DarkOakTree	1.21.11	neoforge
+net/minecraft/block/trees/JungleTree	1.20.3	neoforge
+net/minecraft/block/trees/JungleTree	1.20.4	neoforge
+net/minecraft/block/trees/JungleTree	1.20.5	neoforge
+net/minecraft/block/trees/JungleTree	1.20.6	neoforge
+net/minecraft/block/trees/JungleTree	1.21	forge
+net/minecraft/block/trees/JungleTree	1.21	neoforge
+net/minecraft/block/trees/JungleTree	1.21.1	forge
+net/minecraft/block/trees/JungleTree	1.21.1	neoforge
+net/minecraft/block/trees/JungleTree	1.21.2	forge
+net/minecraft/block/trees/JungleTree	1.21.2	neoforge
+net/minecraft/block/trees/JungleTree	1.21.3	forge
+net/minecraft/block/trees/JungleTree	1.21.3	neoforge
+net/minecraft/block/trees/JungleTree	1.21.4	forge
+net/minecraft/block/trees/JungleTree	1.21.4	neoforge
+net/minecraft/block/trees/JungleTree	1.21.5	forge
+net/minecraft/block/trees/JungleTree	1.21.5	neoforge
+net/minecraft/block/trees/JungleTree	1.21.6	forge
+net/minecraft/block/trees/JungleTree	1.21.6	neoforge
+net/minecraft/block/trees/JungleTree	1.21.7	forge
+net/minecraft/block/trees/JungleTree	1.21.7	neoforge
+net/minecraft/block/trees/JungleTree	1.21.8	forge
+net/minecraft/block/trees/JungleTree	1.21.8	neoforge
+net/minecraft/block/trees/JungleTree	1.21.9	forge
+net/minecraft/block/trees/JungleTree	1.21.9	neoforge
+net/minecraft/block/trees/JungleTree	1.21.10	forge
+net/minecraft/block/trees/JungleTree	1.21.10	neoforge
+net/minecraft/block/trees/JungleTree	1.21.11	forge
+net/minecraft/block/trees/JungleTree	1.21.11	neoforge
+net/minecraft/block/trees/OakTree	1.20.3	neoforge
+net/minecraft/block/trees/OakTree	1.20.4	neoforge
+net/minecraft/block/trees/OakTree	1.20.5	neoforge
+net/minecraft/block/trees/OakTree	1.20.6	neoforge
+net/minecraft/block/trees/OakTree	1.21	forge
+net/minecraft/block/trees/OakTree	1.21	neoforge
+net/minecraft/block/trees/OakTree	1.21.1	forge
+net/minecraft/block/trees/OakTree	1.21.1	neoforge
+net/minecraft/block/trees/OakTree	1.21.2	forge
+net/minecraft/block/trees/OakTree	1.21.2	neoforge
+net/minecraft/block/trees/OakTree	1.21.3	forge
+net/minecraft/block/trees/OakTree	1.21.3	neoforge
+net/minecraft/block/trees/OakTree	1.21.4	forge
+net/minecraft/block/trees/OakTree	1.21.4	neoforge
+net/minecraft/block/trees/OakTree	1.21.5	forge
+net/minecraft/block/trees/OakTree	1.21.5	neoforge
+net/minecraft/block/trees/OakTree	1.21.6	forge
+net/minecraft/block/trees/OakTree	1.21.6	neoforge
+net/minecraft/block/trees/OakTree	1.21.7	forge
+net/minecraft/block/trees/OakTree	1.21.7	neoforge
+net/minecraft/block/trees/OakTree	1.21.8	forge
+net/minecraft/block/trees/OakTree	1.21.8	neoforge
+net/minecraft/block/trees/OakTree	1.21.9	forge
+net/minecraft/block/trees/OakTree	1.21.9	neoforge
+net/minecraft/block/trees/OakTree	1.21.10	forge
+net/minecraft/block/trees/OakTree	1.21.10	neoforge
+net/minecraft/block/trees/OakTree	1.21.11	forge
+net/minecraft/block/trees/OakTree	1.21.11	neoforge
+net/minecraft/block/trees/SpruceTree	1.20.3	neoforge
+net/minecraft/block/trees/SpruceTree	1.20.4	neoforge
+net/minecraft/block/trees/SpruceTree	1.20.5	neoforge
+net/minecraft/block/trees/SpruceTree	1.20.6	neoforge
+net/minecraft/block/trees/SpruceTree	1.21	forge
+net/minecraft/block/trees/SpruceTree	1.21	neoforge
+net/minecraft/block/trees/SpruceTree	1.21.1	forge
+net/minecraft/block/trees/SpruceTree	1.21.1	neoforge
+net/minecraft/block/trees/SpruceTree	1.21.2	forge
+net/minecraft/block/trees/SpruceTree	1.21.2	neoforge
+net/minecraft/block/trees/SpruceTree	1.21.3	forge
+net/minecraft/block/trees/SpruceTree	1.21.3	neoforge
+net/minecraft/block/trees/SpruceTree	1.21.4	forge
+net/minecraft/block/trees/SpruceTree	1.21.4	neoforge
+net/minecraft/block/trees/SpruceTree	1.21.5	forge
+net/minecraft/block/trees/SpruceTree	1.21.5	neoforge
+net/minecraft/block/trees/SpruceTree	1.21.6	forge
+net/minecraft/block/trees/SpruceTree	1.21.6	neoforge
+net/minecraft/block/trees/SpruceTree	1.21.7	forge
+net/minecraft/block/trees/SpruceTree	1.21.7	neoforge
+net/minecraft/block/trees/SpruceTree	1.21.8	forge
+net/minecraft/block/trees/SpruceTree	1.21.8	neoforge
+net/minecraft/block/trees/SpruceTree	1.21.9	forge
+net/minecraft/block/trees/SpruceTree	1.21.9	neoforge
+net/minecraft/block/trees/SpruceTree	1.21.10	forge
+net/minecraft/block/trees/SpruceTree	1.21.10	neoforge
+net/minecraft/block/trees/SpruceTree	1.21.11	forge
+net/minecraft/block/trees/SpruceTree	1.21.11	neoforge
+net/minecraft/block/trees/Tree	1.20.3	neoforge
+net/minecraft/block/trees/Tree	1.20.4	neoforge
+net/minecraft/block/trees/Tree	1.20.5	neoforge
+net/minecraft/block/trees/Tree	1.20.6	neoforge
+net/minecraft/block/trees/Tree	1.21	forge
+net/minecraft/block/trees/Tree	1.21	neoforge
+net/minecraft/block/trees/Tree	1.21.1	forge
+net/minecraft/block/trees/Tree	1.21.1	neoforge
+net/minecraft/block/trees/Tree	1.21.2	forge
+net/minecraft/block/trees/Tree	1.21.2	neoforge
+net/minecraft/block/trees/Tree	1.21.3	forge
+net/minecraft/block/trees/Tree	1.21.3	neoforge
+net/minecraft/block/trees/Tree	1.21.4	forge
+net/minecraft/block/trees/Tree	1.21.4	neoforge
+net/minecraft/block/trees/Tree	1.21.5	forge
+net/minecraft/block/trees/Tree	1.21.5	neoforge
+net/minecraft/block/trees/Tree	1.21.6	forge
+net/minecraft/block/trees/Tree	1.21.6	neoforge
+net/minecraft/block/trees/Tree	1.21.7	forge
+net/minecraft/block/trees/Tree	1.21.7	neoforge
+net/minecraft/block/trees/Tree	1.21.8	forge
+net/minecraft/block/trees/Tree	1.21.8	neoforge
+net/minecraft/block/trees/Tree	1.21.9	forge
+net/minecraft/block/trees/Tree	1.21.9	neoforge
+net/minecraft/block/trees/Tree	1.21.10	forge
+net/minecraft/block/trees/Tree	1.21.10	neoforge
+net/minecraft/block/trees/Tree	1.21.11	forge
+net/minecraft/block/trees/Tree	1.21.11	neoforge
+net/minecraft/client/audio/OggAudioStream	1.20.5	neoforge	host
+net/minecraft/client/audio/OggAudioStream	1.20.6	neoforge	host
+net/minecraft/client/audio/OggAudioStream	1.21	forge	host
+net/minecraft/client/audio/OggAudioStream	1.21	neoforge	host
+net/minecraft/client/audio/OggAudioStream	1.21.1	forge	host
+net/minecraft/client/audio/OggAudioStream	1.21.1	neoforge	host
+net/minecraft/client/audio/OggAudioStream	1.21.2	forge	host
+net/minecraft/client/audio/OggAudioStream	1.21.2	neoforge	host
+net/minecraft/client/audio/OggAudioStream	1.21.3	forge	host
+net/minecraft/client/audio/OggAudioStream	1.21.3	neoforge	host
+net/minecraft/client/audio/OggAudioStream	1.21.4	forge	host
+net/minecraft/client/audio/OggAudioStream	1.21.4	neoforge	host
+net/minecraft/client/audio/OggAudioStream	1.21.5	forge	host
+net/minecraft/client/audio/OggAudioStream	1.21.5	neoforge	host
+net/minecraft/client/audio/OggAudioStream	1.21.6	forge	host
+net/minecraft/client/audio/OggAudioStream	1.21.6	neoforge	host
+net/minecraft/client/audio/OggAudioStream	1.21.7	forge	host
+net/minecraft/client/audio/OggAudioStream	1.21.7	neoforge	host
+net/minecraft/client/audio/OggAudioStream	1.21.8	forge	host
+net/minecraft/client/audio/OggAudioStream	1.21.8	neoforge	host
+net/minecraft/client/audio/OggAudioStream	1.21.9	forge	host
+net/minecraft/client/audio/OggAudioStream	1.21.9	neoforge	host
+net/minecraft/client/audio/OggAudioStream	1.21.10	forge	host
+net/minecraft/client/audio/OggAudioStream	1.21.10	neoforge	host
+net/minecraft/client/audio/OggAudioStream	1.21.11	forge	host
+net/minecraft/client/audio/OggAudioStream	1.21.11	neoforge	host
+net/minecraft/client/renderer/RenderState	1.21.11	forge
+net/minecraft/client/renderer/RenderState	1.21.11	neoforge
+net/minecraft/client/renderer/RenderState$BooleanState	1.21.11	forge
+net/minecraft/client/renderer/RenderState$BooleanState	1.21.11	neoforge
+net/minecraft/client/renderer/RenderState$CullState	1.21.11	forge
+net/minecraft/client/renderer/RenderState$CullState	1.21.11	neoforge
+net/minecraft/client/renderer/RenderState$DepthTestState	1.21.11	forge
+net/minecraft/client/renderer/RenderState$DepthTestState	1.21.11	neoforge
+net/minecraft/client/renderer/RenderState$LayerState	1.21.11	forge
+net/minecraft/client/renderer/RenderState$LayerState	1.21.11	neoforge
+net/minecraft/client/renderer/RenderState$LightmapState	1.21.11	forge
+net/minecraft/client/renderer/RenderState$LightmapState	1.21.11	neoforge
+net/minecraft/client/renderer/RenderState$LineState	1.21.11	forge
+net/minecraft/client/renderer/RenderState$LineState	1.21.11	neoforge
+net/minecraft/client/renderer/RenderState$OffsetTexturingState	1.21.11	forge
+net/minecraft/client/renderer/RenderState$OffsetTexturingState	1.21.11	neoforge
+net/minecraft/client/renderer/RenderState$OverlayState	1.21.11	forge
+net/minecraft/client/renderer/RenderState$OverlayState	1.21.11	neoforge
+net/minecraft/client/renderer/RenderState$TargetState	1.21.11	forge
+net/minecraft/client/renderer/RenderState$TargetState	1.21.11	neoforge
+net/minecraft/client/renderer/RenderState$TextureState	1.21.11	forge
+net/minecraft/client/renderer/RenderState$TextureState	1.21.11	neoforge
+net/minecraft/client/renderer/RenderState$TexturingState	1.21.11	forge
+net/minecraft/client/renderer/RenderState$TexturingState	1.21.11	neoforge
+net/minecraft/client/renderer/RenderState$TransparencyState	1.21.11	forge
+net/minecraft/client/renderer/RenderState$TransparencyState	1.21.11	neoforge
+net/minecraft/client/renderer/RenderState$WriteMaskState	1.21.11	forge
+net/minecraft/client/renderer/RenderState$WriteMaskState	1.21.11	neoforge
+net/minecraft/client/renderer/RenderType$State	1.21.11	forge
+net/minecraft/client/renderer/RenderType$State	1.21.11	neoforge
+net/minecraft/client/renderer/RenderType$State$Builder	1.21.11	forge
+net/minecraft/client/renderer/RenderType$State$Builder	1.21.11	neoforge
+net/minecraft/client/renderer/entity/model/AgeableModel	1.21.11	forge
+net/minecraft/client/renderer/entity/model/AgeableModel	1.21.11	neoforge
+net/minecraft/client/renderer/texture/SpriteUploader	1.21.11	forge
+net/minecraft/client/renderer/texture/SpriteUploader	1.21.11	neoforge
+net/minecraft/client/shader/ShaderDefault	1.21.5	forge
+net/minecraft/client/shader/ShaderDefault	1.21.5	neoforge
+net/minecraft/data/IFinishedBlockState	1.21.5	forge
+net/minecraft/data/IFinishedBlockState	1.21.5	neoforge
+net/minecraft/data/IFinishedBlockState	1.21.6	forge
+net/minecraft/data/IFinishedBlockState	1.21.6	neoforge
+net/minecraft/data/IFinishedBlockState	1.21.7	forge
+net/minecraft/data/IFinishedBlockState	1.21.7	neoforge
+net/minecraft/data/IFinishedBlockState	1.21.8	forge
+net/minecraft/data/IFinishedBlockState	1.21.8	neoforge
+net/minecraft/data/IFinishedBlockState	1.21.9	forge
+net/minecraft/data/IFinishedBlockState	1.21.9	neoforge
+net/minecraft/data/IFinishedBlockState	1.21.10	forge
+net/minecraft/data/IFinishedBlockState	1.21.10	neoforge
+net/minecraft/data/IFinishedBlockState	1.21.11	forge
+net/minecraft/data/IFinishedBlockState	1.21.11	neoforge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.20.5	neoforge	host
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.20.6	neoforge	host
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21	forge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21	neoforge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.1	forge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.1	neoforge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.2	forge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.2	neoforge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.3	forge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.3	neoforge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.4	forge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.4	neoforge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.5	forge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.5	neoforge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.6	forge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.6	neoforge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.7	forge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.7	neoforge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.8	forge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.8	neoforge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.9	forge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.9	neoforge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.10	forge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.10	neoforge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.11	forge
+net/minecraft/dispenser/ProjectileDispenseBehavior	1.21.11	neoforge
+net/minecraft/enchantment/EnchantmentType	1.21	neoforge
+net/minecraft/enchantment/EnchantmentType	1.21.1	neoforge
+net/minecraft/enchantment/EnchantmentType	1.21.2	neoforge
+net/minecraft/enchantment/EnchantmentType	1.21.3	neoforge
+net/minecraft/enchantment/EnchantmentType	1.21.4	neoforge
+net/minecraft/enchantment/EnchantmentType	1.21.5	neoforge
+net/minecraft/enchantment/EnchantmentType	1.21.6	neoforge
+net/minecraft/enchantment/EnchantmentType	1.21.7	neoforge
+net/minecraft/enchantment/EnchantmentType	1.21.8	neoforge
+net/minecraft/enchantment/EnchantmentType	1.21.9	neoforge
+net/minecraft/enchantment/EnchantmentType	1.21.10	neoforge
+net/minecraft/enchantment/EnchantmentType	1.21.11	neoforge
+net/minecraft/enchantment/IArmorVanishable	1.21.2	forge
+net/minecraft/enchantment/IArmorVanishable	1.21.2	neoforge
+net/minecraft/enchantment/IArmorVanishable	1.21.3	forge
+net/minecraft/enchantment/IArmorVanishable	1.21.3	neoforge
+net/minecraft/enchantment/IArmorVanishable	1.21.4	forge
+net/minecraft/enchantment/IArmorVanishable	1.21.4	neoforge
+net/minecraft/enchantment/IArmorVanishable	1.21.5	forge
+net/minecraft/enchantment/IArmorVanishable	1.21.5	neoforge
+net/minecraft/enchantment/IArmorVanishable	1.21.6	forge
+net/minecraft/enchantment/IArmorVanishable	1.21.6	neoforge
+net/minecraft/enchantment/IArmorVanishable	1.21.7	forge
+net/minecraft/enchantment/IArmorVanishable	1.21.7	neoforge
+net/minecraft/enchantment/IArmorVanishable	1.21.8	forge
+net/minecraft/enchantment/IArmorVanishable	1.21.8	neoforge
+net/minecraft/enchantment/IArmorVanishable	1.21.9	forge
+net/minecraft/enchantment/IArmorVanishable	1.21.9	neoforge
+net/minecraft/enchantment/IArmorVanishable	1.21.10	forge
+net/minecraft/enchantment/IArmorVanishable	1.21.10	neoforge
+net/minecraft/enchantment/IArmorVanishable	1.21.11	forge
+net/minecraft/enchantment/IArmorVanishable	1.21.11	neoforge
+net/minecraft/enchantment/IVanishable	1.20.5	neoforge
+net/minecraft/enchantment/IVanishable	1.20.6	neoforge
+net/minecraft/enchantment/IVanishable	1.21	forge
+net/minecraft/enchantment/IVanishable	1.21	neoforge
+net/minecraft/enchantment/IVanishable	1.21.1	forge
+net/minecraft/enchantment/IVanishable	1.21.1	neoforge
+net/minecraft/enchantment/IVanishable	1.21.2	forge
+net/minecraft/enchantment/IVanishable	1.21.2	neoforge
+net/minecraft/enchantment/IVanishable	1.21.3	forge
+net/minecraft/enchantment/IVanishable	1.21.3	neoforge
+net/minecraft/enchantment/IVanishable	1.21.4	forge
+net/minecraft/enchantment/IVanishable	1.21.4	neoforge
+net/minecraft/enchantment/IVanishable	1.21.5	forge
+net/minecraft/enchantment/IVanishable	1.21.5	neoforge
+net/minecraft/enchantment/IVanishable	1.21.6	forge
+net/minecraft/enchantment/IVanishable	1.21.6	neoforge
+net/minecraft/enchantment/IVanishable	1.21.7	forge
+net/minecraft/enchantment/IVanishable	1.21.7	neoforge
+net/minecraft/enchantment/IVanishable	1.21.8	forge
+net/minecraft/enchantment/IVanishable	1.21.8	neoforge
+net/minecraft/enchantment/IVanishable	1.21.9	forge
+net/minecraft/enchantment/IVanishable	1.21.9	neoforge
+net/minecraft/enchantment/IVanishable	1.21.10	forge
+net/minecraft/enchantment/IVanishable	1.21.10	neoforge
+net/minecraft/enchantment/IVanishable	1.21.11	forge
+net/minecraft/enchantment/IVanishable	1.21.11	neoforge
+net/minecraft/entity/CreatureAttribute	1.20.5	neoforge
+net/minecraft/entity/CreatureAttribute	1.20.6	neoforge
+net/minecraft/entity/CreatureAttribute	1.21	forge
+net/minecraft/entity/CreatureAttribute	1.21	neoforge
+net/minecraft/entity/CreatureAttribute	1.21.1	forge
+net/minecraft/entity/CreatureAttribute	1.21.1	neoforge
+net/minecraft/entity/CreatureAttribute	1.21.2	forge
+net/minecraft/entity/CreatureAttribute	1.21.2	neoforge
+net/minecraft/entity/CreatureAttribute	1.21.3	forge
+net/minecraft/entity/CreatureAttribute	1.21.3	neoforge
+net/minecraft/entity/CreatureAttribute	1.21.4	forge
+net/minecraft/entity/CreatureAttribute	1.21.4	neoforge
+net/minecraft/entity/CreatureAttribute	1.21.5	forge
+net/minecraft/entity/CreatureAttribute	1.21.5	neoforge
+net/minecraft/entity/CreatureAttribute	1.21.6	forge
+net/minecraft/entity/CreatureAttribute	1.21.6	neoforge
+net/minecraft/entity/CreatureAttribute	1.21.7	forge
+net/minecraft/entity/CreatureAttribute	1.21.7	neoforge
+net/minecraft/entity/CreatureAttribute	1.21.8	forge
+net/minecraft/entity/CreatureAttribute	1.21.8	neoforge
+net/minecraft/entity/CreatureAttribute	1.21.9	forge
+net/minecraft/entity/CreatureAttribute	1.21.9	neoforge
+net/minecraft/entity/CreatureAttribute	1.21.10	forge
+net/minecraft/entity/CreatureAttribute	1.21.10	neoforge
+net/minecraft/entity/CreatureAttribute	1.21.11	forge
+net/minecraft/entity/CreatureAttribute	1.21.11	neoforge
+net/minecraft/entity/FlyingEntity	1.21.11	forge
+net/minecraft/entity/FlyingEntity	1.21.11	neoforge
+net/minecraft/entity/IEquipable	1.21.11	forge
+net/minecraft/entity/IEquipable	1.21.11	neoforge
+net/minecraft/entity/item/BoatEntity$Type	1.21.2	forge
+net/minecraft/entity/item/BoatEntity$Type	1.21.2	neoforge
+net/minecraft/entity/item/BoatEntity$Type	1.21.3	forge
+net/minecraft/entity/item/BoatEntity$Type	1.21.3	neoforge
+net/minecraft/entity/item/BoatEntity$Type	1.21.4	forge
+net/minecraft/entity/item/BoatEntity$Type	1.21.4	neoforge
+net/minecraft/entity/item/BoatEntity$Type	1.21.5	forge
+net/minecraft/entity/item/BoatEntity$Type	1.21.5	neoforge
+net/minecraft/entity/item/BoatEntity$Type	1.21.6	forge
+net/minecraft/entity/item/BoatEntity$Type	1.21.6	neoforge
+net/minecraft/entity/item/BoatEntity$Type	1.21.7	forge
+net/minecraft/entity/item/BoatEntity$Type	1.21.7	neoforge
+net/minecraft/entity/item/BoatEntity$Type	1.21.8	forge
+net/minecraft/entity/item/BoatEntity$Type	1.21.8	neoforge
+net/minecraft/entity/item/BoatEntity$Type	1.21.9	forge
+net/minecraft/entity/item/BoatEntity$Type	1.21.9	neoforge
+net/minecraft/entity/item/BoatEntity$Type	1.21.10	forge
+net/minecraft/entity/item/BoatEntity$Type	1.21.10	neoforge
+net/minecraft/entity/item/BoatEntity$Type	1.21.11	forge
+net/minecraft/entity/item/BoatEntity$Type	1.21.11	neoforge
+net/minecraft/entity/item/PaintingType	1.19	forge
+net/minecraft/entity/item/PaintingType	1.19	neoforge
+net/minecraft/entity/item/PaintingType	1.19.1	forge
+net/minecraft/entity/item/PaintingType	1.19.1	neoforge
+net/minecraft/entity/item/PaintingType	1.19.2	forge
+net/minecraft/entity/item/PaintingType	1.19.2	neoforge
+net/minecraft/entity/item/PaintingType	1.19.3	forge
+net/minecraft/entity/item/PaintingType	1.19.3	neoforge
+net/minecraft/entity/item/PaintingType	1.19.4	forge
+net/minecraft/entity/item/PaintingType	1.19.4	neoforge
+net/minecraft/entity/item/PaintingType	1.20	forge
+net/minecraft/entity/item/PaintingType	1.20	neoforge
+net/minecraft/entity/item/PaintingType	1.20.1	forge
+net/minecraft/entity/item/PaintingType	1.20.2	forge
+net/minecraft/entity/item/PaintingType	1.20.3	forge
+net/minecraft/entity/item/PaintingType	1.20.4	forge
+net/minecraft/entity/item/PaintingType	1.20.5	forge
+net/minecraft/entity/item/PaintingType	1.20.6	forge
+net/minecraft/entity/item/PaintingType	1.21	forge
+net/minecraft/entity/item/PaintingType	1.21.1	forge
+net/minecraft/entity/item/PaintingType	1.21.2	forge
+net/minecraft/entity/item/PaintingType	1.21.3	forge
+net/minecraft/entity/item/PaintingType	1.21.4	forge
+net/minecraft/entity/item/PaintingType	1.21.5	forge
+net/minecraft/entity/item/PaintingType	1.21.6	forge
+net/minecraft/entity/item/PaintingType	1.21.7	forge
+net/minecraft/entity/item/PaintingType	1.21.8	forge
+net/minecraft/entity/item/PaintingType	1.21.9	forge
+net/minecraft/entity/item/PaintingType	1.21.10	forge
+net/minecraft/entity/item/PaintingType	1.21.11	forge
+net/minecraft/item/AbstractMapItem	1.21.2	forge
+net/minecraft/item/AbstractMapItem	1.21.2	neoforge
+net/minecraft/item/AbstractMapItem	1.21.3	forge
+net/minecraft/item/AbstractMapItem	1.21.3	neoforge
+net/minecraft/item/AbstractMapItem	1.21.4	forge
+net/minecraft/item/AbstractMapItem	1.21.4	neoforge
+net/minecraft/item/AbstractMapItem	1.21.5	forge
+net/minecraft/item/AbstractMapItem	1.21.5	neoforge
+net/minecraft/item/AbstractMapItem	1.21.6	forge
+net/minecraft/item/AbstractMapItem	1.21.6	neoforge
+net/minecraft/item/AbstractMapItem	1.21.7	forge
+net/minecraft/item/AbstractMapItem	1.21.7	neoforge
+net/minecraft/item/AbstractMapItem	1.21.8	forge
+net/minecraft/item/AbstractMapItem	1.21.8	neoforge
+net/minecraft/item/AbstractMapItem	1.21.9	forge
+net/minecraft/item/AbstractMapItem	1.21.9	neoforge
+net/minecraft/item/AbstractMapItem	1.21.10	forge
+net/minecraft/item/AbstractMapItem	1.21.10	neoforge
+net/minecraft/item/AbstractMapItem	1.21.11	forge
+net/minecraft/item/AbstractMapItem	1.21.11	neoforge
+net/minecraft/item/ArmorItem	1.21.5	forge
+net/minecraft/item/ArmorItem	1.21.5	neoforge
+net/minecraft/item/ArmorItem	1.21.6	forge
+net/minecraft/item/ArmorItem	1.21.6	neoforge
+net/minecraft/item/ArmorItem	1.21.7	forge
+net/minecraft/item/ArmorItem	1.21.7	neoforge
+net/minecraft/item/ArmorItem	1.21.8	forge
+net/minecraft/item/ArmorItem	1.21.8	neoforge
+net/minecraft/item/ArmorItem	1.21.9	forge
+net/minecraft/item/ArmorItem	1.21.9	neoforge
+net/minecraft/item/ArmorItem	1.21.10	forge
+net/minecraft/item/ArmorItem	1.21.10	neoforge
+net/minecraft/item/ArmorItem	1.21.11	forge
+net/minecraft/item/ArmorItem	1.21.11	neoforge
+net/minecraft/item/BannerPatternItem	1.21.5	forge
+net/minecraft/item/BannerPatternItem	1.21.5	neoforge
+net/minecraft/item/BannerPatternItem	1.21.6	forge
+net/minecraft/item/BannerPatternItem	1.21.6	neoforge
+net/minecraft/item/BannerPatternItem	1.21.7	forge
+net/minecraft/item/BannerPatternItem	1.21.7	neoforge
+net/minecraft/item/BannerPatternItem	1.21.8	forge
+net/minecraft/item/BannerPatternItem	1.21.8	neoforge
+net/minecraft/item/BannerPatternItem	1.21.9	forge
+net/minecraft/item/BannerPatternItem	1.21.9	neoforge
+net/minecraft/item/BannerPatternItem	1.21.10	forge
+net/minecraft/item/BannerPatternItem	1.21.10	neoforge
+net/minecraft/item/BannerPatternItem	1.21.11	forge
+net/minecraft/item/BannerPatternItem	1.21.11	neoforge
+net/minecraft/item/BookItem	1.21.2	forge
+net/minecraft/item/BookItem	1.21.2	neoforge
+net/minecraft/item/BookItem	1.21.3	forge
+net/minecraft/item/BookItem	1.21.3	neoforge
+net/minecraft/item/BookItem	1.21.4	forge
+net/minecraft/item/BookItem	1.21.4	neoforge
+net/minecraft/item/BookItem	1.21.5	forge
+net/minecraft/item/BookItem	1.21.5	neoforge
+net/minecraft/item/BookItem	1.21.6	forge
+net/minecraft/item/BookItem	1.21.6	neoforge
+net/minecraft/item/BookItem	1.21.7	forge
+net/minecraft/item/BookItem	1.21.7	neoforge
+net/minecraft/item/BookItem	1.21.8	forge
+net/minecraft/item/BookItem	1.21.8	neoforge
+net/minecraft/item/BookItem	1.21.9	forge
+net/minecraft/item/BookItem	1.21.9	neoforge
+net/minecraft/item/BookItem	1.21.10	forge
+net/minecraft/item/BookItem	1.21.10	neoforge
+net/minecraft/item/BookItem	1.21.11	forge
+net/minecraft/item/BookItem	1.21.11	neoforge
+net/minecraft/item/ChorusFruitItem	1.21.2	forge
+net/minecraft/item/ChorusFruitItem	1.21.2	neoforge
+net/minecraft/item/ChorusFruitItem	1.21.3	forge
+net/minecraft/item/ChorusFruitItem	1.21.3	neoforge
+net/minecraft/item/ChorusFruitItem	1.21.4	forge
+net/minecraft/item/ChorusFruitItem	1.21.4	neoforge
+net/minecraft/item/ChorusFruitItem	1.21.5	forge
+net/minecraft/item/ChorusFruitItem	1.21.5	neoforge
+net/minecraft/item/ChorusFruitItem	1.21.6	forge
+net/minecraft/item/ChorusFruitItem	1.21.6	neoforge
+net/minecraft/item/ChorusFruitItem	1.21.7	forge
+net/minecraft/item/ChorusFruitItem	1.21.7	neoforge
+net/minecraft/item/ChorusFruitItem	1.21.8	forge
+net/minecraft/item/ChorusFruitItem	1.21.8	neoforge
+net/minecraft/item/ChorusFruitItem	1.21.9	forge
+net/minecraft/item/ChorusFruitItem	1.21.9	neoforge
+net/minecraft/item/ChorusFruitItem	1.21.10	forge
+net/minecraft/item/ChorusFruitItem	1.21.10	neoforge
+net/minecraft/item/ChorusFruitItem	1.21.11	forge
+net/minecraft/item/ChorusFruitItem	1.21.11	neoforge
+net/minecraft/item/DyeableArmorItem	1.20.5	neoforge	host
+net/minecraft/item/DyeableArmorItem	1.20.6	neoforge	host
+net/minecraft/item/DyeableArmorItem	1.21	forge	host
+net/minecraft/item/DyeableArmorItem	1.21	neoforge	host
+net/minecraft/item/DyeableArmorItem	1.21.1	forge	host
+net/minecraft/item/DyeableArmorItem	1.21.1	neoforge	host
+net/minecraft/item/DyeableArmorItem	1.21.5	forge	host
+net/minecraft/item/DyeableArmorItem	1.21.5	neoforge	host
+net/minecraft/item/DyeableArmorItem	1.21.6	forge	host
+net/minecraft/item/DyeableArmorItem	1.21.6	neoforge	host
+net/minecraft/item/DyeableArmorItem	1.21.7	forge	host
+net/minecraft/item/DyeableArmorItem	1.21.7	neoforge	host
+net/minecraft/item/DyeableArmorItem	1.21.8	forge	host
+net/minecraft/item/DyeableArmorItem	1.21.8	neoforge	host
+net/minecraft/item/DyeableArmorItem	1.21.9	forge	host
+net/minecraft/item/DyeableArmorItem	1.21.9	neoforge	host
+net/minecraft/item/DyeableArmorItem	1.21.10	forge	host
+net/minecraft/item/DyeableArmorItem	1.21.10	neoforge	host
+net/minecraft/item/DyeableArmorItem	1.21.11	forge	host
+net/minecraft/item/DyeableArmorItem	1.21.11	neoforge	host
+net/minecraft/item/DyeableHorseArmorItem	1.21.5	forge	host
+net/minecraft/item/DyeableHorseArmorItem	1.21.5	neoforge	host
+net/minecraft/item/DyeableHorseArmorItem	1.21.6	forge	host
+net/minecraft/item/DyeableHorseArmorItem	1.21.6	neoforge	host
+net/minecraft/item/DyeableHorseArmorItem	1.21.7	forge	host
+net/minecraft/item/DyeableHorseArmorItem	1.21.7	neoforge	host
+net/minecraft/item/DyeableHorseArmorItem	1.21.8	forge	host
+net/minecraft/item/DyeableHorseArmorItem	1.21.8	neoforge	host
+net/minecraft/item/DyeableHorseArmorItem	1.21.9	forge	host
+net/minecraft/item/DyeableHorseArmorItem	1.21.9	neoforge	host
+net/minecraft/item/DyeableHorseArmorItem	1.21.10	forge	host
+net/minecraft/item/DyeableHorseArmorItem	1.21.10	neoforge	host
+net/minecraft/item/DyeableHorseArmorItem	1.21.11	forge	host
+net/minecraft/item/DyeableHorseArmorItem	1.21.11	neoforge	host
+net/minecraft/item/ElytraItem	1.21.2	forge
+net/minecraft/item/ElytraItem	1.21.2	neoforge
+net/minecraft/item/ElytraItem	1.21.3	forge
+net/minecraft/item/ElytraItem	1.21.3	neoforge
+net/minecraft/item/ElytraItem	1.21.4	forge
+net/minecraft/item/ElytraItem	1.21.4	neoforge
+net/minecraft/item/ElytraItem	1.21.5	forge
+net/minecraft/item/ElytraItem	1.21.5	neoforge
+net/minecraft/item/ElytraItem	1.21.6	forge
+net/minecraft/item/ElytraItem	1.21.6	neoforge
+net/minecraft/item/ElytraItem	1.21.7	forge
+net/minecraft/item/ElytraItem	1.21.7	neoforge
+net/minecraft/item/ElytraItem	1.21.8	forge
+net/minecraft/item/ElytraItem	1.21.8	neoforge
+net/minecraft/item/ElytraItem	1.21.9	forge
+net/minecraft/item/ElytraItem	1.21.9	neoforge
+net/minecraft/item/ElytraItem	1.21.10	forge
+net/minecraft/item/ElytraItem	1.21.10	neoforge
+net/minecraft/item/ElytraItem	1.21.11	forge
+net/minecraft/item/ElytraItem	1.21.11	neoforge
+net/minecraft/item/EnchantedBookItem	1.21.2	forge
+net/minecraft/item/EnchantedBookItem	1.21.2	neoforge
+net/minecraft/item/EnchantedBookItem	1.21.3	forge
+net/minecraft/item/EnchantedBookItem	1.21.3	neoforge
+net/minecraft/item/EnchantedBookItem	1.21.4	forge
+net/minecraft/item/EnchantedBookItem	1.21.4	neoforge
+net/minecraft/item/EnchantedBookItem	1.21.5	forge
+net/minecraft/item/EnchantedBookItem	1.21.5	neoforge
+net/minecraft/item/EnchantedBookItem	1.21.6	forge
+net/minecraft/item/EnchantedBookItem	1.21.6	neoforge
+net/minecraft/item/EnchantedBookItem	1.21.7	forge
+net/minecraft/item/EnchantedBookItem	1.21.7	neoforge
+net/minecraft/item/EnchantedBookItem	1.21.8	forge
+net/minecraft/item/EnchantedBookItem	1.21.8	neoforge
+net/minecraft/item/EnchantedBookItem	1.21.9	forge
+net/minecraft/item/EnchantedBookItem	1.21.9	neoforge
+net/minecraft/item/EnchantedBookItem	1.21.10	forge
+net/minecraft/item/EnchantedBookItem	1.21.10	neoforge
+net/minecraft/item/EnchantedBookItem	1.21.11	forge
+net/minecraft/item/EnchantedBookItem	1.21.11	neoforge
+net/minecraft/item/FireworkStarItem	1.21.5	forge
+net/minecraft/item/FireworkStarItem	1.21.5	neoforge
+net/minecraft/item/FireworkStarItem	1.21.6	forge
+net/minecraft/item/FireworkStarItem	1.21.6	neoforge
+net/minecraft/item/FireworkStarItem	1.21.7	forge
+net/minecraft/item/FireworkStarItem	1.21.7	neoforge
+net/minecraft/item/FireworkStarItem	1.21.8	forge
+net/minecraft/item/FireworkStarItem	1.21.8	neoforge
+net/minecraft/item/FireworkStarItem	1.21.9	forge
+net/minecraft/item/FireworkStarItem	1.21.9	neoforge
+net/minecraft/item/FireworkStarItem	1.21.10	forge
+net/minecraft/item/FireworkStarItem	1.21.10	neoforge
+net/minecraft/item/FireworkStarItem	1.21.11	forge
+net/minecraft/item/FireworkStarItem	1.21.11	neoforge
+net/minecraft/item/HoneyBottleItem	1.21.2	forge
+net/minecraft/item/HoneyBottleItem	1.21.2	neoforge
+net/minecraft/item/HoneyBottleItem	1.21.3	forge
+net/minecraft/item/HoneyBottleItem	1.21.3	neoforge
+net/minecraft/item/HoneyBottleItem	1.21.4	forge
+net/minecraft/item/HoneyBottleItem	1.21.4	neoforge
+net/minecraft/item/HoneyBottleItem	1.21.5	forge
+net/minecraft/item/HoneyBottleItem	1.21.5	neoforge
+net/minecraft/item/HoneyBottleItem	1.21.6	forge
+net/minecraft/item/HoneyBottleItem	1.21.6	neoforge
+net/minecraft/item/HoneyBottleItem	1.21.7	forge
+net/minecraft/item/HoneyBottleItem	1.21.7	neoforge
+net/minecraft/item/HoneyBottleItem	1.21.8	forge
+net/minecraft/item/HoneyBottleItem	1.21.8	neoforge
+net/minecraft/item/HoneyBottleItem	1.21.9	forge
+net/minecraft/item/HoneyBottleItem	1.21.9	neoforge
+net/minecraft/item/HoneyBottleItem	1.21.10	forge
+net/minecraft/item/HoneyBottleItem	1.21.10	neoforge
+net/minecraft/item/HoneyBottleItem	1.21.11	forge
+net/minecraft/item/HoneyBottleItem	1.21.11	neoforge
+net/minecraft/item/HorseArmorItem	1.20.5	neoforge
+net/minecraft/item/HorseArmorItem	1.20.6	neoforge
+net/minecraft/item/HorseArmorItem	1.21	forge
+net/minecraft/item/HorseArmorItem	1.21	neoforge
+net/minecraft/item/HorseArmorItem	1.21.1	forge
+net/minecraft/item/HorseArmorItem	1.21.1	neoforge
+net/minecraft/item/HorseArmorItem	1.21.2	forge
+net/minecraft/item/HorseArmorItem	1.21.2	neoforge
+net/minecraft/item/HorseArmorItem	1.21.3	forge
+net/minecraft/item/HorseArmorItem	1.21.3	neoforge
+net/minecraft/item/HorseArmorItem	1.21.4	forge
+net/minecraft/item/HorseArmorItem	1.21.4	neoforge
+net/minecraft/item/HorseArmorItem	1.21.5	forge
+net/minecraft/item/HorseArmorItem	1.21.5	neoforge
+net/minecraft/item/HorseArmorItem	1.21.6	forge
+net/minecraft/item/HorseArmorItem	1.21.6	neoforge
+net/minecraft/item/HorseArmorItem	1.21.7	forge
+net/minecraft/item/HorseArmorItem	1.21.7	neoforge
+net/minecraft/item/HorseArmorItem	1.21.8	forge
+net/minecraft/item/HorseArmorItem	1.21.8	neoforge
+net/minecraft/item/HorseArmorItem	1.21.9	forge
+net/minecraft/item/HorseArmorItem	1.21.9	neoforge
+net/minecraft/item/HorseArmorItem	1.21.10	forge
+net/minecraft/item/HorseArmorItem	1.21.10	neoforge
+net/minecraft/item/HorseArmorItem	1.21.11	forge
+net/minecraft/item/HorseArmorItem	1.21.11	neoforge
+net/minecraft/item/IDyeableArmorItem	1.20.5	neoforge	host
+net/minecraft/item/IDyeableArmorItem	1.20.6	neoforge	host
+net/minecraft/item/IDyeableArmorItem	1.21	forge	host
+net/minecraft/item/IDyeableArmorItem	1.21	neoforge	host
+net/minecraft/item/IDyeableArmorItem	1.21.1	forge	host
+net/minecraft/item/IDyeableArmorItem	1.21.1	neoforge	host
+net/minecraft/item/IDyeableArmorItem	1.21.5	forge	host
+net/minecraft/item/IDyeableArmorItem	1.21.5	neoforge	host
+net/minecraft/item/IDyeableArmorItem	1.21.6	forge	host
+net/minecraft/item/IDyeableArmorItem	1.21.6	neoforge	host
+net/minecraft/item/IDyeableArmorItem	1.21.7	forge	host
+net/minecraft/item/IDyeableArmorItem	1.21.7	neoforge	host
+net/minecraft/item/IDyeableArmorItem	1.21.8	forge	host
+net/minecraft/item/IDyeableArmorItem	1.21.8	neoforge	host
+net/minecraft/item/IDyeableArmorItem	1.21.9	forge	host
+net/minecraft/item/IDyeableArmorItem	1.21.9	neoforge	host
+net/minecraft/item/IDyeableArmorItem	1.21.10	forge	host
+net/minecraft/item/IDyeableArmorItem	1.21.10	neoforge	host
+net/minecraft/item/IDyeableArmorItem	1.21.11	forge	host
+net/minecraft/item/IDyeableArmorItem	1.21.11	neoforge	host
+net/minecraft/item/ItemModelsProperties	1.21.11	neoforge
+net/minecraft/item/MilkBucketItem	1.21.2	forge
+net/minecraft/item/MilkBucketItem	1.21.2	neoforge
+net/minecraft/item/MilkBucketItem	1.21.3	forge
+net/minecraft/item/MilkBucketItem	1.21.3	neoforge
+net/minecraft/item/MilkBucketItem	1.21.4	forge
+net/minecraft/item/MilkBucketItem	1.21.4	neoforge
+net/minecraft/item/MilkBucketItem	1.21.5	forge
+net/minecraft/item/MilkBucketItem	1.21.5	neoforge
+net/minecraft/item/MilkBucketItem	1.21.6	forge
+net/minecraft/item/MilkBucketItem	1.21.6	neoforge
+net/minecraft/item/MilkBucketItem	1.21.7	forge
+net/minecraft/item/MilkBucketItem	1.21.7	neoforge
+net/minecraft/item/MilkBucketItem	1.21.8	forge
+net/minecraft/item/MilkBucketItem	1.21.8	neoforge
+net/minecraft/item/MilkBucketItem	1.21.9	forge
+net/minecraft/item/MilkBucketItem	1.21.9	neoforge
+net/minecraft/item/MilkBucketItem	1.21.10	forge
+net/minecraft/item/MilkBucketItem	1.21.10	neoforge
+net/minecraft/item/MilkBucketItem	1.21.11	forge
+net/minecraft/item/MilkBucketItem	1.21.11	neoforge
+net/minecraft/item/MusicDiscItem	1.21	forge
+net/minecraft/item/MusicDiscItem	1.21	neoforge
+net/minecraft/item/MusicDiscItem	1.21.1	forge
+net/minecraft/item/MusicDiscItem	1.21.1	neoforge
+net/minecraft/item/MusicDiscItem	1.21.2	forge
+net/minecraft/item/MusicDiscItem	1.21.2	neoforge
+net/minecraft/item/MusicDiscItem	1.21.3	forge
+net/minecraft/item/MusicDiscItem	1.21.3	neoforge
+net/minecraft/item/MusicDiscItem	1.21.4	forge
+net/minecraft/item/MusicDiscItem	1.21.4	neoforge
+net/minecraft/item/MusicDiscItem	1.21.5	forge
+net/minecraft/item/MusicDiscItem	1.21.5	neoforge
+net/minecraft/item/MusicDiscItem	1.21.6	forge
+net/minecraft/item/MusicDiscItem	1.21.6	neoforge
+net/minecraft/item/MusicDiscItem	1.21.7	forge
+net/minecraft/item/MusicDiscItem	1.21.7	neoforge
+net/minecraft/item/MusicDiscItem	1.21.8	forge
+net/minecraft/item/MusicDiscItem	1.21.8	neoforge
+net/minecraft/item/MusicDiscItem	1.21.9	forge
+net/minecraft/item/MusicDiscItem	1.21.9	neoforge
+net/minecraft/item/MusicDiscItem	1.21.10	forge
+net/minecraft/item/MusicDiscItem	1.21.10	neoforge
+net/minecraft/item/MusicDiscItem	1.21.11	forge
+net/minecraft/item/MusicDiscItem	1.21.11	neoforge
+net/minecraft/item/PickaxeItem	1.21.5	forge
+net/minecraft/item/PickaxeItem	1.21.5	neoforge
+net/minecraft/item/PickaxeItem	1.21.6	forge
+net/minecraft/item/PickaxeItem	1.21.6	neoforge
+net/minecraft/item/PickaxeItem	1.21.7	forge
+net/minecraft/item/PickaxeItem	1.21.7	neoforge
+net/minecraft/item/PickaxeItem	1.21.8	forge
+net/minecraft/item/PickaxeItem	1.21.8	neoforge
+net/minecraft/item/PickaxeItem	1.21.9	forge
+net/minecraft/item/PickaxeItem	1.21.9	neoforge
+net/minecraft/item/PickaxeItem	1.21.10	forge
+net/minecraft/item/PickaxeItem	1.21.10	neoforge
+net/minecraft/item/PickaxeItem	1.21.11	forge
+net/minecraft/item/PickaxeItem	1.21.11	neoforge
+net/minecraft/item/SaddleItem	1.21.5	forge
+net/minecraft/item/SaddleItem	1.21.5	neoforge
+net/minecraft/item/SaddleItem	1.21.6	forge
+net/minecraft/item/SaddleItem	1.21.6	neoforge
+net/minecraft/item/SaddleItem	1.21.7	forge
+net/minecraft/item/SaddleItem	1.21.7	neoforge
+net/minecraft/item/SaddleItem	1.21.8	forge
+net/minecraft/item/SaddleItem	1.21.8	neoforge
+net/minecraft/item/SaddleItem	1.21.9	forge
+net/minecraft/item/SaddleItem	1.21.9	neoforge
+net/minecraft/item/SaddleItem	1.21.10	forge
+net/minecraft/item/SaddleItem	1.21.10	neoforge
+net/minecraft/item/SaddleItem	1.21.11	forge
+net/minecraft/item/SaddleItem	1.21.11	neoforge
+net/minecraft/item/SimpleFoiledItem	1.20.5	neoforge
+net/minecraft/item/SimpleFoiledItem	1.20.6	neoforge
+net/minecraft/item/SimpleFoiledItem	1.21	forge
+net/minecraft/item/SimpleFoiledItem	1.21	neoforge
+net/minecraft/item/SimpleFoiledItem	1.21.1	forge
+net/minecraft/item/SimpleFoiledItem	1.21.1	neoforge
+net/minecraft/item/SimpleFoiledItem	1.21.2	forge
+net/minecraft/item/SimpleFoiledItem	1.21.2	neoforge
+net/minecraft/item/SimpleFoiledItem	1.21.3	forge
+net/minecraft/item/SimpleFoiledItem	1.21.3	neoforge
+net/minecraft/item/SimpleFoiledItem	1.21.4	forge
+net/minecraft/item/SimpleFoiledItem	1.21.4	neoforge
+net/minecraft/item/SimpleFoiledItem	1.21.5	forge
+net/minecraft/item/SimpleFoiledItem	1.21.5	neoforge
+net/minecraft/item/SimpleFoiledItem	1.21.6	forge
+net/minecraft/item/SimpleFoiledItem	1.21.6	neoforge
+net/minecraft/item/SimpleFoiledItem	1.21.7	forge
+net/minecraft/item/SimpleFoiledItem	1.21.7	neoforge
+net/minecraft/item/SimpleFoiledItem	1.21.8	forge
+net/minecraft/item/SimpleFoiledItem	1.21.8	neoforge
+net/minecraft/item/SimpleFoiledItem	1.21.9	forge
+net/minecraft/item/SimpleFoiledItem	1.21.9	neoforge
+net/minecraft/item/SimpleFoiledItem	1.21.10	forge
+net/minecraft/item/SimpleFoiledItem	1.21.10	neoforge
+net/minecraft/item/SimpleFoiledItem	1.21.11	forge
+net/minecraft/item/SimpleFoiledItem	1.21.11	neoforge
+net/minecraft/item/SoupItem	1.21	forge
+net/minecraft/item/SoupItem	1.21	neoforge
+net/minecraft/item/SoupItem	1.21.1	forge
+net/minecraft/item/SoupItem	1.21.1	neoforge
+net/minecraft/item/SoupItem	1.21.2	forge
+net/minecraft/item/SoupItem	1.21.2	neoforge
+net/minecraft/item/SoupItem	1.21.3	forge
+net/minecraft/item/SoupItem	1.21.3	neoforge
+net/minecraft/item/SoupItem	1.21.4	forge
+net/minecraft/item/SoupItem	1.21.4	neoforge
+net/minecraft/item/SoupItem	1.21.5	forge
+net/minecraft/item/SoupItem	1.21.5	neoforge
+net/minecraft/item/SoupItem	1.21.6	forge
+net/minecraft/item/SoupItem	1.21.6	neoforge
+net/minecraft/item/SoupItem	1.21.7	forge
+net/minecraft/item/SoupItem	1.21.7	neoforge
+net/minecraft/item/SoupItem	1.21.8	forge
+net/minecraft/item/SoupItem	1.21.8	neoforge
+net/minecraft/item/SoupItem	1.21.9	forge
+net/minecraft/item/SoupItem	1.21.9	neoforge
+net/minecraft/item/SoupItem	1.21.10	forge
+net/minecraft/item/SoupItem	1.21.10	neoforge
+net/minecraft/item/SoupItem	1.21.11	forge
+net/minecraft/item/SoupItem	1.21.11	neoforge
+net/minecraft/item/SuspiciousStewItem	1.21.2	forge
+net/minecraft/item/SuspiciousStewItem	1.21.2	neoforge
+net/minecraft/item/SuspiciousStewItem	1.21.3	forge
+net/minecraft/item/SuspiciousStewItem	1.21.3	neoforge
+net/minecraft/item/SuspiciousStewItem	1.21.4	forge
+net/minecraft/item/SuspiciousStewItem	1.21.4	neoforge
+net/minecraft/item/SuspiciousStewItem	1.21.5	forge
+net/minecraft/item/SuspiciousStewItem	1.21.5	neoforge
+net/minecraft/item/SuspiciousStewItem	1.21.6	forge
+net/minecraft/item/SuspiciousStewItem	1.21.6	neoforge
+net/minecraft/item/SuspiciousStewItem	1.21.7	forge
+net/minecraft/item/SuspiciousStewItem	1.21.7	neoforge
+net/minecraft/item/SuspiciousStewItem	1.21.8	forge
+net/minecraft/item/SuspiciousStewItem	1.21.8	neoforge
+net/minecraft/item/SuspiciousStewItem	1.21.9	forge
+net/minecraft/item/SuspiciousStewItem	1.21.9	neoforge
+net/minecraft/item/SuspiciousStewItem	1.21.10	forge
+net/minecraft/item/SuspiciousStewItem	1.21.10	neoforge
+net/minecraft/item/SuspiciousStewItem	1.21.11	forge
+net/minecraft/item/SuspiciousStewItem	1.21.11	neoforge
+net/minecraft/item/SwordItem	1.21.5	forge
+net/minecraft/item/SwordItem	1.21.5	neoforge
+net/minecraft/item/SwordItem	1.21.6	forge
+net/minecraft/item/SwordItem	1.21.6	neoforge
+net/minecraft/item/SwordItem	1.21.7	forge
+net/minecraft/item/SwordItem	1.21.7	neoforge
+net/minecraft/item/SwordItem	1.21.8	forge
+net/minecraft/item/SwordItem	1.21.8	neoforge
+net/minecraft/item/SwordItem	1.21.9	forge
+net/minecraft/item/SwordItem	1.21.9	neoforge
+net/minecraft/item/SwordItem	1.21.10	forge
+net/minecraft/item/SwordItem	1.21.10	neoforge
+net/minecraft/item/SwordItem	1.21.11	forge
+net/minecraft/item/SwordItem	1.21.11	neoforge
+net/minecraft/item/TieredItem	1.21.2	forge
+net/minecraft/item/TieredItem	1.21.2	neoforge
+net/minecraft/item/TieredItem	1.21.3	forge
+net/minecraft/item/TieredItem	1.21.3	neoforge
+net/minecraft/item/TieredItem	1.21.4	forge
+net/minecraft/item/TieredItem	1.21.4	neoforge
+net/minecraft/item/TieredItem	1.21.5	forge
+net/minecraft/item/TieredItem	1.21.5	neoforge
+net/minecraft/item/TieredItem	1.21.6	forge
+net/minecraft/item/TieredItem	1.21.6	neoforge
+net/minecraft/item/TieredItem	1.21.7	forge
+net/minecraft/item/TieredItem	1.21.7	neoforge
+net/minecraft/item/TieredItem	1.21.8	forge
+net/minecraft/item/TieredItem	1.21.8	neoforge
+net/minecraft/item/TieredItem	1.21.9	forge
+net/minecraft/item/TieredItem	1.21.9	neoforge
+net/minecraft/item/TieredItem	1.21.10	forge
+net/minecraft/item/TieredItem	1.21.10	neoforge
+net/minecraft/item/TieredItem	1.21.11	forge
+net/minecraft/item/TieredItem	1.21.11	neoforge
+net/minecraft/item/ToolItem	1.21.5	forge
+net/minecraft/item/ToolItem	1.21.5	neoforge
+net/minecraft/item/ToolItem	1.21.6	forge
+net/minecraft/item/ToolItem	1.21.6	neoforge
+net/minecraft/item/ToolItem	1.21.7	forge
+net/minecraft/item/ToolItem	1.21.7	neoforge
+net/minecraft/item/ToolItem	1.21.8	forge
+net/minecraft/item/ToolItem	1.21.8	neoforge
+net/minecraft/item/ToolItem	1.21.9	forge
+net/minecraft/item/ToolItem	1.21.9	neoforge
+net/minecraft/item/ToolItem	1.21.10	forge
+net/minecraft/item/ToolItem	1.21.10	neoforge
+net/minecraft/item/ToolItem	1.21.11	forge
+net/minecraft/item/ToolItem	1.21.11	neoforge
+net/minecraft/item/crafting/Ingredient$IItemList	1.21.11	neoforge
+net/minecraft/item/crafting/Ingredient$SingleItemList	1.21.11	neoforge
+net/minecraft/item/crafting/Ingredient$TagList	1.21.11	neoforge
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.2	forge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.2	neoforge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.3	forge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.3	neoforge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.4	forge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.4	neoforge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.5	forge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.5	neoforge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.6	forge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.6	neoforge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.7	forge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.7	neoforge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.8	forge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.8	neoforge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.9	forge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.9	neoforge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.10	forge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.10	neoforge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.11	forge	host
+net/minecraft/item/crafting/ShulkerBoxColoringRecipe	1.21.11	neoforge	host
+net/minecraft/item/crafting/SpecialRecipeSerializer	1.21.11	forge	host
+net/minecraft/item/crafting/SpecialRecipeSerializer	1.21.11	neoforge	host
+net/minecraft/loot/ConditionArrayParser	1.20.3	neoforge
+net/minecraft/loot/ConditionArrayParser	1.20.4	neoforge
+net/minecraft/loot/ConditionArrayParser	1.20.5	neoforge
+net/minecraft/loot/ConditionArrayParser	1.20.6	neoforge
+net/minecraft/loot/ConditionArrayParser	1.21	forge
+net/minecraft/loot/ConditionArrayParser	1.21	neoforge
+net/minecraft/loot/ConditionArrayParser	1.21.1	forge
+net/minecraft/loot/ConditionArrayParser	1.21.1	neoforge
+net/minecraft/loot/ConditionArrayParser	1.21.2	forge
+net/minecraft/loot/ConditionArrayParser	1.21.2	neoforge
+net/minecraft/loot/ConditionArrayParser	1.21.3	forge
+net/minecraft/loot/ConditionArrayParser	1.21.3	neoforge
+net/minecraft/loot/ConditionArrayParser	1.21.4	forge
+net/minecraft/loot/ConditionArrayParser	1.21.4	neoforge
+net/minecraft/loot/ConditionArrayParser	1.21.5	forge
+net/minecraft/loot/ConditionArrayParser	1.21.5	neoforge
+net/minecraft/loot/ConditionArrayParser	1.21.6	forge
+net/minecraft/loot/ConditionArrayParser	1.21.6	neoforge
+net/minecraft/loot/ConditionArrayParser	1.21.7	forge
+net/minecraft/loot/ConditionArrayParser	1.21.7	neoforge
+net/minecraft/loot/ConditionArrayParser	1.21.8	forge
+net/minecraft/loot/ConditionArrayParser	1.21.8	neoforge
+net/minecraft/loot/ConditionArrayParser	1.21.9	forge
+net/minecraft/loot/ConditionArrayParser	1.21.9	neoforge
+net/minecraft/loot/ConditionArrayParser	1.21.10	forge
+net/minecraft/loot/ConditionArrayParser	1.21.10	neoforge
+net/minecraft/loot/ConditionArrayParser	1.21.11	forge
+net/minecraft/loot/ConditionArrayParser	1.21.11	neoforge
+net/minecraft/loot/ConditionArraySerializer	1.20.2	neoforge
+net/minecraft/loot/ConditionArraySerializer	1.20.3	neoforge
+net/minecraft/loot/ConditionArraySerializer	1.20.4	neoforge
+net/minecraft/loot/ConditionArraySerializer	1.20.5	neoforge
+net/minecraft/loot/ConditionArraySerializer	1.20.6	neoforge
+net/minecraft/loot/ConditionArraySerializer	1.21	forge
+net/minecraft/loot/ConditionArraySerializer	1.21	neoforge
+net/minecraft/loot/ConditionArraySerializer	1.21.1	forge
+net/minecraft/loot/ConditionArraySerializer	1.21.1	neoforge
+net/minecraft/loot/ConditionArraySerializer	1.21.2	forge
+net/minecraft/loot/ConditionArraySerializer	1.21.2	neoforge
+net/minecraft/loot/ConditionArraySerializer	1.21.3	forge
+net/minecraft/loot/ConditionArraySerializer	1.21.3	neoforge
+net/minecraft/loot/ConditionArraySerializer	1.21.4	forge
+net/minecraft/loot/ConditionArraySerializer	1.21.4	neoforge
+net/minecraft/loot/ConditionArraySerializer	1.21.5	forge
+net/minecraft/loot/ConditionArraySerializer	1.21.5	neoforge
+net/minecraft/loot/ConditionArraySerializer	1.21.6	forge
+net/minecraft/loot/ConditionArraySerializer	1.21.6	neoforge
+net/minecraft/loot/ConditionArraySerializer	1.21.7	forge
+net/minecraft/loot/ConditionArraySerializer	1.21.7	neoforge
+net/minecraft/loot/ConditionArraySerializer	1.21.8	forge
+net/minecraft/loot/ConditionArraySerializer	1.21.8	neoforge
+net/minecraft/loot/ConditionArraySerializer	1.21.9	forge
+net/minecraft/loot/ConditionArraySerializer	1.21.9	neoforge
+net/minecraft/loot/ConditionArraySerializer	1.21.10	forge
+net/minecraft/loot/ConditionArraySerializer	1.21.10	neoforge
+net/minecraft/loot/ConditionArraySerializer	1.21.11	forge
+net/minecraft/loot/ConditionArraySerializer	1.21.11	neoforge
+net/minecraft/loot/ILootSerializer	1.20.5	neoforge
+net/minecraft/loot/ILootSerializer	1.20.6	neoforge
+net/minecraft/loot/ILootSerializer	1.21	forge
+net/minecraft/loot/ILootSerializer	1.21	neoforge
+net/minecraft/loot/ILootSerializer	1.21.1	forge
+net/minecraft/loot/ILootSerializer	1.21.1	neoforge
+net/minecraft/loot/ILootSerializer	1.21.2	forge
+net/minecraft/loot/ILootSerializer	1.21.2	neoforge
+net/minecraft/loot/ILootSerializer	1.21.3	forge
+net/minecraft/loot/ILootSerializer	1.21.3	neoforge
+net/minecraft/loot/ILootSerializer	1.21.4	forge
+net/minecraft/loot/ILootSerializer	1.21.4	neoforge
+net/minecraft/loot/ILootSerializer	1.21.5	forge
+net/minecraft/loot/ILootSerializer	1.21.5	neoforge
+net/minecraft/loot/ILootSerializer	1.21.6	forge
+net/minecraft/loot/ILootSerializer	1.21.6	neoforge
+net/minecraft/loot/ILootSerializer	1.21.7	forge
+net/minecraft/loot/ILootSerializer	1.21.7	neoforge
+net/minecraft/loot/ILootSerializer	1.21.8	forge
+net/minecraft/loot/ILootSerializer	1.21.8	neoforge
+net/minecraft/loot/ILootSerializer	1.21.9	forge
+net/minecraft/loot/ILootSerializer	1.21.9	neoforge
+net/minecraft/loot/ILootSerializer	1.21.10	forge
+net/minecraft/loot/ILootSerializer	1.21.10	neoforge
+net/minecraft/loot/ILootSerializer	1.21.11	forge
+net/minecraft/loot/ILootSerializer	1.21.11	neoforge
+net/minecraft/loot/LootFunction$Serializer	1.20.5	neoforge
+net/minecraft/loot/LootFunction$Serializer	1.20.6	neoforge
+net/minecraft/loot/LootFunction$Serializer	1.21	forge
+net/minecraft/loot/LootFunction$Serializer	1.21	neoforge
+net/minecraft/loot/LootFunction$Serializer	1.21.1	forge
+net/minecraft/loot/LootFunction$Serializer	1.21.1	neoforge
+net/minecraft/loot/LootFunction$Serializer	1.21.2	forge
+net/minecraft/loot/LootFunction$Serializer	1.21.2	neoforge
+net/minecraft/loot/LootFunction$Serializer	1.21.3	forge
+net/minecraft/loot/LootFunction$Serializer	1.21.3	neoforge
+net/minecraft/loot/LootFunction$Serializer	1.21.4	forge
+net/minecraft/loot/LootFunction$Serializer	1.21.4	neoforge
+net/minecraft/loot/LootFunction$Serializer	1.21.5	forge
+net/minecraft/loot/LootFunction$Serializer	1.21.5	neoforge
+net/minecraft/loot/LootFunction$Serializer	1.21.6	forge
+net/minecraft/loot/LootFunction$Serializer	1.21.6	neoforge
+net/minecraft/loot/LootFunction$Serializer	1.21.7	forge
+net/minecraft/loot/LootFunction$Serializer	1.21.7	neoforge
+net/minecraft/loot/LootFunction$Serializer	1.21.8	forge
+net/minecraft/loot/LootFunction$Serializer	1.21.8	neoforge
+net/minecraft/loot/LootFunction$Serializer	1.21.9	forge
+net/minecraft/loot/LootFunction$Serializer	1.21.9	neoforge
+net/minecraft/loot/LootFunction$Serializer	1.21.10	forge
+net/minecraft/loot/LootFunction$Serializer	1.21.10	neoforge
+net/minecraft/loot/LootFunction$Serializer	1.21.11	forge
+net/minecraft/loot/LootFunction$Serializer	1.21.11	neoforge
+net/minecraft/particles/IParticleData$IDeserializer	1.20.5	neoforge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.20.6	neoforge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21	forge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21	neoforge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.1	forge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.1	neoforge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.2	forge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.2	neoforge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.3	forge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.3	neoforge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.4	forge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.4	neoforge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.5	forge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.5	neoforge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.6	forge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.6	neoforge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.7	forge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.7	neoforge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.8	forge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.8	neoforge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.9	forge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.9	neoforge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.10	forge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.10	neoforge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.11	forge	host
+net/minecraft/particles/IParticleData$IDeserializer	1.21.11	neoforge	host
+net/minecraft/potion/PotionUtils	1.20.5	neoforge	host
+net/minecraft/potion/PotionUtils	1.20.6	neoforge	host
+net/minecraft/potion/PotionUtils	1.21	forge	host
+net/minecraft/potion/PotionUtils	1.21	neoforge	host
+net/minecraft/potion/PotionUtils	1.21.1	forge	host
+net/minecraft/potion/PotionUtils	1.21.1	neoforge	host
+net/minecraft/potion/PotionUtils	1.21.2	forge	host
+net/minecraft/potion/PotionUtils	1.21.2	neoforge	host
+net/minecraft/potion/PotionUtils	1.21.3	forge	host
+net/minecraft/potion/PotionUtils	1.21.3	neoforge	host
+net/minecraft/potion/PotionUtils	1.21.4	forge	host
+net/minecraft/potion/PotionUtils	1.21.4	neoforge	host
+net/minecraft/potion/PotionUtils	1.21.5	forge	host
+net/minecraft/potion/PotionUtils	1.21.5	neoforge	host
+net/minecraft/potion/PotionUtils	1.21.6	forge	host
+net/minecraft/potion/PotionUtils	1.21.6	neoforge	host
+net/minecraft/potion/PotionUtils	1.21.7	forge	host
+net/minecraft/potion/PotionUtils	1.21.7	neoforge	host
+net/minecraft/potion/PotionUtils	1.21.8	forge	host
+net/minecraft/potion/PotionUtils	1.21.8	neoforge	host
+net/minecraft/potion/PotionUtils	1.21.9	forge	host
+net/minecraft/potion/PotionUtils	1.21.9	neoforge	host
+net/minecraft/potion/PotionUtils	1.21.10	forge	host
+net/minecraft/potion/PotionUtils	1.21.10	neoforge	host
+net/minecraft/potion/PotionUtils	1.21.11	forge	host
+net/minecraft/potion/PotionUtils	1.21.11	neoforge	host
+net/minecraft/tileentity/TileEntityType$Builder	1.21.2	forge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.2	neoforge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.3	forge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.3	neoforge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.4	forge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.4	neoforge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.5	forge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.5	neoforge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.6	forge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.6	neoforge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.7	forge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.7	neoforge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.8	forge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.8	neoforge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.9	forge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.9	neoforge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.10	forge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.10	neoforge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.11	forge
+net/minecraft/tileentity/TileEntityType$Builder	1.21.11	neoforge
+net/minecraft/util/ResourceLocation$Serializer	1.21.5	forge	host
+net/minecraft/util/ResourceLocation$Serializer	1.21.5	neoforge	host
+net/minecraft/util/ResourceLocation$Serializer	1.21.6	forge	host
+net/minecraft/util/ResourceLocation$Serializer	1.21.6	neoforge	host
+net/minecraft/util/ResourceLocation$Serializer	1.21.7	forge	host
+net/minecraft/util/ResourceLocation$Serializer	1.21.7	neoforge	host
+net/minecraft/util/ResourceLocation$Serializer	1.21.8	forge	host
+net/minecraft/util/ResourceLocation$Serializer	1.21.8	neoforge	host
+net/minecraft/util/ResourceLocation$Serializer	1.21.9	forge	host
+net/minecraft/util/ResourceLocation$Serializer	1.21.9	neoforge	host
+net/minecraft/util/ResourceLocation$Serializer	1.21.10	forge	host
+net/minecraft/util/ResourceLocation$Serializer	1.21.10	neoforge	host
+net/minecraft/util/ResourceLocation$Serializer	1.21.11	forge	host
+net/minecraft/util/ResourceLocation$Serializer	1.21.11	neoforge	host
+net/minecraft/util/text/event/HoverEvent$ItemHover	1.21.11	forge
+net/minecraft/util/text/event/HoverEvent$ItemHover	1.21.11	neoforge
+net/minecraft/world/GameRules$BooleanValue	1.21.11	forge	host
+net/minecraft/world/GameRules$BooleanValue	1.21.11	neoforge	host
+net/minecraft/world/GameRules$Category	1.21.11	forge	host
+net/minecraft/world/GameRules$Category	1.21.11	neoforge	host
+net/minecraft/world/GameRules$IRuleEntryVisitor	1.21.11	forge	host
+net/minecraft/world/GameRules$IRuleEntryVisitor	1.21.11	neoforge	host
+net/minecraft/world/GameRules$IntegerValue	1.21.11	forge	host
+net/minecraft/world/GameRules$IntegerValue	1.21.11	neoforge	host
+net/minecraft/world/GameRules$RuleType	1.21.11	forge	host
+net/minecraft/world/GameRules$RuleType	1.21.11	neoforge	host
+net/minecraft/world/GameRules$RuleValue	1.21.11	forge	host
+net/minecraft/world/GameRules$RuleValue	1.21.11	neoforge	host
+net/minecraft/world/biome/Biome$Category	1.19	forge
+net/minecraft/world/biome/Biome$Category	1.19	neoforge
+net/minecraft/world/biome/Biome$Category	1.19.1	forge
+net/minecraft/world/biome/Biome$Category	1.19.1	neoforge
+net/minecraft/world/biome/Biome$Category	1.19.2	forge
+net/minecraft/world/biome/Biome$Category	1.19.2	neoforge
+net/minecraft/world/biome/Biome$Category	1.19.3	forge
+net/minecraft/world/biome/Biome$Category	1.19.3	neoforge
+net/minecraft/world/biome/Biome$Category	1.19.4	forge
+net/minecraft/world/biome/Biome$Category	1.19.4	neoforge
+net/minecraft/world/biome/Biome$Category	1.20	forge
+net/minecraft/world/biome/Biome$Category	1.20	neoforge
+net/minecraft/world/biome/Biome$Category	1.20.1	forge
+net/minecraft/world/biome/Biome$Category	1.20.2	forge
+net/minecraft/world/biome/Biome$Category	1.20.3	forge
+net/minecraft/world/biome/Biome$Category	1.20.4	forge
+net/minecraft/world/biome/Biome$Category	1.20.5	forge
+net/minecraft/world/biome/Biome$Category	1.20.6	forge
+net/minecraft/world/biome/Biome$Category	1.21	forge
+net/minecraft/world/biome/Biome$Category	1.21.1	forge
+net/minecraft/world/biome/Biome$Category	1.21.2	forge
+net/minecraft/world/biome/Biome$Category	1.21.3	forge
+net/minecraft/world/biome/Biome$Category	1.21.4	forge
+net/minecraft/world/biome/Biome$Category	1.21.5	forge
+net/minecraft/world/biome/Biome$Category	1.21.6	forge
+net/minecraft/world/biome/Biome$Category	1.21.7	forge
+net/minecraft/world/biome/Biome$Category	1.21.8	forge
+net/minecraft/world/biome/Biome$Category	1.21.9	forge
+net/minecraft/world/biome/Biome$Category	1.21.10	forge
+net/minecraft/world/biome/Biome$Category	1.21.11	forge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.2	forge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.2	neoforge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.3	forge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.3	neoforge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.4	forge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.4	neoforge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.5	forge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.5	neoforge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.6	forge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.6	neoforge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.7	forge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.7	neoforge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.8	forge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.8	neoforge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.9	forge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.9	neoforge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.10	forge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.10	neoforge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.11	forge
+net/minecraft/world/gen/GenerationStage$Carving	1.21.11	neoforge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.20.5	neoforge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.20.6	neoforge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21	forge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21	neoforge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.1	forge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.1	neoforge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.2	forge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.2	neoforge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.3	forge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.3	neoforge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.4	forge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.4	neoforge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.5	forge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.5	neoforge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.6	forge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.6	neoforge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.7	forge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.7	neoforge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.8	forge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.8	neoforge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.9	forge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.9	neoforge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.10	forge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.10	neoforge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.11	forge
+net/minecraft/world/storage/loot/LootFunction$Serializer	1.21.11	neoforge

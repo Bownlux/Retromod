@@ -26,7 +26,7 @@ This page keeps the release history readable. The [full technical changelog](htt
 - Sends and receives old Fabric channel packets on Fabric 1.20.5 to 1.21.11, for mods built for 1.20.4 or older such as Cardinal Components, Trinkets and AppleSkin.
 - Gives old particles the group and layer 1.21.9 made abstract on every loader, rebuilds Fabric API's old living and mob entity builders on 26.2 and newer, and bridges `ContextMap.Builder` on 26.3.
 - Lists the items of 1.16 to 1.19.2 mods in creative tabs again on Fabric 26.1 and newer, Forge and NeoForge, including the old vanilla tabs and Fabric API's old item group builder.
-- Moves the class names of Forge mods for 1.14 to 1.16.5 onto Forge 1.20 to 1.21.11 and NeoForge 1.20.1 to 1.21.11 hosts, as 26.x hosts already did.
+- Moves the class names of Forge mods for 1.14 to 1.16.5 onto Forge 1.20 to 1.21.11 and NeoForge 1.20.1 to 1.21.11 hosts, as 26.x hosts already did. This includes `Util`, the advancement criteria and classes 26.x removed.
 - Lists the items of 1.16 to 1.19.2 Fabric mods in creative tabs on Fabric 1.20 to 1.21.11 too, as on 26.1 and newer.
 - Sends `Potion` in old Forge mods to the right class: the potion for mods from 1.14, the effect for older ones.
 <!--s7-docs-->

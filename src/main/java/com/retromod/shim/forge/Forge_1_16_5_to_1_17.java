@@ -96,8 +96,9 @@ public class Forge_1_16_5_to_1_17 implements VersionShim {
             registered++;
         }
         if (newHost) return registered;
-        // MCP kept many 1.12.2 names, such as Block and Entity, which the 1.12.2 table maps on hosts up to 1.21.1.
-        for (HostRow row : HostTargets.SHARED_WITH_1_12_2) {
+        // The names the 26.x table leaves out: those MCP kept from 1.12.2, such as Block, which the 1.12.2 table maps on
+        // hosts up to 1.21.1, names 26.x gives the class itself, such as Util, and classes 26.x removed or rebuilt.
+        for (HostRow row : HostTargets.OUTSIDE_26X_TABLE) {
             if (existing.containsKey(row.mcpName())) continue;
             String target = row.target(host, loader());
             if (target == null) continue;
@@ -131,9 +132,9 @@ public class Forge_1_16_5_to_1_17 implements VersionShim {
         return List.copyOf(HostTargets.ROWS.values());
     }
 
-    /** The host table's rows for the names MCP kept from 1.12.2, which the 26.x table leaves to the 1.12.2 tables. */
-    static List<HostRow> sharedWith1122() {
-        return HostTargets.SHARED_WITH_1_12_2;
+    /** The host table's rows for the names the 26.x table leaves out. */
+    static List<HostRow> rowsOutside26xTable() {
+        return HostTargets.OUTSIDE_26X_TABLE;
     }
 
     /** The class an MCP name moves to on a host from 1.17 to 1.21.11 for this loader, or null when it stays as it is there. */
@@ -161,10 +162,10 @@ public class Forge_1_16_5_to_1_17 implements VersionShim {
     // Only hosts before 26.1 read the host table, so it has its own holder.
     private static final class HostTargets {
         static final Map<String, HostRow> ROWS = read();
-        static final List<HostRow> SHARED_WITH_1_12_2 = sharedWith1122();
+        static final List<HostRow> OUTSIDE_26X_TABLE = outside26xTable();
 
-        /** The rows the 26.x table leaves to the 1.12.2 tables. */
-        private static List<HostRow> sharedWith1122() {
+        /** The rows whose names the 26.x table leaves out. */
+        private static List<HostRow> outside26xTable() {
             Set<String> inTable = new HashSet<>();
             for (McpClassName row : mcpClassNames()) inTable.add(row.mcpName());
             return ROWS.values().stream().filter(row -> !inTable.contains(row.mcpName()))

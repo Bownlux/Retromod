@@ -131,6 +131,9 @@ Seventh 1.4.0 snapshot.
 - Sends `Potion` in Forge mods for 1.14 to 1.16.5 to the game's potion class on Forge 1.20 to 1.21.1, NeoForge 1.20.1 to 1.21.1 and 26.x, where it went to the effect class. Mods for 1.12.2 and 1.13.2, which named the effect `Potion`, keep the effect.
 - Sends `BitArray` in 1.12.2 to 1.16.5 Forge mods to `SimpleBitStorage`, the class mods construct, on Forge 1.20 to 1.21.1, NeoForge 1.20.1 to 1.21.1 and 26.x, as 1.21.2 to 1.21.11 already did for 1.14 to 1.16.5 mods. It went to the `BitStorage` interface there, which a mod cannot construct.
 - Moves the MCP names `VertexFormat` and `VertexFormatElement` on Forge and NeoForge 1.21.5 to 1.21.11 too.
+- Moves the MCP class names that 26.x took over unchanged, such as `net/minecraft/util/Util` and the advancement criterion classes, to the names Forge 1.20 to 1.21.10 and NeoForge 1.20.1 to 1.21.10 use for them.
+- Moves the MCP names of classes 26.x removed or rebuilt, such as `PotionUtils` and `SwordItem`, to the class each Forge host from 1.20 and NeoForge host from 1.20.1 to 1.21.11 still has.
+- Takes the old name of a class the host removed on to Retromod's rebuilt class where one exists, such as wooden buttons, tree growers, `PotionUtils` on NeoForge from 1.20.5 and on Forge from 1.21, and biome categories on Forge.
 <!--s7-bullets-->
 
 Loading without a restart needs Hotwire, so it works only on Fabric.
@@ -180,6 +183,8 @@ A class the game removed keeps its old name where Retromod has no bridge for it 
 The other creative tab limitations hold on Fabric 1.20 to 1.21.11 too, including that a tab made by subclassing `ItemGroup` itself is not rebuilt.
 
 A Forge mod whose Minecraft version Retromod cannot read gets the effect for `Potion`, as it gets the 1.12.2 meaning of every other name the 1.12.2 tables map. Mods for 1.12.2 still keep `Potion` and `BitArray` as they are on Forge and NeoForge 1.21.2 to 1.21.11, where no 1.12.2 table loads. A mod that reads a vanilla field holding a `BitStorage`, such as a heightmap's data, through its old `BitArray` type still fails, because the field now holds the interface.
+
+A name is left alone where a newer version uses it, or the class's own Mojang name, for another class, and so is a name that meant more than one class, such as `BlockLootTables`. A removed class keeps its old name where Retromod has no rebuilt class for it on that host, as `PotionUtils` does on Forge 1.20.5 and 1.20.6. A rebuilt class can still lack a member a 1.16 mod calls, such as the 1.16 `ArmorItem` constructor or `PotionUtils.getPotion` on a tag, so that call stays unresolved. These names apply only to mods known to be built for 1.14 to 1.16.5, as the other MCP names do.
 
 ## [1.4.0-snapshot.6] - 2026-11-28
 
