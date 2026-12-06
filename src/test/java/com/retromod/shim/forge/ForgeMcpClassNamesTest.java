@@ -27,6 +27,7 @@ import java.util.jar.JarOutputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -41,7 +42,8 @@ import org.objectweb.asm.tree.MethodInsnNode;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Forge mods for 1.14 to 1.16.5 name Minecraft classes by MCP names, which 26.x hosts know under Mojang's. */
+/** Forge mods for 1.14 to 1.16.5 name Minecraft classes by MCP names, which hosts from 1.17 know under Mojang's. */
+@Timeout(60)
 class ForgeMcpClassNamesTest {
 
     private static final String ZOMBIE = "net/minecraft/entity/monster/ZombieEntity";
@@ -52,6 +54,10 @@ class ForgeMcpClassNamesTest {
     private static final String HOST_NAME_OF_ANOTHER_CLASS = "net/minecraft/client/particle/RisingParticle";
     // MultiBufferSource is a host class on 26.1 only; later hosts send it to Retromod's own rebuild.
     private static final String UNTIL_26_2 = "net/minecraft/client/renderer/IRenderTypeBuffer";
+    // An MCP class Mojang renamed twice between 1.17 and 1.21, and moved once more.
+    private static final String KEY_LIST = "net/minecraft/client/gui/widget/list/KeyBindingList";
+    private static final String SCREENS = "net/minecraft/client/gui/screens/";
+    private static final String TEXT = "net/minecraft/util/text/";
     // A 1.14 to 1.16.5 interface whose name 1.12.2 also used; 26.x has it as the abstract class RenderLayer.
     private static final String LAYER_RENDERER = "net/minecraft/client/renderer/entity/layers/LayerRenderer";
 
@@ -151,9 +157,9 @@ class ForgeMcpClassNamesTest {
     }
 
     @ParameterizedTest(name = "host {0}: MCP names {1}, IRenderTypeBuffer {2}")
-    @CsvSource({"1.20.1, false, false", "1.21.11, false, false", "26.1.2, true, true", "26.2, true, false",
-            "26.3, true, false"})
-    @DisplayName("the table loads on 26.x hosts, and a row stops at the first host its class is gone from")
+    @CsvSource({"1.16.5, false, false", "1.17, true, true", "1.20.1, true, true", "1.21.11, true, true",
+            "26.1.2, true, true", "26.2, true, false", "26.3, true, false"})
+    @DisplayName("the table loads on hosts from 1.17, and a 26.x row stops at the first host its class is gone from")
     void hostGates(String host, boolean loads, boolean bufferRow) {
         onHost(host);
         int registered = Forge_1_16_5_to_1_17.loadMcpClassNames(transformer);
@@ -175,8 +181,58 @@ class ForgeMcpClassNamesTest {
                 "the 1.14 limit belongs to the table's rows, not to another shim's redirect");
     }
 
+    @ParameterizedTest(name = "{0} {1}: {2} -> {3}")
+    @CsvSource({
+            // Forge 1.17 to 1.20.4 and NeoForge 1.20.1 run SRG member names; class names are Mojang's on all of them.
+            "forge, 1.17.1, " + KEY_LIST + ", " + SCREENS + "controls/ControlList",
+            "forge, 1.18.2, " + KEY_LIST + ", " + SCREENS + "controls/KeyBindsList",
+            "forge, 1.19.2, " + ZOMBIE + ", net/minecraft/world/entity/monster/Zombie",
+            "forge, 1.20.1, " + TEXT + "TranslationTextComponent, net/minecraft/network/chat/TranslatableComponent",
+            "neoforge, 1.20.1, " + LIVE_NAME + ", " + LIVE_NAME,
+            "neoforge, 1.20.2, " + LIVE_NAME + ", net/minecraft/advancements/AdvancementTree",
+            "forge, 1.21.1, " + KEY_LIST + ", " + SCREENS + "options/controls/KeyBindsList",
+            "neoforge, 1.21.11, " + ZOMBIE + ", " + HOST_ZOMBIE,
+            "neoforge, 26.3, " + ZOMBIE + ", " + HOST_ZOMBIE})
+    @DisplayName("each host from 1.17 takes the name the class has there, and keeps a name it has itself")
+    void olderHostsTakeTheirOwnNames(String loader, String host, String mcpName, String expected) {
+        onHost(host);
+        McReflect.setForceForge(loader.equals("forge"));
+        McReflect.setForceNeoForge(loader.equals("neoforge"));
+        Forge_1_16_5_to_1_17.loadMcpClassNames(transformer);
+
+        transformer.setModSourceVersion("1.16.5");
+        assertEquals(expected, transformer.classRedirectForCurrentMod(mcpName));
+    }
+
+    @ParameterizedTest(name = "{0} {1}: {2}")
+    @CsvSource({
+            // The 1.12.2 table maps the names MCP kept from 1.12.2 on hosts up to 1.21.1, and these rows from 1.21.2.
+            "forge, 1.20.1, net/minecraft/world/level/block/Block",
+            "neoforge, 1.21.1, net/minecraft/world/level/block/Block",
+            "forge, 1.21.4, net/minecraft/world/level/block/Block",
+            "neoforge, 1.21.11, net/minecraft/world/level/block/Block",
+            "neoforge, 26.3, net/minecraft/world/level/block/Block"})
+    @DisplayName("in the game a 1.16.5 mod's Block, a name MCP kept from 1.12.2, moves on every host")
+    void namesSharedWith1122Move(String loader, String host, String expected) throws Exception {
+        onHost(host);
+        McReflect.setForceForge(loader.equals("forge"));
+        McReflect.setForceNeoForge(loader.equals("neoforge"));
+        String entryPoint = loader.equals("forge") ? "RetromodForge" : "RetromodNeoForge";
+        Method register = Class.forName("com.retromod.core." + entryPoint)
+                .getDeclaredMethod("registerTransformRedirects", RetromodTransformer.class);
+        register.setAccessible(true);
+        register.invoke(null, transformer);
+
+        transformer.setModSourceVersion("1.16.5");
+        assertEquals(expected, transformer.classRedirectForCurrentMod("net/minecraft/block/Block"));
+        assertEquals(expected.replace("level/block/Block", "entity/player/Player"),
+                transformer.classRedirectForCurrentMod("net/minecraft/entity/player/PlayerEntity"));
+    }
+
     @ParameterizedTest(name = "{0} {1}")
-    @CsvSource({"neoforge, 26.3", "forge, 26.3", "forge, 26.2", "neoforge, 26.1.2", "forge, 26.1.2"})
+    @CsvSource({"neoforge, 26.3", "forge, 26.3", "forge, 26.2", "neoforge, 26.1.2", "forge, 26.1.2",
+            "forge, 1.20.1", "neoforge, 1.20.1", "neoforge, 1.21.1", "forge, 1.21.4", "forge, 1.21.11",
+            "neoforge, 1.21.11"})
     @DisplayName("in the game every row keeps the table's target, so no later shim inherits its limits")
     void gameRegistrationKeepsEveryRow(String loader, String host) throws Exception {
         onHost(host);
@@ -188,11 +244,25 @@ class ForgeMcpClassNamesTest {
         register.setAccessible(true);
         register.invoke(null, transformer);
 
+        boolean newHost = RetromodVersion.isUnobfuscatedTarget(host);
         List<String> changed = new ArrayList<>();
         for (McpClassName row : Forge_1_16_5_to_1_17.mcpClassNames()) {
-            if (!row.untilHost().equals("*") && !RetromodVersion.mcVersionExceeds(row.untilHost(), host)) continue;
+            boolean pastLastHost = !row.untilHost().equals("*")
+                    && !RetromodVersion.mcVersionExceeds(row.untilHost(), host);
+            if (newHost && pastLastHost) continue;
+            String expected = newHost ? row.target() : Forge_1_16_5_to_1_17.olderHostTarget(row.mcpName(), host);
+            if (expected == null) continue;
             String registered = transformer.getClassRedirects().get(row.mcpName());
-            if (!row.target().equals(registered)) changed.add(row.mcpName() + " -> " + registered);
+            if (!expected.equals(registered)) changed.add(row.mcpName() + " -> " + registered);
+        }
+        // The names MCP kept from 1.12.2: the 1.12.2 table maps them up to 1.21.1, these rows after.
+        if (!newHost) {
+            for (Forge_1_16_5_to_1_17.HostRow row : Forge_1_16_5_to_1_17.sharedWith1122()) {
+                String expected = row.target(host, loader);
+                if (expected == null) continue;
+                String registered = transformer.getClassRedirects().get(row.mcpName());
+                if (!expected.equals(registered)) changed.add(row.mcpName() + " -> " + registered);
+            }
         }
         assertEquals(List.of(), changed, "rows another registration replaced or took first");
     }

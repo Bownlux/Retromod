@@ -14,6 +14,7 @@ import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -54,6 +55,7 @@ public class Forge_1_16_5_to_1_17 implements VersionShim {
     }
 
     private static final String MCP_CLASS_NAMES = "/retromod/forge-mcp-class-names.tsv";
+    private static final String MCP_CLASS_NAMES_HOSTS = "/retromod/forge-mcp-class-names-hosts.tsv";
     /**
      * The first version whose Forge mods take the table, and the first that uses Mojang's names. MCPConfig named
      * classes from 1.13, but the table is built from 1.14.4 on, and 1.13.2 used some names for other classes.
@@ -64,32 +66,128 @@ public class Forge_1_16_5_to_1_17 implements VersionShim {
     /** One row of the MCP class name table: the class it names, and the first 26.x host it no longer applies to. */
     record McpClassName(String mcpName, String target, boolean live, String untilHost) {}
 
-    /** Moves the MCP class names of Forge mods for 1.14 to 1.16.5 onto a 26.x host's classes; returns how many. */
+    /** Moves the MCP class names of Forge mods for 1.14 to 1.16.5 onto the host's classes; returns how many. */
     static int loadMcpClassNames(RetromodTransformer transformer) {
         String host = RetromodVersion.TARGET_MC_VERSION;
-        // The targets were checked on 26.x hosts only. Older hosts run SRG member names and other class names.
-        if (!RetromodVersion.isUnobfuscatedTarget(host)) return 0;
+        // The 26.x targets were checked on 26.x hosts. An older host takes the name each class has on that host.
+        boolean newHost = RetromodVersion.isUnobfuscatedTarget(host);
+        if (!newHost && RetromodVersion.compareMcVersions(host, FIRST_MOJANG_NAMED) < 0) return 0;
         Map<String, String> existing = transformer.getClassRedirects();
         int registered = 0;
         for (McpClassName row : mcpClassNames()) {
-            // Past its last host the chain no longer ends on a host class, so the name stays unresolved.
-            if (!row.untilHost().equals("*") && !RetromodVersion.mcVersionExceeds(row.untilHost(), host)) continue;
+            // Past its last 26.x host the chain no longer ends on a host class, so the name stays unresolved.
+            boolean pastLastHost = !row.untilHost().equals("*")
+                    && !RetromodVersion.mcVersionExceeds(row.untilHost(), host);
+            if (newHost && pastLastHost) continue;
             // A name another shim already takes keeps that redirect, and the limits below would bind it too.
             if (existing.containsKey(row.mcpName())) continue;
-            transformer.registerClassRedirect(row.mcpName(), row.target());
-            // 1.12.2 and 1.13.2 used some of these names for other classes.
-            transformer.limitClassRedirectToModsFrom(row.mcpName(), FIRST_MCP_NAMED);
-            // A host or a Mojang-named version also has a class under this name, so only a mod known to be older
-            // takes it. Any other MCP name comes from MCP-era code, even in a jar whose pack format says 1.18.
-            if (row.live()) transformer.limitClassRedirectToKnownModsBefore(row.mcpName(), FIRST_MOJANG_NAMED);
+            // A name with no class on an older host stays as it is.
+            String target = newHost ? row.target() : olderHostTarget(row.mcpName(), host);
+            if (target == null) continue;
+            registerRow(transformer, row.mcpName(), target, row.live());
+            registered++;
+        }
+        if (newHost) return registered;
+        // MCP kept many 1.12.2 names, such as Block and Entity, which the 1.12.2 table maps on hosts up to 1.21.1.
+        for (HostRow row : HostTargets.SHARED_WITH_1_12_2) {
+            if (existing.containsKey(row.mcpName())) continue;
+            String target = row.target(host, loader());
+            if (target == null) continue;
+            registerRow(transformer, row.mcpName(), target, row.live());
             registered++;
         }
         return registered;
     }
 
+    private static void registerRow(RetromodTransformer transformer, String mcpName, String target, boolean live) {
+        transformer.registerClassRedirect(mcpName, target);
+        // 1.12.2 and 1.13.2 used some of these names for other classes.
+        transformer.limitClassRedirectToModsFrom(mcpName, FIRST_MCP_NAMED);
+        // A host or a Mojang-named version also has a class under this name, so only a mod known to be older
+        // takes it. Any other MCP name comes from MCP-era code, even in a jar whose pack format says 1.18.
+        if (live) transformer.limitClassRedirectToKnownModsBefore(mcpName, FIRST_MOJANG_NAMED);
+    }
+
+    /** The loader the host table's per-loader entries name. */
+    private static String loader() {
+        return com.retromod.util.McReflect.isNeoForge() ? "neoforge" : "forge";
+    }
+
     /** The bundled MCP class name table, read once. */
     static List<McpClassName> mcpClassNames() {
         return McpClassNames.ROWS;
+    }
+
+    /** Every row of the host table, for checks against the game's registrations. */
+    static List<HostRow> hostRows() {
+        return List.copyOf(HostTargets.ROWS.values());
+    }
+
+    /** The host table's rows for the names MCP kept from 1.12.2, which the 26.x table leaves to the 1.12.2 tables. */
+    static List<HostRow> sharedWith1122() {
+        return HostTargets.SHARED_WITH_1_12_2;
+    }
+
+    /** The class an MCP name moves to on a host from 1.17 to 1.21.11 for this loader, or null when it stays as it is there. */
+    static String olderHostTarget(String mcpName, String host) {
+        HostRow row = HostTargets.ROWS.get(mcpName);
+        return row == null ? null : row.target(host, loader());
+    }
+
+    /** One version's target in the host table, for every loader or for one. */
+    record HostEntry(String version, String loader, String target) {}
+
+    /** A row of the host table: the MCP name, whether a newer version uses the name too, and its entries in version order. */
+    record HostRow(String mcpName, boolean live, List<HostEntry> entries) {
+        /** The last entry at or before {@code host} for {@code loader}, or null when the name stays as it is. */
+        String target(String host, String loader) {
+            String target = null;
+            for (HostEntry entry : entries) {
+                if (RetromodVersion.mcVersionExceeds(entry.version(), host)) break;
+                if (entry.loader() == null || entry.loader().equals(loader)) target = entry.target();
+            }
+            return "-".equals(target) ? null : target;
+        }
+    }
+
+    // Only hosts before 26.1 read the host table, so it has its own holder.
+    private static final class HostTargets {
+        static final Map<String, HostRow> ROWS = read();
+        static final List<HostRow> SHARED_WITH_1_12_2 = sharedWith1122();
+
+        /** The rows the 26.x table leaves to the 1.12.2 tables. */
+        private static List<HostRow> sharedWith1122() {
+            java.util.Set<String> inTable = new java.util.HashSet<>();
+            for (McpClassName row : mcpClassNames()) inTable.add(row.mcpName());
+            return ROWS.values().stream().filter(row -> !inTable.contains(row.mcpName()))
+                    .sorted(java.util.Comparator.comparing(HostRow::mcpName)).toList();
+        }
+
+        private static Map<String, HostRow> read() {
+            Map<String, HostRow> rows = new HashMap<>();
+            try (InputStream in = Forge_1_16_5_to_1_17.class.getResourceAsStream(MCP_CLASS_NAMES_HOSTS)) {
+                if (in == null) return Map.of();
+                BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+                for (String line; (line = reader.readLine()) != null; ) {
+                    if (line.isBlank() || line.startsWith("#")) continue;
+                    String[] columns = line.split("\t", -1);
+                    List<HostEntry> entries = new ArrayList<>();
+                    for (int i = 2; i < columns.length; i++) entries.add(entry(columns[i]));
+                    rows.put(columns[0], new HostRow(columns[0], columns[1].equals("host"), List.copyOf(entries)));
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException("Retromod could not read its bundled " + MCP_CLASS_NAMES_HOSTS, e);
+            }
+            return Map.copyOf(rows);
+        }
+
+        /** {@code VERSION=TARGET} or {@code VERSION@LOADER=TARGET}. */
+        private static HostEntry entry(String text) {
+            String[] parts = text.split("=", 2);
+            int at = parts[0].indexOf('@');
+            return at < 0 ? new HostEntry(parts[0], null, parts[1])
+                    : new HostEntry(parts[0].substring(0, at), parts[0].substring(at + 1), parts[1]);
+        }
     }
 
     private static final class McpClassNames {
