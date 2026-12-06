@@ -39,6 +39,9 @@ final class CompiledHelpers {
             // The loader API runtime installs its channel delegate here and calls these.
             "com/retromod/shim/api/fabric/embedded/RawChannelPayloads",
             "com/retromod/polyfill/fabric/embedded/FabricNetworkingBridge",
+            // The old handler types the 26.x networking polyfill redirects to, one type for every mod.
+            "com/retromod/polyfill/fabric/embedded/ServerPlayChannelHandler",
+            "com/retromod/polyfill/fabric/embedded/ClientPlayChannelHandler",
             "com/retromod/shim/forge/embedded/LegacyDataPackSource",
             // Retromod's client entry point bridges these callbacks to the new HUD API.
             "com/retromod/shim/fabric/embedded/HudRenderCallbackShim");

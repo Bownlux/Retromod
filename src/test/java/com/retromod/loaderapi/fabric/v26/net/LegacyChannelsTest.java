@@ -126,6 +126,17 @@ class LegacyChannelsTest {
     }
 
     @Test
+    @DisplayName("A raw serverbound payload keeps the old size limit, and the clientbound direction does not take it")
+    void serverboundPayloadKeepsTheOldSizeLimit() throws Throwable {
+        Object id = host.id("retromod-test:size");
+        host.call(CHANNELS, "serverRegisterGlobalReceiver", id, handler(SHARED + "ServerPlayChannelHandler", args -> { }));
+        Object serverbound = codec("SERVERBOUND_PLAY", id);
+        assertNotNull(decode(serverbound, 32767));
+        assertThrows(IllegalArgumentException.class, () -> decode(serverbound, 32768));
+        assertNotNull(decode(codec("CLIENTBOUND_PLAY", id), 32768));
+    }
+
+    @Test
     @DisplayName("A send on a channel the other side never registered is dropped, not thrown")
     void unregisteredChannelIsDropped() throws Throwable {
         host.call(CHANNELS, "serverSend", host.field(WIRE, "PLAYER"), host.id("retromod-test:nobody"), buf(1));
@@ -239,6 +250,29 @@ class LegacyChannelsTest {
         assertEquals(List.of("old server bridge got 13", "old client bridge got 14", "old server bridge got 15"),
                 host.events());
         assertSame(serverHandler, host.call(CHANNELS, "serverUnregisterGlobalReceiver", request));
+    }
+
+    @Test
+    @DisplayName("Without the runtime, the old server and client bridges serve a channel both ways on 26.x by themselves")
+    void oldBridgesServeAChannelWithoutTheRuntime() throws Throwable {
+        Object request = host.id("retromod-test:bridges-alone");
+        Object reply = host.id("retromod-test:bridges-alone-reply");
+        Object serverHandler = handler(OLD_HANDLERS + "ServerPlayChannelHandler", args -> {
+            record("old server bridge got", args[3]);
+            host.call(OLD_SERVER_BRIDGE, "senderSendRaw", args[4], reply, buf(31));
+        });
+        assertEquals(true, host.call(OLD_SERVER_BRIDGE, "registerServerGlobalReceiver", request, serverHandler));
+        assertEquals(true, host.call(OLD_BRIDGE, "registerGlobalReceiver", reply, oldClientHandler("old client bridge got")));
+        assertNotNull(registered("SERVERBOUND_PLAY", request), "the receiver's payload type is registered first");
+
+        host.call(OLD_BRIDGE, "send", request, buf(30));
+        host.call(OLD_SERVER_BRIDGE, "serverSend", host.field(WIRE, "PLAYER"), reply, buf(32));
+        Object packet = host.call(OLD_SERVER_BRIDGE, "serverCreatePacket", reply, buf(33));
+        assertEquals("retromod-test:bridges-alone-reply", payloadId(packet));
+
+        assertEquals(List.of("old server bridge got 30", "old client bridge got 31", "old client bridge got 32"),
+                host.events());
+        assertSame(serverHandler, host.call(OLD_SERVER_BRIDGE, "unregisterServerGlobalReceiver", request));
     }
 
     @Test
@@ -521,6 +555,29 @@ class LegacyChannelsTest {
     private Object registered(String registry, Object id) throws Throwable {
         Object impl = host.field(REGISTRY, registry);
         return impl.getClass().getMethod("get", host.type("net.minecraft.resources.Identifier")).invoke(impl, id);
+    }
+
+    /** The codec registered for {@code id} in one registry. */
+    private Object codec(String registry, Object id) throws Throwable {
+        Object entry = registered(registry, id);
+        return entry.getClass().getMethod("codec").invoke(entry);
+    }
+
+    /** What {@code codec} reads from a buffer of {@code size} bytes, with what it threw unwrapped. */
+    private Object decode(Object codec, int size) throws Throwable {
+        Object bytes = host.type("io.netty.buffer.Unpooled").getMethod("wrappedBuffer", byte[].class)
+                .invoke(null, (Object) new byte[size]);
+        Object buf = host.type("net.minecraft.network.FriendlyByteBuf").getConstructor(host.type("io.netty.buffer.ByteBuf"))
+                .newInstance(bytes);
+        for (Method method : host.type("net.minecraft.network.codec.StreamCodec").getMethods()) {
+            if (!method.getName().equals("decode") || method.getParameterCount() != 1) continue;
+            try {
+                return method.invoke(codec, buf);
+            } catch (InvocationTargetException e) {
+                throw e.getCause();
+            }
+        }
+        throw new AssertionError("the host codec has no decode method");
     }
 
     /** A packet type whose packets are an int that reads back as {@code packet <n>}. */

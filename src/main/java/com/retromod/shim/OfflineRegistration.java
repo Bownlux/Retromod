@@ -223,6 +223,8 @@ public final class OfflineRegistration {
             if (RetromodVersion.mcVersionExceeds("1.21.5", target)) {
                 com.retromod.shim.fabric.Pre1_20_5SavedDataBridge.registerRedirects(transformer);
             }
+            // Old raw channels on the typed payloads Fabric API has had since 1.20.5, as the game registers them.
+            com.retromod.shim.fabric.Pre1_20_5ServerNetworkingBridge.registerRedirects(transformer);
         }
     }
 

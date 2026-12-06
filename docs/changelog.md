@@ -23,6 +23,7 @@ This page keeps the release history readable. The [full technical changelog](htt
 - Keeps a mod on the names of the libraries it bundles while no newer copy is installed, and bridges more of the 1.20.5 entity, world data and mixin changes on Fabric 1.21.1 and 26.3.
 - Repairs icon buttons and picture-in-picture renderers from older mods on 26.2 and newer.
 - Lets old Fabric mods with their own block models, beds, record players, placement previews and entity builders start on 26.x, and rebuilds the 1.21.5 to 1.21.11 block model, quad and sprite calls on every loader.
+- Sends and receives old Fabric channel packets on Fabric 1.20.5 to 1.21.11, for mods built for 1.20.4 or older such as Cardinal Components, Trinkets and AppleSkin.
 <!--s7-docs-->
 
 ### Snapshot 6, November 28, 2026

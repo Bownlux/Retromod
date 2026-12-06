@@ -7,6 +7,7 @@ package com.retromod.testmod;
 import com.retromod.testmod.tests.Test35ServerRawChannels;
 import com.retromod.testmod.tests.Test36ServerTypedPackets;
 import com.retromod.testmod.tests.Test37PacketSenderListeners;
+import com.retromod.testmod.tests.Test107LegacyChannelWire;
 import com.retromod.testmod.tests.Test41LegacyRenderLayersAndColors;
 import com.retromod.testmod.tests.Test44LegacyTooltipCallbacks;
 import com.retromod.testmod.tests.Test46LibraryStandInAcrossJars;
@@ -77,8 +78,13 @@ public class RetromodTestModServer implements ModInitializer {
         try {
             // The server cases wait for the server to start, because they need its worlds.
             ServerLifecycleEvents.SERVER_STARTED.register(server -> TestPhases.run("server-started", List.of(
-                    new Test35ServerRawChannels(server), new Test36ServerTypedPackets(server),
-                    new Test37PacketSenderListeners(), new Test52ContentRegistriesOnHost(server),
+                    new Test35ServerRawChannels(server),
+                    // Typed packets are not bridged on Fabric 1.20.5 to 1.21.11, so these load only when they run.
+                    TestPhases.deferred("old typed packets register, read, answer and unregister on the server",
+                            () -> new Test36ServerTypedPackets(server)),
+                    TestPhases.deferred("old PacketSender sends and listeners reach the host sender",
+                            () -> new Test37PacketSenderListeners()),
+                    new Test107LegacyChannelWire(server), new Test52ContentRegistriesOnHost(server),
                     new Test54TradesAndBrewingOnHost(server), new Test55LegacyExplosionOnHost(server),
                     new Test59SmallVanillaMembersOnServer(server), new Test66SurfaceRulesOnHost(server),
                     new Test68SurfaceRuleAccessorOnHost(server), new Test70RegistryTagPairs(),

@@ -62,6 +62,8 @@ public class FabricClientNetworkingV1Shim implements AuxiliaryVersionShim {
     private static final String D_REGISTER = "(Ljava/lang/Object;Ljava/lang/Object;)Z";
     private static final String D_SEND     = "(Ljava/lang/Object;Ljava/lang/Object;)V";
     private static final String D_CANSEND  = "(Ljava/lang/Object;)Z";
+    private static final String D_UNREGISTER = "(Ljava/lang/Object;)Ljava/lang/Object;";
+    private static final String D_CREATE = "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
 
     @Override public String getShimName() { return "Fabric ClientPlayNetworking v1 (raw-channel) bridge"; }
     @Override public String getSourceVersion() { return "0.50.0"; }
@@ -91,10 +93,20 @@ public class FabricClientNetworkingV1Shim implements AuxiliaryVersionShim {
             redirect(transformer, "registerReceiver",
                     "(" + idT + L_NEW_SAM + ")Z", "registerReceiver", D_REGISTER);
             redirect(transformer, "canSend", "(" + idT + ")Z", "canSend", D_CANSEND);
+            // The unregister calls kept their names but return the new handler type.
+            for (String sam : new String[]{L_NEW_SAM, "L" + OLD_SAM + ";"}) {
+                redirect(transformer, "unregisterGlobalReceiver", "(" + idT + ")" + sam,
+                        "unregisterGlobalReceiver", D_UNREGISTER);
+                redirect(transformer, "unregisterReceiver", "(" + idT + ")" + sam, "unregisterReceiver", D_UNREGISTER);
+            }
             for (String bufT : new String[]{BUF_INT, BUF_MOJ}) {
                 redirect(transformer, "send", "(" + idT + bufT + ")V", "send", D_SEND);
             }
         }
+        redirect(transformer, "createC2SPacket", "(" + ID_INT + BUF_INT + ")Lnet/minecraft/class_2596;",
+                "createC2SPacket", D_CREATE);
+        redirect(transformer, "createC2SPacket", "(" + ID_MOJ + BUF_MOJ + ")Lnet/minecraft/network/protocol/Packet;",
+                "createC2SPacket", D_CREATE);
 
         LOGGER.debug("Installed the Fabric client networking v1 bridge. "
                 + "An in-game verification run is still pending.");

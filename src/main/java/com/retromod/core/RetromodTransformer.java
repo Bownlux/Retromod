@@ -49,6 +49,8 @@ public class RetromodTransformer implements ClassFileTransformer {
     private final Set<MethodKey> wrappingMethodRedirects = ConcurrentHashMap.newKeySet();
     /** Redirects kept for mods built before a version, mapped to the first version without it. */
     private final Map<MethodKey, String> legacyOnlyRedirects = new ConcurrentHashMap<>();
+    /** Redirects kept for mods whose jar names one of these texts in a class, such as an old API type. */
+    private final Map<MethodKey, List<String>> namingOnlyRedirects = new ConcurrentHashMap<>();
     /** Redirects for a removed static method whose key the host's instance method of the same name now has. */
     private final Set<MethodKey> staticCallRedirects = ConcurrentHashMap.newKeySet();
     /** Class redirects kept for mods built before a version, by old class name. */
@@ -73,6 +75,8 @@ public class RetromodTransformer implements ClassFileTransformer {
     private final Set<String> bundleYieldingClassRedirects = ConcurrentHashMap.newKeySet();
     /** The classes each mod jar and the jars it bundles define, read once per jar when a yield first asks. */
     private final Map<java.nio.file.Path, Set<String>> modFamilyClasses = new ConcurrentHashMap<>();
+    /** Whether each mod jar, with the jars it bundles, names one of a redirect's texts, read once per jar and texts. */
+    private final Map<java.nio.file.Path, Map<List<String>, Boolean>> modFamilyNames = new ConcurrentHashMap<>();
     /** Helper methods whose super calls go to another method on the same helper, by that name. */
     private final Map<MethodKey, String> superCallHelperNames = new ConcurrentHashMap<>();
     /** The Minecraft version the mod being transformed was built for, or null when unknown. */
@@ -1427,6 +1431,14 @@ public class RetromodTransformer implements ClassFileTransformer {
         legacyOnlyRedirects.put(new MethodKey(owner, name, desc), firstVersionWithout);
     }
 
+    /** Applies an exact-owner redirect only to mods whose jar, or a jar it bundles, names one of {@code texts} in a class. */
+    public void limitRedirectToModsNaming(String owner, String name, String desc, List<String> texts) {
+        if (!admitsMethod(owner, name, desc)) return;
+        // A host member every mod calls, rewritten only where the old API that needs it is in use. A mod
+        // whose jar is unknown keeps the redirect, as it keeps every shim.
+        namingOnlyRedirects.put(new MethodKey(owner, name, desc), List.copyOf(texts));
+    }
+
     /** Applies a redirect only to static calls, because the host has an instance method with the same key. */
     public void limitRedirectToStaticCalls(String owner, String name, String desc) {
         if (!admitsMethod(owner, name, desc)) return;
@@ -1516,6 +1528,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         modJarPredates113 = null;
         modLibraries = SyntheticLibraries.NONE;
         modFamilyClasses.clear();
+        modFamilyNames.clear();
     }
 
     /** Whether the current mod's jar is a 1.12-era build whatever its mods.toml declares; read once per mod. */
@@ -1551,6 +1564,8 @@ public class RetromodTransformer implements ClassFileTransformer {
     private boolean skipsCurrentMod(MethodKey key) {
         // A redirect keyed on a class the current mod keeps under its old name skips it too.
         if (keepsOldName(key.owner())) return true;
+        List<String> texts = namingOnlyRedirects.isEmpty() ? null : namingOnlyRedirects.get(key);
+        if (texts != null && !modFamilyNames(texts)) return true;
         if (legacyOnlyRedirects.isEmpty()) return false;
         String firstVersionWithout = legacyOnlyRedirects.get(key);
         String source = limitVersion();
@@ -1683,6 +1698,15 @@ public class RetromodTransformer implements ClassFileTransformer {
         java.nio.file.Path jar = own != null ? own.jar : modJar;
         if (jar == null) return false;
         return modFamilyClasses.computeIfAbsent(jar, BundledJarClasses::familyClassNames).contains(name);
+    }
+
+    /** Whether the jar of the mod being translated, or a jar it bundles, names one of {@code texts}; true when unknown. */
+    private boolean modFamilyNames(List<String> texts) {
+        ModContext own = threadModContext.get();
+        java.nio.file.Path jar = own != null ? own.jar : modJar;
+        if (jar == null) return true;
+        return modFamilyNames.computeIfAbsent(jar, read -> new ConcurrentHashMap<>())
+                .computeIfAbsent(texts, read -> BundledJarClasses.familyNamesAny(jar, texts));
     }
 
     /** The translated jars the current mod was linked with; a thread's own mod has none. */
@@ -2474,7 +2498,14 @@ public class RetromodTransformer implements ClassFileTransformer {
      * the static {@code wrapOwner.wrapName(wrapDesc)}, which returns the original interface type.
      */
     public record LambdaAdapter(String adapterIface, String adapterName, String adapterSamDesc,
-            String wrapOwner, String wrapName, String wrapDesc) {}
+            String wrapOwner, String wrapName, String wrapDesc, boolean narrows) {
+
+        /** An adapter that keeps the lambda's instantiated type. */
+        public LambdaAdapter(String adapterIface, String adapterName, String adapterSamDesc,
+                String wrapOwner, String wrapName, String wrapDesc) {
+            this(adapterIface, adapterName, adapterSamDesc, wrapOwner, wrapName, wrapDesc, false);
+        }
+    }
 
     /**
      * Retypes lambdas whose interface became generic. {@code LambdaMetafactory} implements the
@@ -2498,6 +2529,15 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (!admitsMethod(iface, samName, oldSamDesc)) return;
         lambdaAdapters.put(iface + "#" + samName + "#" + oldSamDesc,
                 new LambdaAdapter(iface, newSamName, newSamDesc, null, null, null));
+    }
+
+    /** Retypes lambdas for an interface whose method now takes a subtype of an old parameter, instantiated type too. */
+    public void registerLambdaSamNarrowing(String iface, String samName, String oldSamDesc, String newSamDesc) {
+        if (!admitsMethod(iface, samName, oldSamDesc)) return;
+        // The metafactory refuses an instantiated type wider than the interface method, and the
+        // lambda body still accepts the subtype, as with QueryStart's LoginPacketSender.
+        lambdaAdapters.put(iface + "#" + samName + "#" + oldSamDesc,
+                new LambdaAdapter(iface, samName, newSamDesc, null, null, null, true));
     }
 
     /**
@@ -4531,6 +4571,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         methodRedirects.clear();
         wrappingMethodRedirects.clear();
         legacyOnlyRedirects.clear();
+        namingOnlyRedirects.clear();
         staticCallRedirects.clear();
         legacyOnlyClassRedirects.clear();
         knownVersionClassRedirects.clear();
@@ -4540,6 +4581,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         libraryYieldingClassRedirects.clear();
         bundleYieldingClassRedirects.clear();
         modFamilyClasses.clear();
+        modFamilyNames.clear();
         selectorKeptDevNames.clear();
         superCallHelperNames.clear();
         modSourceVersion = null;
@@ -8591,6 +8633,9 @@ public class RetromodTransformer implements ClassFileTransformer {
                     bootstrapMethodHandle, bootstrapMethodArguments);
             if (lambdaAdapter != null) {
                 bootstrapMethodArguments[0] = Type.getMethodType(lambdaAdapter.adapterSamDesc());
+                if (lambdaAdapter.narrows()) {
+                    bootstrapMethodArguments[2] = Type.getMethodType(lambdaAdapter.adapterSamDesc());
+                }
                 name = lambdaAdapter.adapterName();
                 if (lambdaAdapter.wrapOwner() != null) {
                     descriptor = descriptor.substring(0, descriptor.lastIndexOf(')') + 1)
@@ -10136,6 +10181,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         }
         wrappingMethodRedirects.removeIf(matches);
         legacyOnlyRedirects.keySet().removeIf(matches);
+        namingOnlyRedirects.keySet().removeIf(matches);
         staticCallRedirects.removeIf(matches);
         neutralizedMethods.removeIf(matches);
         argDropRedirects.keySet().removeIf(matches);

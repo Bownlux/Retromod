@@ -4,388 +4,159 @@
  */
 package com.retromod.shim.api.fabric.embedded;
 
-import com.retromod.shim.common.embedded.LegacyPublicMethods;
-import java.lang.reflect.Constructor;
+import com.retromod.shim.api.fabric.embedded.RawChannels.Direction;
+
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.Collections;
 import java.util.Set;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Bridges the removed Fabric client networking v1 raw-channel API (id-keyed raw
- * {@code FriendlyByteBuf}, pre-1.20.5) onto 26.1's typed {@code CustomPacketPayload}. Per
- * channel id we lazily register a {@code Type(id)} plus a {@link java.lang.reflect.Proxy}-backed
- * {@code StreamCodec} copying raw bytes both ways; inbound packets are unwrapped and handed
- * to the mod's old 4-arg handler.
- *
- * <p>Reflection + Proxy only, so it compiles against {@code java.*} and embeds into a mod jar
- * with no unresolved references. A wrong name degrades to a logged no-op (networking inert)
- * rather than a {@code VerifyError}/{@code NoSuchMethodError}.
- *
- * <p>Written against 26.1.2 but not yet runtime-verified. See {@code docs-dev/cpn-v1-bridge-design.md}.
- *
- * <p>The payload and codec come from {@link RawChannelPayloads}, which the loader API runtime
- * uses too, so both can serve one channel. While the runtime is on, every entry point forwards
- * to the runtime's client channels instead.
- */
+/** Old raw-channel client networking on Fabric API's typed payloads, for a host in either name set. */
 public final class ClientPlayNetworkingV1Bridge {
+
+    private static final String CLIENT_PLAY = "net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking";
 
     private ClientPlayNetworkingV1Bridge() {}
 
-    private static final String TAG = "[Retromod/CPNv1] ";
-    // Embedded into mod jars: no access to Retromod's shaded SLF4J, so use stdio.
-    private static void info(String m) { System.out.println(TAG + m); }
-    private static void warn(String m, Throwable t) {
-        System.err.println(TAG + m + (t != null ? ": " + t : ""));
-    }
+    // Redirect targets take Object, so one descriptor serves the intermediary and Mojang call sites.
 
-    // Lazily-resolved 26.1 runtime handles.
-    private static volatile boolean ready = false;
-    private static volatile boolean initFailed = false;
-
-    private static Class<?> cType, cStreamCodec, cCustomPayload, cPayloadHandler, cContext, cByteBuf;
-    private static Constructor<?> typeCtor;        // CustomPacketPayload$Type(Identifier)
-    private static Constructor<?> friendlyBufCtor; // FriendlyByteBuf(ByteBuf)
-    private static Method mClientboundPlay, mServerboundPlay; // PayloadTypeRegistry statics
-    private static Method mRegistryRegister;       // PayloadTypeRegistry.register(Type, StreamCodec)
-    private static Method mNetRegisterReceiver;    // ClientPlayNetworking.registerGlobalReceiver(Type, PlayPayloadHandler)
-    private static Method mNetSend;                // ClientPlayNetworking.send(CustomPacketPayload)
-    private static Method mNetCanSend;             // ClientPlayNetworking.canSend(Type)   (nullable)
-    private static Method mCtxPlayer, mCtxResponseSender;
-    private static Method mBufReadableBytes, mBufReadBytes;
-    private static Method mUnpooledWrapped;        // Unpooled.wrappedBuffer(byte[])
-    private static Method mMcGetInstance, mMcGetConnection;
-
-    // id -> cached Type instance; ids already registered with PayloadTypeRegistry
-    private static final Map<String, Object> TYPE_CACHE = new ConcurrentHashMap<>();
-    private static final Set<String> REGISTERED = ConcurrentHashMap.newKeySet();
-
-    private static synchronized void ensureInit() {
-        if (ready || initFailed) return;
-        try {
-            cType          = loadFirst("net.minecraft.network.protocol.common.custom.CustomPacketPayload$Type",
-                    "net.minecraft.class_8710$class_9154");
-            cStreamCodec   = loadFirst("net.minecraft.network.codec.StreamCodec", "net.minecraft.class_9139");
-            cCustomPayload = loadFirst("net.minecraft.network.protocol.common.custom.CustomPacketPayload",
-                    "net.minecraft.class_8710");
-            cByteBuf       = Class.forName("io.netty.buffer.ByteBuf");
-            cPayloadHandler = Class.forName("net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking$PlayPayloadHandler");
-            cContext        = Class.forName("net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking$Context");
-            Class<?> cPayloadReg = Class.forName("net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry");
-            Class<?> cClientNet  = Class.forName("net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking");
-            Class<?> cFriendly   = loadFirst("net.minecraft.network.FriendlyByteBuf", "net.minecraft.class_2540");
-            Class<?> cUnpooled   = Class.forName("io.netty.buffer.Unpooled");
-            Class<?> cMc         = loadFirst("net.minecraft.client.Minecraft", "net.minecraft.class_310");
-            Class<?> cListener   = loadFirst("net.minecraft.client.multiplayer.ClientPacketListener",
-                    "net.minecraft.class_634");
-
-            typeCtor = singleArgCtor(cType);
-            friendlyBufCtor = cFriendly.getConstructor(cByteBuf);
-
-            mClientboundPlay = firstStaticByNames(cPayloadReg, "clientboundPlay", "playS2C");
-            mServerboundPlay = firstStaticByNames(cPayloadReg, "serverboundPlay", "playC2S");
-            mRegistryRegister = firstByNameAndArity(cPayloadReg, "register", 2);
-
-            mNetRegisterReceiver = firstStaticByNameAndArity(cClientNet, "registerGlobalReceiver", 2);
-            mNetSend = firstStaticByNameAndArity(cClientNet, "send", 1);
-            mNetCanSend = firstStaticByNameAndArityOrNull(cClientNet, "canSend", 1);
-
-            mCtxPlayer = cContext.getMethod("player");
-            mCtxResponseSender = cContext.getMethod("responseSender");
-
-            mBufReadableBytes = cByteBuf.getMethod("readableBytes");
-            mBufReadBytes = cByteBuf.getMethod("readBytes", byte[].class);
-            mUnpooledWrapped = cUnpooled.getMethod("wrappedBuffer", byte[].class);
-
-            mMcGetInstance = staticNoArgReturning(cMc, cMc);
-            mMcGetConnection = noArgReturning(cMc, cListener);
-
-            if (mRegistryRegister == null || mNetRegisterReceiver == null || mNetSend == null) {
-                throw new NoSuchMethodException("core 26.1 networking entrypoint not found");
-            }
-            ready = true;
-            info("client-networking v1 bridge initialised");
-        } catch (Throwable t) {
-            initFailed = true;
-            warn("init failed - client networking v1 bridge inert (mods load, custom packets dropped)", t);
-        }
-    }
-
-    // Redirect targets take Object so the descriptor is (Ljava/lang/Object;...) and the verifier
-    // accepts the rewritten call site's concrete types as Object subtypes.
-
-    /** old {@code registerGlobalReceiver(Identifier, PlayChannelHandler) : boolean}. */
+    /** Old {@code registerGlobalReceiver(Identifier, PlayChannelHandler)}. */
     public static boolean registerGlobalReceiver(Object id, Object oldHandler) {
         RawChannelPayloads.ClientDelegate delegate = RawChannelPayloads.clientDelegate();
         if (delegate != null) return delegate.registerGlobalReceiver(id, oldHandler);
-        return doRegister(id, oldHandler);
+        return register(true, id, oldHandler);
     }
 
-    /** old {@code registerReceiver(Identifier, PlayChannelHandler) : boolean} (best-effort global). */
+    /** Old {@code registerReceiver(Identifier, PlayChannelHandler)}, for the current connection. */
     public static boolean registerReceiver(Object id, Object oldHandler) {
         RawChannelPayloads.ClientDelegate delegate = RawChannelPayloads.clientDelegate();
         if (delegate != null) return delegate.registerReceiver(id, oldHandler);
-        return doRegister(id, oldHandler);
+        return register(false, id, oldHandler);
     }
 
-    /** old {@code send(Identifier, FriendlyByteBuf) : void}. */
+    /** Old {@code unregisterGlobalReceiver(Identifier)}, which returned the old handler. */
+    public static Object unregisterGlobalReceiver(Object id) {
+        return unregister(true, id);
+    }
+
+    /** Old {@code unregisterReceiver(Identifier)}, which returned the old handler. */
+    public static Object unregisterReceiver(Object id) {
+        return unregister(false, id);
+    }
+
+    /** Old {@code send(Identifier, FriendlyByteBuf)}. */
     public static void send(Object id, Object buf) {
         RawChannelPayloads.ClientDelegate delegate = RawChannelPayloads.clientDelegate();
         if (delegate != null) {
             delegate.send(id, buf);
             return;
         }
-        ensureInit();
-        if (!ready) return;
-        try {
-            registerChannel(id);
-            byte[] data = drainBytes(buf);
-            Object payload = newRawPayload(typeFor(id), data);
-            mNetSend.invoke(null, payload);
-        } catch (Throwable t) {
-            warn("send failed for channel " + id, t);
+        if (!RawChannels.claim(Direction.SERVERBOUND_PLAY, id)) {
+            RawChannels.reportOnce(id + "#client-send", "Another mod registered channel {} with its own payload "
+                    + "type, so an old mod's packet on it was dropped.", id);
+            return;
         }
+        RawChannels.call(clientPlay(), "send", null, RawChannels.payload(id, RawChannels.readable(buf)));
     }
 
-    /** old {@code canSend(Identifier) : boolean}. */
+    /** Old {@code createC2SPacket(Identifier, buf)}, and a 1.20.1 mod's own payload packet constructor. */
+    public static Object createC2SPacket(Object id, Object buf) {
+        Object payload;
+        if (RawChannels.claim(Direction.SERVERBOUND_PLAY, id)) {
+            payload = RawChannels.payload(id, RawChannels.readable(buf));
+        } else {
+            // On a channel another mod owns the packet carries a payload the server reads and ignores.
+            RawChannels.reportOnce(id + "#client-create", "Another mod registered channel {} with its own payload "
+                    + "type, so an old mod's packet on it was built empty and the server ignores it.", id);
+            payload = RawChannels.discardedPayload(id);
+        }
+        // 26.x renamed createC2SPacket to createServerboundPacket.
+        Method create = RawChannels.fitting(clientPlay(), "createC2SPacket", payload);
+        if (create == null) create = RawChannels.fitting(clientPlay(), "createServerboundPacket", payload);
+        if (create == null) throw new IllegalStateException("Fabric API has no serverbound payload packet factory");
+        return RawChannels.invoke(create, null, payload);
+    }
+
+    /** Old {@code canSend(Identifier)}; the host's id form reads the server's channel list. */
     public static boolean canSend(Object id) {
         RawChannelPayloads.ClientDelegate delegate = RawChannelPayloads.clientDelegate();
         if (delegate != null) return delegate.canSend(id);
-        ensureInit();
-        if (!ready || mNetCanSend == null) return false;
-        try {
-            return (Boolean) mNetCanSend.invoke(null, typeFor(id));
-        } catch (Throwable t) {
-            return false;
-        }
+        return Boolean.TRUE.equals(RawChannels.call(clientPlay(), "canSend", null, id));
     }
 
-    private static boolean doRegister(Object id, Object oldHandler) {
-        ensureInit();
-        if (!ready) return false;
-        try {
-            registerChannel(id);
-            Object newHandler = newReceiveAdapter(oldHandler);
-            Object result = mNetRegisterReceiver.invoke(null, typeFor(id), newHandler);
-            return result instanceof Boolean ? (Boolean) result : true;
-        } catch (Throwable t) {
-            warn("registerReceiver failed for channel " + id, t);
-            return false;
-        }
-    }
-
-    /** Cached {@code CustomPacketPayload.Type} for a channel id, built on first use. */
-    private static Object typeFor(Object id) throws Exception {
-        String key = String.valueOf(id);
-        Object t = TYPE_CACHE.get(key);
-        if (t == null) {
-            t = typeCtor.newInstance(id);
-            Object prev = TYPE_CACHE.putIfAbsent(key, t);
-            if (prev != null) t = prev;
-        }
-        return t;
-    }
-
-    /** Register the raw-bytes codec on both play registries, once per id. */
-    private static void registerChannel(Object id) {
-        String key = String.valueOf(id);
-        if (!REGISTERED.add(key)) return;
-        try {
-            Object type = typeFor(id);
-            // Each codec is bound to this channel's Type so inbound packets route by payload.type().
-            tryRegister(mClientboundPlay, type, newRawCodec(type));
-            tryRegister(mServerboundPlay, type, newRawCodec(type));
-        } catch (Throwable t) {
-            warn("codec registration failed for channel " + key, t);
-        }
-    }
-
-    private static void tryRegister(Method registryStatic, Object type, Object codec) {
-        try {
-            Object registry = registryStatic.invoke(null);
-            mRegistryRegister.invoke(registry, type, codec);
-        } catch (Throwable t) {
-            // Already registered or frozen; the other direction may still take.
-        }
-    }
-
-    /** {@code CustomPacketPayload} carrying (Type, raw bytes), the same class the runtime uses. */
-    private static Object newRawPayload(Object type, byte[] data) {
-        return RawChannelPayloads.newPayload(cCustomPayload, type, data);
-    }
-
-    /** {@code StreamCodec} bound to {@code type}, copying raw bytes both ways. */
-    private static Object newRawCodec(Object type) {
-        return RawChannelPayloads.newCodec(cStreamCodec, cCustomPayload, type);
-    }
-
-    /** {@code PlayPayloadHandler} that unwraps bytes and calls the mod's old 4-arg handler. */
-    private static Object newReceiveAdapter(Object oldHandler) {
-        return Proxy.newProxyInstance(loader(), new Class<?>[]{cPayloadHandler},
-                new ReceiveAdapter(oldHandler));
-    }
-
-    private static ClassLoader loader() {
-        return ClientPlayNetworkingV1Bridge.class.getClassLoader();
-    }
-
-    private static Class<?> loadFirst(String... names) throws ClassNotFoundException {
-        ClassNotFoundException last = null;
-        for (String name : names) {
-            try {
-                return Class.forName(name);
-            } catch (ClassNotFoundException e) {
-                last = e;
-            }
-        }
-        throw last != null ? last : new ClassNotFoundException("no class aliases supplied");
-    }
-
-    /** Backing handler for the new-API {@code PlayPayloadHandler} proxy. */
-    private static final class ReceiveAdapter implements InvocationHandler {
-        final Object oldHandler;
-        Method oldReceive; // cached SAM (receive, 4 params)
-        ReceiveAdapter(Object oldHandler) { this.oldHandler = oldHandler; }
-        @Override public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
-            if (!"receive".equals(method.getName())) {
-                if (method.isDefault()) return InvocationHandler.invokeDefault(proxy, method, args);
-                if ("toString".equals(method.getName())) return "RetromodReceiveAdapter";
-                if ("hashCode".equals(method.getName())) return System.identityHashCode(proxy);
-                if ("equals".equals(method.getName())) return proxy == (args != null ? args[0] : null);
-                return null;
-            }
-            try {
-                Object payload = args[0];
-                Object ctx = args[1];
-                byte[] data = bytesOf(payload);
-                if (data == null) data = new byte[0];
-
-                Object nettyBuf = mUnpooledWrapped.invoke(null, (Object) data);
-                Object friendlyBuf = friendlyBufCtor.newInstance(nettyBuf);
-
-                Object mc = mMcGetInstance.invoke(null);
-                Object connection = null;
-                if (mMcGetConnection != null) {
-                    try { connection = mMcGetConnection.invoke(mc); } catch (Throwable ignored) {}
-                }
-                Object sender = mCtxResponseSender.invoke(ctx);
-
-                if (oldReceive == null) {
-                    // A lambda is a hidden class with no reflectable methods, so resolve the SAM
-                    // off the implemented interface; it dispatches virtually to the lambda body.
-                    oldReceive = receiveFromInterfaces(oldHandler.getClass());
-                    if (oldReceive == null) {
-                        oldReceive = firstByNameAndArity(oldHandler.getClass(), "receive", 4);
-                    }
-                    if (oldReceive != null) {
-                        try { oldReceive.setAccessible(true); } catch (Throwable ignored) {}
-                    }
-                }
-                if (oldReceive != null) {
-                    oldReceive.invoke(oldHandler, mc, connection, friendlyBuf, sender);
-                }
-            } catch (Throwable t) {
-                warn("inbound packet dispatch failed", t);
-            }
-            return null;
-        }
-    }
-
-    /** Read and consume all readable bytes from a FriendlyByteBuf / ByteBuf. */
-    private static byte[] drainBytes(Object buf) {
-        try {
-            int n = (Integer) mBufReadableBytes.invoke(buf);
-            byte[] data = new byte[Math.max(0, n)];
-            if (n > 0) mBufReadBytes.invoke(buf, (Object) data);
-            return data;
-        } catch (Throwable t) {
-            warn("buffer read failed", t);
-            return new byte[0];
-        }
-    }
-
-    /** Raw bytes carried by one of our payload proxies, or null if not ours. */
-    private static byte[] bytesOf(Object payload) {
-        try {
-            return RawChannelPayloads.bytesOf(payload);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static Constructor<?> singleArgCtor(Class<?> c) {
-        for (Constructor<?> ctor : c.getDeclaredConstructors()) {
-            if (ctor.getParameterCount() == 1) { ctor.setAccessible(true); return ctor; }
-        }
-        return c.getDeclaredConstructors()[0];
-    }
-
-    /** Find {@code receive(...4 args)} on an interface the handler implements (invokable even for
-     *  a hidden-class lambda, since the Method is declared on the public interface). */
-    private static Method receiveFromInterfaces(Class<?> c) {
-        for (Class<?> k = c; k != null; k = k.getSuperclass()) {
-            for (Class<?> itf : k.getInterfaces()) {
-                for (Method m : itf.getMethods()) {
-                    if (m.getName().equals("receive") && m.getParameterCount() == 4) return m;
-                }
-                Method nested = receiveFromInterfaces(itf);
-                if (nested != null) return nested;
-            }
-        }
-        return null;
-    }
-
-    private static Method firstByNameAndArity(Class<?> c, String name, int arity) {
-        for (Method m : LegacyPublicMethods.methods(c)) {
-            if (m.getName().equals(name) && m.getParameterCount() == arity) return m;
-        }
-        for (Method m : c.getDeclaredMethods()) {
-            if (m.getName().equals(name) && m.getParameterCount() == arity) return m;
-        }
-        return null;
-    }
-
-    private static Method firstStaticByNameAndArity(Class<?> c, String name, int arity) {
-        for (Method m : c.getMethods()) {
-            if (Modifier.isStatic(m.getModifiers())
-                    && m.getName().equals(name) && m.getParameterCount() == arity) return m;
-        }
-        return null;
-    }
-
-    private static Method firstStaticByNameAndArityOrNull(Class<?> c, String name, int arity) {
-        return firstStaticByNameAndArity(c, name, arity);
-    }
-
-    private static Method firstStaticByNames(Class<?> c, String... names) {
-        for (String name : names) {
-            Method found = firstStaticByNameAndArity(c, name, 0);
-            if (found != null) return found;
-        }
-        return null;
-    }
-
-    private static Method noArgReturning(Class<?> c, Class<?> returnType) {
-        for (Method m : c.getMethods()) {
-            if (m.getParameterCount() == 0 && m.getReturnType() == returnType) return m;
-        }
-        return null;
-    }
-
-    private static Method staticNoArgReturning(Class<?> c, Class<?> returnType) {
-        for (Method m : c.getMethods()) {
-            if (Modifier.isStatic(m.getModifiers()) && m.getParameterCount() == 0
-                    && m.getReturnType() == returnType) return m;
-        }
-        return null;
-    }
-
-    /** old {@code getSendable() : Set} (channels we've registered for sending). */
+    /** Old {@code getSendable() : Set} (channels we've registered for sending). */
     public static Set<Object> getSendable() {
         return Collections.emptySet();
+    }
+
+    /** Registers a host receiver for {@code id}, global or for this connection, that calls the old handler. */
+    private static boolean register(boolean global, Object id, Object oldHandler) {
+        if (!RawChannels.claim(Direction.CLIENTBOUND_PLAY, id)) {
+            RawChannels.reportOnce(id + "#client-receive", "Another mod registered channel {} with its own payload "
+                    + "type, so an old mod's receiver for it was not registered.", id);
+            return false;
+        }
+        // The reply direction too, so a channel used both ways is registered before the connection.
+        RawChannels.claim(Direction.SERVERBOUND_PLAY, id);
+        Class<?> handlerType = RawChannels.hostClass(CLIENT_PLAY + "$PlayPayloadHandler");
+        Object receiver = Proxy.newProxyInstance(handlerType.getClassLoader(), new Class<?>[]{handlerType},
+                new ClientReceiver(id, oldHandler));
+        Object registered = RawChannels.call(clientPlay(), global ? "registerGlobalReceiver" : "registerReceiver",
+                null, RawChannels.type(id), receiver);
+        return Boolean.TRUE.equals(registered);
+    }
+
+    /** Unregisters the receiver for {@code id} and returns the old mod's handler, or null. */
+    private static Object unregister(boolean global, Object id) {
+        Object removed = RawChannels.call(clientPlay(), global ? "unregisterGlobalReceiver" : "unregisterReceiver",
+                null, id);
+        if (removed == null) return null;
+        if (Proxy.isProxyClass(removed.getClass()) && Proxy.getInvocationHandler(removed) instanceof ClientReceiver own) {
+            return own.legacy;
+        }
+        // A receiver another mod registered goes back, and the old call gets null as for an empty channel.
+        RawChannels.call(clientPlay(), global ? "registerGlobalReceiver" : "registerReceiver", null,
+                RawChannels.type(id), removed);
+        return null;
+    }
+
+    /** Calls an old client handler with the arguments it used to get. */
+    private static void dispatch(Object id, Object legacy, Object payload, Object context) {
+        Class<?> contextType = RawChannels.hostClass(CLIENT_PLAY + "$Context");
+        Object client = RawChannels.call(contextType, "client", context);
+        Object sender = RawChannels.call(contextType, "responseSender", context);
+        Object connection = RawChannels.memberOfType(client, RawChannels.hostClass(
+                "net.minecraft.client.multiplayer.ClientPacketListener", "net.minecraft.class_634"));
+        RawChannels.receive(id, legacy, client, connection, RawChannels.buf(RawChannels.bytes(payload)), sender);
+    }
+
+    private static Class<?> clientPlay() {
+        return RawChannels.hostClass(CLIENT_PLAY);
+    }
+
+    /** Backs one host receiver: its receive method runs the old handler, and it equals only itself. */
+    private static final class ClientReceiver implements InvocationHandler {
+        final Object id;
+        final Object legacy;
+
+        ClientReceiver(Object id, Object legacy) {
+            this.id = id;
+            this.legacy = legacy;
+        }
+
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+            if (method.getName().equals("receive") && args != null && args.length == 2) {
+                dispatch(id, legacy, args[0], args[1]);
+                return null;
+            }
+            return switch (method.getName()) {
+                case "hashCode" -> System.identityHashCode(proxy);
+                case "equals" -> proxy == (args != null ? args[0] : null);
+                case "toString" -> "RetromodClientChannelReceiver[" + id + "]";
+                default -> method.isDefault() ? InvocationHandler.invokeDefault(proxy, method, args) : null;
+            };
+        }
     }
 }

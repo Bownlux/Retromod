@@ -103,7 +103,7 @@ A translated jar carries its own copy of each Retromod helper class it calls, so
 
 - Forge `SimpleChannel`, `EventNetworkChannel`, and `PacketDistributor` networking.
 - The old Fabric API classes Retromod rebuilds on 26.x hosts with `loader_api_runtime`.
-- Old Fabric networking receivers that take an `Identifier` and a channel handler.
+- Old Fabric raw channel networking: receivers that take an `Identifier` and a channel handler, and sends and packets built from an `Identifier` and a buffer.
 - Fabric `HudRenderCallback`.
 - Old Fabric `KeyBinding` constructors on Minecraft 1.21.9 to 1.21.11.
 

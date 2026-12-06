@@ -22,6 +22,9 @@ public final class RawChannelPayloads {
         boolean canSend(Object id);
     }
 
+    /** The most bytes a serverbound payload may carry, the same size limit as before 1.20.5. */
+    public static final int SERVERBOUND_LIMIT = 32767;
+
     private static volatile ClientDelegate clientDelegate;
     private static volatile Method readableBytes;
     private static volatile Method readBytes;
@@ -45,10 +48,10 @@ public final class RawChannelPayloads {
                 new Class<?>[]{payloadInterface}, new PayloadHandler(type, data));
     }
 
-    /** A {@code StreamCodec} bound to {@code type} that copies raw bytes both ways. */
-    public static Object newCodec(Class<?> codecInterface, Class<?> payloadInterface, Object type) {
+    /** A {@code StreamCodec} bound to {@code type} that copies raw bytes both ways and reads at most {@code maxBytes}. */
+    public static Object newCodec(Class<?> codecInterface, Class<?> payloadInterface, Object type, int maxBytes) {
         return Proxy.newProxyInstance(codecInterface.getClassLoader(),
-                new Class<?>[]{codecInterface}, new CodecHandler(payloadInterface, type));
+                new Class<?>[]{codecInterface}, new CodecHandler(payloadInterface, type, maxBytes));
     }
 
     /** The bytes a Retromod payload carries, or null when {@code payload} is someone else's. */
@@ -66,8 +69,16 @@ public final class RawChannelPayloads {
 
     /** Reads and consumes every readable byte of a netty buffer. */
     public static byte[] drain(Object buf) throws ReflectiveOperationException {
+        return drain(buf, Integer.MAX_VALUE);
+    }
+
+    /** Reads every readable byte of a netty buffer, refusing more than {@code maxBytes} as the old packet did. */
+    private static byte[] drain(Object buf, int maxBytes) throws ReflectiveOperationException {
         resolveBufferMethods(buf);
         int count = (Integer) readableBytes.invoke(buf);
+        if (count > maxBytes) {
+            throw new IllegalArgumentException("Payload may not be larger than " + maxBytes + " bytes");
+        }
         byte[] data = new byte[Math.max(0, count)];
         if (count > 0) readBytes.invoke(buf, (Object) data);
         return data;
@@ -119,21 +130,23 @@ public final class RawChannelPayloads {
         }
     }
 
-    /** Backs one codec: decode reads every remaining byte, encode writes a payload's bytes. */
+    /** Backs one codec: decode reads every remaining byte, up to its limit, and encode writes a payload's bytes. */
     private static final class CodecHandler implements InvocationHandler {
         final Class<?> payloadInterface;
         final Object type;
+        final int maxBytes;
 
-        CodecHandler(Class<?> payloadInterface, Object type) {
+        CodecHandler(Class<?> payloadInterface, Object type, int maxBytes) {
             this.payloadInterface = payloadInterface;
             this.type = type;
+            this.maxBytes = maxBytes;
         }
 
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
             if (args != null && args.length == 1 && method.getReturnType() != Void.TYPE
                     && !method.isDefault()) {
-                return newPayload(payloadInterface, type, drain(args[0]));
+                return newPayload(payloadInterface, type, drain(args[0], maxBytes));
             }
             if (args != null && args.length == 2 && method.getReturnType() == Void.TYPE) {
                 byte[] data = bytesOf(args[1]);
