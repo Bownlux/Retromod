@@ -1,6 +1,6 @@
 # Retromod
 
-[![Minecraft 1.20-26.3](https://img.shields.io/badge/Minecraft-1.20--26.3-green.svg)](https://minecraft.net/)
+[![Minecraft 1.20-26.4](https://img.shields.io/badge/Minecraft-1.20--26.4-green.svg)](https://minecraft.net/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/Version-1.4.0--snapshot.7-blueviolet.svg)](https://github.com/Bownlux/Retromod/releases)
 [![Modrinth](https://img.shields.io/badge/Download-Modrinth-00AF5C.svg)](https://modrinth.com/mod/retromod)

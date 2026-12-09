@@ -49,6 +49,9 @@ public final class LegacyTabs {
         if (own == null) return claimedTitle(tab);
         try {
             return (Component) own.invoke(tab);
+        } catch (IllegalAccessException e) {
+            // A getter that stayed out of reach still leaves the title the tab was built with.
+            return claimedTitle(tab);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Retromod could not read the title of tab " + tab.getClass().getName(), e);
         }
@@ -67,7 +70,10 @@ public final class LegacyTabs {
     // those that extend GridLayoutTab.
     private static Optional<Method> ownGetter(Class<?> type) {
         try {
-            return Optional.of(type.getMethod("getTabTitle"));
+            Method getter = type.getMethod("getTabTitle");
+            // Tab classes are usually private, package-private or anonymous, so their public getter needs opening.
+            getter.trySetAccessible();
+            return Optional.of(getter);
         } catch (NoSuchMethodException e) {
             return Optional.empty();
         }

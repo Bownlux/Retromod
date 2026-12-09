@@ -18,7 +18,7 @@ Download the jar that matches both your loader and Minecraft version from [Modri
 
 Every build is also on [GitHub Releases](https://github.com/Bownlux/Retromod/releases) if you prefer to grab it directly.
 
-Choose a jar from the matching loader and Minecraft folder. Quilt uses the Fabric jar for the same Minecraft version. That artifact carries both `fabric.mod.json` and `quilt.mod.json`. There is no separate Quilt jar. The release matrix contains 24 shared Fabric and Quilt jars, 24 Forge jars, and 23 NeoForge jars. The separate `retromod-1.4.0-snapshot.7-cli.jar` is a command-line tool, not a mod, and does not belong in `mods/`. That is 73 loader jars and 1 CLI artifact, or 74 artifacts total.
+Choose a jar from the matching loader and Minecraft folder. Quilt uses the Fabric jar for the same Minecraft version. That artifact carries both `fabric.mod.json` and `quilt.mod.json`. There is no separate Quilt jar. The release matrix contains 25 shared Fabric and Quilt jars, 24 Forge jars, and 24 NeoForge jars. Forge has no 26.4 build yet. The separate `retromod-1.4.0-snapshot.7-cli.jar` is a command-line tool, not a mod, and does not belong in `mods/`. That is 73 loader jars and 1 CLI artifact, or 74 artifacts total.
 
 Before testing a translated mod, copy the instance or back up every world you care about. Retromod keeps your original mod jars, not Minecraft saves. Start with a new test world when the mod changes world generation, registries, inventories, entities, or save data.
 
