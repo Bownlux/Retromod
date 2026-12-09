@@ -2,7 +2,7 @@
 
 All user-facing changes to Retromod. The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are [semver](https://semver.org/). The 1.0.0 line ran `1.0.0-beta.N` → `1.0.0-rc.N` → stable `1.0.0`; from 1.1.0 on, minor/major releases use `snapshot.N` → `rc.N` → stable (patch releases ship directly).
 
-## [1.4.0-snapshot.7] - Unreleased
+## [1.4.0-snapshot.7] - 2026-12-09
 
 Seventh 1.4.0 snapshot.
 
@@ -159,7 +159,6 @@ Seventh 1.4.0 snapshot.
 - Answers the old `getPoseStack()` and `getMatrixStack()` of GUI, tooltip and render events.
 - Stops calling an old GUI method for its class after its first failure, logs it once with the class name, and draws the game's own version instead. It first ends any drawing batch the old method left open and puts back the pose and tint the method started with.
 - Draws an old screen's background only where its own code asks for it, as before 1.20.2, and draws it once.
-<!--s7-bullets-->
 
 Loading without a restart needs Hotwire, so it works only on Fabric.
 

@@ -10,7 +10,7 @@ This page keeps the release history readable. The [full technical changelog](htt
 
 ## 1.4.0 Snapshot Line
 
-### Snapshot 7, unreleased
+### Snapshot 7, December 9, 2026
 
 - Adds Minecraft 26.4 for Fabric, Quilt and NeoForge, and carries mods built for 26.3 and older across the main 26.4 changes. Forge has no 26.4 build yet.
 - With Hotwire installed on Fabric, Retromod offers to load the mods it just translated into the running game instead of restarting.
@@ -31,7 +31,6 @@ This page keeps the release history readable. The [full technical changelog](htt
 - Lists the items of 1.16 to 1.19.2 Fabric mods in creative tabs on Fabric 1.20 to 1.21.11 too, as on 26.1 and newer.
 - Sends `Potion` in old Forge mods to the right class: the potion for mods from 1.14, the effect for older ones.
 - Draws the screens, container screens and buttons of Forge mods for 1.16 to 1.19.4 through `GuiGraphics` on Forge 1.20 to 1.21.1 and NeoForge 1.20.1 to 1.21.1.
-<!--s7-docs-->
 
 ### Snapshot 6, November 28, 2026
 
