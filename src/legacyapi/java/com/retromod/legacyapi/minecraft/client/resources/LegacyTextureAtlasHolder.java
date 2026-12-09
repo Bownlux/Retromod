@@ -4,10 +4,12 @@
  */
 package com.retromod.legacyapi.minecraft.client.resources;
 
+import java.lang.reflect.InvocationTargetException;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.SpriteLoader;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
@@ -35,9 +37,34 @@ public class LegacyTextureAtlasHolder implements PreparableReloadListener, AutoC
             Set<?> metadataSections) {
         this.atlasInfoLocation = atlasInfoLocation;
         this.metadataSections = sectionTypes(metadataSections);
-        this.textureAtlas = new TextureAtlas(ownAtlasId(atlasLocation));
-        // Drawing finds the atlas by its texture location, so the holder registers it as a texture of its own.
-        textureManager.register(textureAtlas.location(), textureAtlas);
+        this.textureAtlas = newAtlas(textureManager, ownAtlasId(atlasLocation));
+    }
+
+    // 26.4's atlas takes the texture manager and registers its own texture each time it uploads. Before 26.4 the atlas
+    // is a texture itself, and drawing finds it by its location, so the holder registers it. Each host has only one of
+    // the two constructors, so both are looked up by reflection.
+    private static TextureAtlas newAtlas(TextureManager textureManager, Identifier location) {
+        try {
+            try {
+                return TextureAtlas.class.getConstructor(TextureManager.class, Identifier.class)
+                        .newInstance(textureManager, location);
+            } catch (NoSuchMethodException before264) {
+                TextureAtlas atlas = TextureAtlas.class.getConstructor(Identifier.class).newInstance(location);
+                Object texture = atlas;
+                // Typed as Object so the cast stays in the bytecode: 26.4 verifies this line too, and its atlas is no texture.
+                textureManager.register(atlas.location(), (AbstractTexture) texture);
+                return atlas;
+            }
+        } catch (InvocationTargetException e) {
+            // The constructor's own failure passes on unchanged, as it would from a direct call.
+            if (e.getCause() instanceof RuntimeException failure) throw failure;
+            if (e.getCause() instanceof Error failure) throw failure;
+            throw new IllegalStateException("Minecraft could not create the sprite atlas " + location + " for an old mod",
+                    e.getCause());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Retromod found no TextureAtlas constructor it knows for the sprite atlas "
+                    + location + ". Report this line with the Retromod and Minecraft versions.", e);
+        }
     }
 
     /** The sprite at {@code location} in the latest stitch, or the atlas's missing sprite. */

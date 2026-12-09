@@ -44,6 +44,22 @@ class LegacyRemovedMemberBridgeTest {
         assertEquals("UP", run.call("mod/Calls", "nearest"));
         assertEquals("1.5,2.5,3.5", run.call("mod/Calls", "center"));
         assertEquals("set:7 removed:true untouched:true", run.call("mod/Calls", "patch"));
+        assertEquals("true,false", run.call("mod/Calls", "doors"), "#440: Envelope's pigeon passes doors through its node evaluator");
+        assertEquals("true", run.call("mod/Calls", "goals"), "#440: Envelope's pigeon goals check water and their home radius");
+        assertEquals("near", run.call("mod/Calls", "nearestEntity"), "#440: the nearest accepted entity, read on a server level");
+        assertEquals("found", run.call("mod/Calls", "nearestInArea"), "the typed lookup in an area moved the same way");
+        assertEquals("pigeon kept:true loot:true", run.call("mod/Calls", "convert"),
+                "#440: Envelope's charred pigeon turns into a pigeon, keeping its equipment and loot pickup together");
+        assertEquals("limiter:true always:false count:3", run.call("mod/Calls", "particles"),
+                "#440: Envelope's courier sends its long-distance particles to one player");
+    }
+
+    @Test
+    @DisplayName("Hand slots read a living entity's two hands and nothing for others, and local control reads the new name (#443)")
+    void handSlotsAndLocalControlAnswerOnTheNewHost(@TempDir Path dir) throws Throwable {
+        BridgeHarness.Run run = run(dir, "26.3");
+        assertEquals("main,off", run.call("mod/Calls", "hands"), "Gravity Changer's anchor check reads the hands this way");
+        assertEquals(true, run.call("mod/Calls", "authority"));
     }
 
     @Test
@@ -99,9 +115,19 @@ class LegacyRemovedMemberBridgeTest {
         s.put("net/minecraft/world/item/ItemStack.java", """
                 package net.minecraft.world.item;
                 public final class ItemStack { public String name() { return ""; } }""");
+        s.put("net/minecraft/world/entity/Entity.java", """
+                package net.minecraft.world.entity;
+                public class Entity {
+                    public Iterable<net.minecraft.world.item.ItemStack> getHandSlots() { return null; }
+                    public boolean isControlledByLocalInstance() { return false; }
+                    public boolean isInWaterOrBubble() { return false; }
+                    public static Entity plain() { return null; }
+                    public static Entity living() { return null; }
+                    public static Entity get() { return null; }
+                }""");
         s.put("net/minecraft/world/entity/LivingEntity.java", """
                 package net.minecraft.world.entity;
-                public class LivingEntity {
+                public class LivingEntity extends Entity {
                     public Iterable<net.minecraft.world.item.ItemStack> getArmorSlots() { return null; }
                     public static LivingEntity get() { return null; }
                 }""");
@@ -117,6 +143,67 @@ class LegacyRemovedMemberBridgeTest {
         s.put("net/minecraft/core/Vec3i.java", """
                 package net.minecraft.core;
                 public class Vec3i { public Vec3i(int x, int y, int z) {} }""");
+        s.put("net/minecraft/world/entity/ai/navigation/PathNavigation.java", """
+                package net.minecraft.world.entity.ai.navigation;
+                public abstract class PathNavigation {}""");
+        s.put("net/minecraft/world/entity/PathfinderMob.java", """
+                package net.minecraft.world.entity;
+                public class PathfinderMob { public static PathfinderMob get() { return null; } }""");
+        s.put("net/minecraft/world/entity/Mob.java", """
+                package net.minecraft.world.entity;
+                public class Mob { public <T extends Mob> T convertTo(EntityType<T> type, boolean keepEquipment) { return null; } }""");
+        s.put("net/minecraft/core/particles/ParticleOptions.java", """
+                package net.minecraft.core.particles;
+                public interface ParticleOptions {}""");
+        s.put("net/minecraft/server/level/ServerPlayer.java", """
+                package net.minecraft.server.level;
+                public class ServerPlayer {}""");
+        s.put("net/minecraft/server/level/ServerLevel.java", """
+                package net.minecraft.server.level;
+                public class ServerLevel extends net.minecraft.world.level.Level {
+                    public static String sent;
+                    public <T extends net.minecraft.core.particles.ParticleOptions> boolean sendParticles(ServerPlayer player, T particle,
+                            boolean longDistance, double x, double y, double z, int count, double dx, double dy, double dz, double speed) { return false; }
+                }""");
+        s.put("net/minecraft/world/entity/EntityType.java", """
+                package net.minecraft.world.entity;
+                public class EntityType<T> { public static EntityType<Mob> named(String name) { return null; } }""");
+        s.put("mod/Pigeon.java", """
+                package mod;
+                public class Pigeon extends net.minecraft.world.entity.Mob {
+                    public String turn() { return String.valueOf(convertTo(net.minecraft.world.entity.EntityType.named("pigeon"), true)); }
+                }""");
+        s.put("net/minecraft/world/entity/ai/util/GoalUtils.java", """
+                package net.minecraft.world.entity.ai.util;
+                public class GoalUtils { public static boolean mobRestricted(net.minecraft.world.entity.PathfinderMob mob, int radius) { return false; } }""");
+        s.put("net/minecraft/world/entity/ai/targeting/TargetingConditions.java", """
+                package net.minecraft.world.entity.ai.targeting;
+                public class TargetingConditions { public static TargetingConditions get() { return null; } }""");
+        s.put("net/minecraft/world/level/EntityGetter.java", """
+                package net.minecraft.world.level;
+                public interface EntityGetter {
+                    default <T extends net.minecraft.world.entity.LivingEntity> T getNearestEntity(java.util.List<? extends T> entities,
+                            net.minecraft.world.entity.ai.targeting.TargetingConditions conditions,
+                            net.minecraft.world.entity.LivingEntity source, double x, double y, double z) { return null; }
+                    default <T extends net.minecraft.world.entity.LivingEntity> T getNearestEntity(Class<? extends T> type,
+                            net.minecraft.world.entity.ai.targeting.TargetingConditions conditions,
+                            net.minecraft.world.entity.LivingEntity source, double x, double y, double z,
+                            net.minecraft.world.phys.AABB area) { return null; }
+                }""");
+        s.put("net/minecraft/world/phys/AABB.java", """
+                package net.minecraft.world.phys;
+                public class AABB { public AABB(double a, double b, double c, double d, double e, double f) {} }""");
+        s.put("net/minecraft/world/level/Level.java", """
+                package net.minecraft.world.level;
+                public class Level implements EntityGetter { public static Level get() { return null; } }""");
+        s.put("net/minecraft/world/entity/ai/navigation/FlyingPathNavigation.java", """
+                package net.minecraft.world.entity.ai.navigation;
+                public class FlyingPathNavigation extends PathNavigation {
+                    public void setCanPassDoors(boolean canPass) {}
+                    public boolean canPassDoors() { return false; }
+                    public boolean canOpenDoors() { return false; }
+                    public static FlyingPathNavigation get() { return null; }
+                }""");
         s.put("net/minecraft/core/BlockPos.java", """
                 package net.minecraft.core;
                 public class BlockPos extends Vec3i {
@@ -165,10 +252,47 @@ class LegacyRemovedMemberBridgeTest {
                         return names.toString();
                     }
                     public static String owner() { return OwnableEntity.get().getOwnerUUID().toString(); }
+                    public static String hands() {
+                        StringBuilder names = new StringBuilder();
+                        for (ItemStack stack : Entity.living().getHandSlots()) names.append(names.length() == 0 ? "" : ",").append(stack.name());
+                        for (ItemStack stack : Entity.plain().getHandSlots()) names.append(",").append(stack.name());
+                        return names.toString();
+                    }
+                    public static boolean authority() { return Entity.living().isControlledByLocalInstance(); }
                     public static int abgr() { return net.minecraft.util.FastColor.ABGR32.color(0x80, 0x33, 0x22, 0x11); }
                     public static int abgrRed() { return net.minecraft.util.FastColor.ABGR32.red(abgr()); }
                     public static String nearest() { return net.minecraft.core.Direction.getNearest(net.minecraft.world.phys.Vec3.up()).name(); }
                     public static String center() { return new net.minecraft.core.BlockPos(1, 2, 3).getCenter().toString(); }
+                    public static String goals() {
+                        boolean wet = net.minecraft.world.entity.Entity.get().isInWaterOrBubble();
+                        boolean restricted = net.minecraft.world.entity.ai.util.GoalUtils.mobRestricted(
+                                net.minecraft.world.entity.PathfinderMob.get(), 3);
+                        return String.valueOf(wet && restricted);
+                    }
+                    public static String nearestEntity() {
+                        java.util.List<net.minecraft.world.entity.LivingEntity> all = java.util.List.of(
+                                net.minecraft.world.entity.LivingEntity.get(), net.minecraft.world.entity.LivingEntity.get());
+                        var found = net.minecraft.world.level.Level.get().getNearestEntity(all,
+                                net.minecraft.world.entity.ai.targeting.TargetingConditions.get(), null, 0, 0, 0);
+                        return found == null ? "none" : found.toString();
+                    }
+                    public static String convert() { return new Pigeon().turn(); }
+                    public static String particles() {
+                        var level = (net.minecraft.server.level.ServerLevel) net.minecraft.world.level.Level.get();
+                        boolean sent = level.sendParticles(new net.minecraft.server.level.ServerPlayer(), null, true, 0, 0, 0, 3, 0, 0, 0, 0);
+                        return sent ? net.minecraft.server.level.ServerLevel.sent : "not sent";
+                    }
+                    public static String nearestInArea() {
+                        var found = net.minecraft.world.level.Level.get().getNearestEntity(net.minecraft.world.entity.LivingEntity.class,
+                                net.minecraft.world.entity.ai.targeting.TargetingConditions.get(), null, 0, 0, 0,
+                                new net.minecraft.world.phys.AABB(0, 0, 0, 1, 1, 1));
+                        return found == null ? "none" : "found";
+                    }
+                    public static String doors() {
+                        var navigation = net.minecraft.world.entity.ai.navigation.FlyingPathNavigation.get();
+                        navigation.setCanPassDoors(true);
+                        return navigation.canPassDoors() + "," + navigation.canOpenDoors();
+                    }
                     public static String patch() {
                         DataComponentPatch patch = DataComponentPatch.get();
                         return "set:" + patch.get(DataComponentType.named("set")).get()
@@ -202,12 +326,28 @@ class LegacyRemovedMemberBridgeTest {
         s.put("net/minecraft/world/entity/EquipmentSlot.java", """
                 package net.minecraft.world.entity;
                 public enum EquipmentSlot { MAINHAND, OFFHAND, FEET, LEGS, CHEST, HEAD, BODY, SADDLE }""");
+        s.put("net/minecraft/world/entity/Entity.java", """
+                package net.minecraft.world.entity;
+                public class Entity {
+                    public final boolean isLocalInstanceAuthoritative() { return true; }
+                    public boolean isInWater() { return true; }
+                    public static Entity plain() { return new Entity(); }
+                    public static Entity living() { return new LivingEntity(); }
+                    public static Entity get() { return new Entity(); }
+                }""");
         s.put("net/minecraft/world/entity/LivingEntity.java", """
                 package net.minecraft.world.entity;
                 import net.minecraft.world.item.ItemStack;
-                public class LivingEntity implements OwnableEntity {
+                public class LivingEntity extends Entity implements OwnableEntity {
+                    private static int made;
+                    // The first entity made stands far from the origin, every later one near it.
+                    private final double distance = made++ == 0 ? 9 : 1;
                     public ItemStack getItemBySlot(EquipmentSlot slot) { return new ItemStack(slot.name().toLowerCase()); }
+                    public ItemStack getMainHandItem() { return new ItemStack("main"); }
+                    public ItemStack getOffhandItem() { return new ItemStack("off"); }
                     public EntityReference<LivingEntity> getOwnerReference() { return new EntityReference<>(); }
+                    public double distanceToSqr(double x, double y, double z) { return distance; }
+                    public String toString() { return distance < 2 ? "near" : "far"; }
                     public static LivingEntity get() { return new LivingEntity(); }
                 }""");
         s.put("net/minecraft/world/entity/EntityReference.java", """
@@ -231,6 +371,112 @@ class LegacyRemovedMemberBridgeTest {
         s.put("net/minecraft/core/Vec3i.java", """
                 package net.minecraft.core;
                 public class Vec3i { public final int x, y, z; public Vec3i(int x, int y, int z) { this.x = x; this.y = y; this.z = z; } }""");
+        s.put("net/minecraft/world/entity/PathfinderMob.java", """
+                package net.minecraft.world.entity;
+                public class PathfinderMob { public static PathfinderMob get() { return new PathfinderMob(); } }""");
+        s.put("net/minecraft/world/entity/ai/util/GoalUtils.java", """
+                package net.minecraft.world.entity.ai.util;
+                public class GoalUtils { public static boolean mobRestricted(net.minecraft.world.entity.PathfinderMob mob, double radius) { return radius == 3.0; } }""");
+        s.put("net/minecraft/world/entity/Mob.java", """
+                package net.minecraft.world.entity;
+                public class Mob {
+                    public String state = "mob";
+                    public <T extends Mob> T convertTo(EntityType<T> type, ConversionParams params, ConversionParams.AfterConversion<T> after) {
+                        T made = type.create();
+                        made.state = type.name() + " kept:" + params.keepEquipment() + " loot:" + params.preserveCanPickUpLoot();
+                        after.finalizeConversion(made);
+                        return made;
+                    }
+                    public String toString() { return state; }
+                }""");
+        s.put("net/minecraft/world/entity/EntityType.java", """
+                package net.minecraft.world.entity;
+                public record EntityType<T>(String name, java.util.function.Supplier<T> factory) {
+                    public static EntityType<Mob> named(String name) { return new EntityType<>(name, Mob::new); }
+                    public T create() { return factory.get(); }
+                }""");
+        s.put("net/minecraft/world/entity/ConversionParams.java", """
+                package net.minecraft.world.entity;
+                public record ConversionParams(boolean keepEquipment, boolean preserveCanPickUpLoot) {
+                    public static ConversionParams single(Mob mob, boolean keepEquipment, boolean preserveCanPickUpLoot) {
+                        return new ConversionParams(keepEquipment, preserveCanPickUpLoot);
+                    }
+                    public interface AfterConversion<T extends Mob> { void finalizeConversion(T mob); }
+                }""");
+        s.put("net/minecraft/world/entity/ai/targeting/TargetingConditions.java", """
+                package net.minecraft.world.entity.ai.targeting;
+                public class TargetingConditions {
+                    public static TargetingConditions get() { return new TargetingConditions(); }
+                    public boolean test(net.minecraft.server.level.ServerLevel level, net.minecraft.world.entity.LivingEntity source,
+                            net.minecraft.world.entity.LivingEntity target) { return true; }
+                }""");
+        s.put("net/minecraft/world/level/EntityGetter.java", """
+                package net.minecraft.world.level;
+                public interface EntityGetter {}""");
+        s.put("net/minecraft/world/level/Level.java", """
+                package net.minecraft.world.level;
+                public class Level implements EntityGetter { public static Level get() { return new net.minecraft.server.level.ServerLevel(); } }""");
+        s.put("net/minecraft/core/particles/ParticleOptions.java", """
+                package net.minecraft.core.particles;
+                public interface ParticleOptions {}""");
+        s.put("net/minecraft/server/level/ServerPlayer.java", """
+                package net.minecraft.server.level;
+                public class ServerPlayer {}""");
+        s.put("net/minecraft/server/level/ServerEntityGetter.java", """
+                package net.minecraft.server.level;
+                import net.minecraft.world.entity.LivingEntity;
+                public interface ServerEntityGetter extends net.minecraft.world.level.EntityGetter {
+                    default <T extends LivingEntity> T getNearestEntity(java.util.List<? extends T> entities,
+                            net.minecraft.world.entity.ai.targeting.TargetingConditions conditions, LivingEntity source,
+                            double x, double y, double z) {
+                        T nearest = null;
+                        double best = Double.MAX_VALUE;
+                        for (T entity : entities) {
+                            if (!conditions.test((ServerLevel) this, source, entity)) continue;
+                            double distance = entity.distanceToSqr(x, y, z);
+                            if (distance < best) { best = distance; nearest = entity; }
+                        }
+                        return nearest;
+                    }
+                    default <T extends LivingEntity> T getNearestEntity(Class<? extends T> type,
+                            net.minecraft.world.entity.ai.targeting.TargetingConditions conditions, LivingEntity source,
+                            double x, double y, double z, net.minecraft.world.phys.AABB area) {
+                        return area == null ? null : type.cast(LivingEntity.get());
+                    }
+                }""");
+        s.put("net/minecraft/world/phys/AABB.java", """
+                package net.minecraft.world.phys;
+                public class AABB { public AABB(double a, double b, double c, double d, double e, double f) {} }""");
+        s.put("net/minecraft/server/level/ServerLevel.java", """
+                package net.minecraft.server.level;
+                public class ServerLevel extends net.minecraft.world.level.Level implements ServerEntityGetter {
+                    public static String sent = "none";
+                    public <T extends net.minecraft.core.particles.ParticleOptions> boolean sendParticles(ServerPlayer player, T particle,
+                            boolean overrideLimiter, boolean alwaysShow, double x, double y, double z, int count,
+                            double dx, double dy, double dz, double speed) {
+                        sent = "limiter:" + overrideLimiter + " always:" + alwaysShow + " count:" + count;
+                        return true;
+                    }
+                }""");
+        s.put("net/minecraft/world/level/pathfinder/NodeEvaluator.java", """
+                package net.minecraft.world.level.pathfinder;
+                public class NodeEvaluator {
+                    private boolean canPassDoors;
+                    public void setCanPassDoors(boolean canPassDoors) { this.canPassDoors = canPassDoors; }
+                    public boolean canPassDoors() { return canPassDoors; }
+                    public boolean canOpenDoors() { return false; }
+                }""");
+        s.put("net/minecraft/world/entity/ai/navigation/PathNavigation.java", """
+                package net.minecraft.world.entity.ai.navigation;
+                public abstract class PathNavigation {
+                    private final net.minecraft.world.level.pathfinder.NodeEvaluator evaluator = new net.minecraft.world.level.pathfinder.NodeEvaluator();
+                    public net.minecraft.world.level.pathfinder.NodeEvaluator getNodeEvaluator() { return evaluator; }
+                }""");
+        s.put("net/minecraft/world/entity/ai/navigation/FlyingPathNavigation.java", """
+                package net.minecraft.world.entity.ai.navigation;
+                public class FlyingPathNavigation extends PathNavigation {
+                    public static FlyingPathNavigation get() { return new FlyingPathNavigation(); }
+                }""");
         s.put("net/minecraft/core/BlockPos.java", """
                 package net.minecraft.core;
                 public class BlockPos extends Vec3i { public BlockPos(int x, int y, int z) { super(x, y, z); } }""");

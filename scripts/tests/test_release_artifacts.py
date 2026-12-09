@@ -21,7 +21,7 @@ from scripts.release_artifacts import (
 )
 
 
-VERSION = "1.4.0-snapshot.6"
+VERSION = "1.4.0-snapshot.7"
 # Deliberately not a real release, so a version bump can never make it match.
 MISMATCHED_VERSION = "0.0.0-not-the-pom-version"
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
@@ -135,9 +135,10 @@ class ReleaseArtifactValidationTest(unittest.TestCase):
         artifacts = self._validate()
 
         self.assertEqual(EXPECTED_ARTIFACT_COUNT, len(artifacts))
-        self.assertEqual(24, sum(a.loader_name == "fabric" for a in artifacts))
+        # Forge has no 26.4 build yet, so its column is one version shorter than Fabric's, like NeoForge's.
+        self.assertEqual(25, sum(a.loader_name == "fabric" for a in artifacts))
         self.assertEqual(24, sum(a.loader_name == "forge" for a in artifacts))
-        self.assertEqual(23, sum(a.loader_name == "neoforge" for a in artifacts))
+        self.assertEqual(24, sum(a.loader_name == "neoforge" for a in artifacts))
         self.assertEqual(1, sum(not a.is_mod for a in artifacts))
         self.assertTrue(all(a.sha256 for a in artifacts))
 

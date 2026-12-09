@@ -37,6 +37,10 @@ public final class NetworkShim {
     // Forge 26.x still has its own SimpleChannel, so there a channel registers each message on it.
     private static volatile ForgeChannels forgeChannels;
     private static volatile boolean forgeChecked;
+    // Login message failures already logged, so each joining client does not repeat them.
+    private static final Set<String> LOGIN_FAILURES = ConcurrentHashMap.newKeySet();
+    // Makes the scratch buffer a remote client's login messages are first encoded into; tests swap it.
+    static volatile Function<ClassLoader, Object> scratchBuffers = NetworkShim::friendlyBuffer;
 
     private NetworkShim() {}
 
@@ -323,6 +327,16 @@ public final class NetworkShim {
                     .getMethod("addListener", Class.class, Consumer.class);
             Consumer<Object> listener = NetworkShim::registerPayloads;
             addListener.invoke(bus, event, listener);
+            // Each connecting client's configuration gets a task that sends the old login messages.
+            try {
+                Class<?> tasks = Class.forName(
+                        "net.neoforged.neoforge.network.event.RegisterConfigurationTasksEvent", false, loader);
+                Consumer<Object> taskListener = NetworkShim::registerLoginTask;
+                addListener.invoke(bus, tasks, taskListener);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                LOGGER.warn("Retromod could not listen for NeoForge's connection configuration, so a connecting "
+                        + "client does not get old Forge login messages: {}", e.toString());
+            }
 
             // From 1.21.11 NeoForge also wants a client-side handler for every payload the server
             // can send, registered through its own client event, and refuses to start without it.
@@ -371,6 +385,29 @@ public final class NetworkShim {
         }
     }
 
+    static final String LOGIN_TASK = "retromod:forge_login_messages";
+
+    /** {@code RegisterConfigurationTasksEvent} listener: adds the login message task when a channel has any. */
+    public static void registerLoginTask(Object event) {
+        if (bridge == null || CHANNELS.values().stream().noneMatch(SimpleChannelWrapper::hasLoginMessages)) return;
+        try {
+            ClassLoader loader = event.getClass().getClassLoader();
+            Class<?> task = Class.forName("net.neoforged.neoforge.network.configuration.ICustomConfigurationTask", false, loader);
+            Object type = Class.forName("net.minecraft.server.network.ConfigurationTask$Type", false, loader)
+                    .getConstructor(String.class).newInstance(LOGIN_TASK);
+            registerLoginTask(event, task, type);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            LOGGER.warn("Retromod could not add the configuration task that sends old Forge login messages, so a "
+                    + "connecting client does not get them: {}", e.toString());
+        }
+    }
+
+    /** Registers the task, an implementation of {@code taskInterface} answering {@code type}, with the event. */
+    static void registerLoginTask(Object event, Class<?> taskInterface, Object type) {
+        Object listener = PayloadBridge.callTyped(event, "getListener", null);
+        PayloadBridge.callTyped(event, "register", requireBridge().loginTask(taskInterface, type, listener));
+    }
+
     /** {@code RegisterClientPayloadHandlersEvent} listener: the client side of every channel. */
     public static void registerClientHandlers(Object event) {
         for (SimpleChannelWrapper channel : CHANNELS.values()) {
@@ -395,6 +432,47 @@ public final class NetworkShim {
         forgeChannels = null;
         forgeChecked = false;
         VanillaTargets.serverForTesting = null;
+        LOGIN_FAILURES.clear();
+        scratchBuffers = NetworkShim::friendlyBuffer;
+    }
+
+    /** Logs a login message failure once, so each joining client does not repeat it. */
+    static void warnLoginFailure(String failure, Throwable failed) {
+        if (LOGIN_FAILURES.add(failure)) LOGGER.warn("Retromod {}: {}", failure, failed.toString());
+    }
+
+    /** An empty heap {@code FriendlyByteBuf}, or null where the host has none. */
+    private static Object friendlyBuffer(ClassLoader loader) {
+        try {
+            Class<?> bytes = Class.forName("io.netty.buffer.ByteBuf", false, loader);
+            Object buffer = Class.forName("io.netty.buffer.Unpooled", false, loader).getMethod("buffer").invoke(null);
+            return Class.forName("net.minecraft.network.FriendlyByteBuf", false, loader).getConstructor(bytes).newInstance(buffer);
+        } catch (ReflectiveOperationException | LinkageError absent) {
+            return null;
+        }
+    }
+
+    /** A channel's login messages for one connection, each first encoded once when the client is remote. */
+    static List<Object> checkedLoginMessages(SimpleChannelWrapper channel, boolean local, ClassLoader loader) {
+        List<Object> messages = channel.loginMessages(local);
+        // A remote client's message is encoded later on the network thread, where a failure ends the connection.
+        Object scratch = local ? null : scratchBuffers.apply(loader);
+        if (scratch != null) {
+            for (Object message : messages) channel.registrationFor(message.getClass()).encode(message, scratch);
+        }
+        return messages;
+    }
+
+    /** Runs a received message's handler; one that hits a removed class or member while the client configures is dropped. */
+    static void handleReceived(PacketRegistration<?> registration, Object message, Context context) {
+        try {
+            registration.handle(message, context);
+        } catch (LinkageError failed) {
+            // A login handler never ran before Retromod sent login messages, and its failure would end the connection.
+            if (!context.configuring()) throw failed;
+            warnLoginFailure("could not handle the Forge login message " + registration.messageType().getName()
+                    + ", so it is skipped", failed);
+        }
     }
 
     private static PayloadBridge requireBridge() {
@@ -430,10 +508,34 @@ public final class NetworkShim {
         private volatile Object payloadHandler;
         private volatile ForgeChannels forge;
         private volatile Object forgeChannel;
+        private final List<LoginMessages<?>> loginMessages = new java.util.concurrent.CopyOnWriteArrayList<>();
+        // Whether NeoForge took this channel's payload for the configuration phase too.
+        private volatile boolean configurable;
 
         public SimpleChannelWrapper(Object channelId, String protocolVersion) {
             this.channelId = channelId;
             this.protocolVersion = protocolVersion;
+        }
+
+        /** Keeps a message type's login messages for the configuration task, which Forge 26.x is told to run. */
+        void addLoginMessages(LoginMessages<?> messages) {
+            loginMessages.add(messages);
+            if (forge != null) forge.listenForLogin();
+        }
+
+        boolean hasLoginMessages() {
+            return !loginMessages.isEmpty();
+        }
+
+        /** Every login message this channel sends a connecting client, numbered from 1 as Forge's login did. */
+        List<Object> loginMessages(boolean local) {
+            List<Object> messages = new ArrayList<>();
+            for (LoginMessages<?> type : loginMessages) messages.addAll(type.build(local, messages.size() + 1));
+            return messages;
+        }
+
+        Object forgeChannel() {
+            return forgeChannel;
         }
 
         /** Mirrors SimpleChannel.registerMessage. */
@@ -709,18 +811,31 @@ public final class NetworkShim {
         }
 
         public boolean isServerSide() {
-            return getDirection() == NetworkDirection.PLAY_TO_SERVER;
+            return getDirection().toServer();
         }
 
         public boolean isClientSide() {
             return !isServerSide();
         }
 
+        /** The way the message went, and a login direction while the client configures, where login messages travel. */
         public NetworkDirection getDirection() {
             boolean serverbound = forge != null
                     ? Boolean.TRUE.equals(forge.contextCall(payloadContext, "isServerSide"))
                     : requireBridge().isServerbound(payloadContext);
+            if (configuring()) return serverbound ? NetworkDirection.LOGIN_TO_SERVER : NetworkDirection.LOGIN_TO_CLIENT;
             return serverbound ? NetworkDirection.PLAY_TO_SERVER : NetworkDirection.PLAY_TO_CLIENT;
+        }
+
+        private boolean configuring() {
+            try {
+                Object listener = PayloadBridge.callTyped(getNetworkManager(), "getPacketListener", null);
+                Object protocol = PayloadBridge.callTyped(listener, "protocol", null);
+                return protocol instanceof Enum<?> phase && phase.name().equals("CONFIGURATION");
+            } catch (IllegalStateException unreadable) {
+                // A connection whose phase cannot be read is in play, as every bridged message was before.
+                return false;
+            }
         }
 
         /** Forge keeps the handled flag; NeoForge treats a handler that returns as handled. */
@@ -746,6 +861,8 @@ public final class NetworkShim {
         private BiConsumer<T, Object> encoder;
         private Function<Object, T> decoder;
         private BiConsumer<T, Object> consumer;
+        private Function<Boolean, ?> loginPackets;
+        private BiConsumer<T, Integer> loginIndexSetter;
 
         public MessageBuilder(SimpleChannelWrapper channel, Class<T> type, int id) {
             this.channel = channel;
@@ -793,6 +910,7 @@ public final class NetworkShim {
 
         public void add() {
             channel.registerMessage(id, type, encoder, decoder, consumer);
+            if (loginPackets != null) channel.addLoginMessages(new LoginMessages<>(loginPackets, loginIndexSetter));
         }
 
         // Forge 1.20.2 hands the handler its context directly, not through a supplier. The mod's
@@ -824,28 +942,82 @@ public final class NetworkShim {
             return channel;
         }
 
-        // Forge 1.20.1 also sent a login message during its login handshake. NeoForge and Forge 26.x do not
-        // run that handshake for these channels, so such a message registers and travels as an ordinary one.
+        // Forge 1.20.1 sent login messages while a player connected. NeoForge and Forge 26.x configure a
+        // connection with tasks instead, so a task Retromod adds sends them while the client configures.
 
-        /** Forge's {@code loginIndex(getter, setter)}, which numbered login messages. */
+        /** Forge's {@code loginIndex(getter, setter)}: the setter numbers each login message as it is sent. */
         public MessageBuilder<T> loginIndex(Function<T, Integer> getter, BiConsumer<T, Integer> setter) {
+            this.loginIndexSetter = setter;
             return this;
         }
 
-        /** Forge's {@code buildLoginPacketList(builder)}, the messages a connecting client got. */
+        /** Forge's {@code buildLoginPacketList(builder)}: the messages a connecting client gets, by whether it is local. */
         public MessageBuilder<T> buildLoginPacketList(Function<Boolean, ?> builder) {
+            this.loginPackets = builder;
             return this;
         }
 
-        /** Forge's {@code markAsLoginPacket()}. */
+        /** Forge's {@code markAsLoginPacket()}: one message from the type's no-argument constructor. */
         public MessageBuilder<T> markAsLoginPacket() {
+            this.loginPackets = local -> List.of(LoginMessages.newMessage(type));
             return this;
         }
 
-        /** Forge's {@code noResponse()}, for a login message the client did not answer. */
+        /** Forge's {@code noResponse()}. The configuration task never waits for an answer, so it changes nothing. */
         public MessageBuilder<T> noResponse() {
             return this;
         }
+    }
+
+    /** One message type's login messages: what builds them, and Forge's index setter they pass through. */
+    record LoginMessages<T>(Function<Boolean, ?> builder, BiConsumer<T, Integer> indexSetter) {
+
+        /** The messages for a connection, in the builder's order; Forge's list holds name and message pairs. */
+        @SuppressWarnings("unchecked")
+        List<Object> build(boolean local, int firstIndex) {
+            List<Object> messages = new ArrayList<>();
+            Object built = builder.apply(local);
+            if (built == null) return messages;
+            for (Object entry : (Iterable<?>) built) {
+                Object message = entry instanceof Map.Entry<?, ?> pair ? pair.getValue() : entry;
+                if (indexSetter != null) indexSetter.accept((T) message, firstIndex + messages.size());
+                messages.add(message);
+            }
+            return messages;
+        }
+
+        /** Forge's default login message, from the type's public no-argument constructor. */
+        static Object newMessage(Class<?> type) {
+            try {
+                return type.getConstructor().newInstance();
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("Inaccessible no-arg constructor for login message " + type.getName(), e);
+            }
+        }
+    }
+
+    /** Stand-in for Forge 1.20.1's {@code HandshakeHandler}, which only passes itself to a mod's login handlers. */
+    public static final class HandshakeHandler {
+        private static final HandshakeHandler INSTANCE = new HandshakeHandler();
+
+        private HandshakeHandler() {}
+
+        /** Forge's {@code indexFirst(handler)}: the mod's login handler, with the handshake in front. */
+        public static <M extends IntSupplier> BiConsumer<M, Supplier<Context>> indexFirst(HandshakeConsumer<M> next) {
+            return (message, context) -> next.accept(INSTANCE, message, context);
+        }
+
+        /** Forge's {@code biConsumerFor(handler)}, the same without Forge's index check. */
+        public static <M extends IntSupplier> BiConsumer<M, Supplier<Context>> biConsumerFor(HandshakeConsumer<M> next) {
+            return indexFirst(next);
+        }
+    }
+
+    /** Forge 1.20.1's {@code HandshakeHandler.HandshakeConsumer}. */
+    @FunctionalInterface
+    public interface HandshakeConsumer<M extends IntSupplier> {
+        // The bound keeps Forge's erasure, accept(HandshakeHandler, IntSupplier, Supplier), which a mod's lambda implements.
+        void accept(HandshakeHandler handler, M message, Supplier<Context> context);
     }
 
     public record PacketRegistration<T>(
@@ -1041,8 +1213,79 @@ public final class NetworkShim {
             Object codec = proxy(streamCodec, new CodecHandler(this, channel));
             Object handler = proxy(payloadHandler, new HandlerHandler(this));
             channel.payloadHandler = handler;
-            method(registrar.getClass(), "playBidirectional", 3, false)
-                    .invoke(registrar, type, codec, handler);
+            // A channel with login messages also travels while a client configures, where they are sent.
+            boolean configurable = channel.hasLoginMessages();
+            String register = configurable ? "commonBidirectional" : "playBidirectional";
+            method(registrar.getClass(), register, 3, false).invoke(registrar, type, codec, handler);
+            channel.configurable = configurable;
+        }
+
+        /** The configuration task that sends every channel's login messages to a client that has the channel. */
+        @SuppressWarnings("unchecked")
+        Object loginTask(Class<?> taskInterface, Object typeId, Object listener) {
+            // It ends at once, as NeoForge's own sync tasks do. The client's answers arrive as ordinary messages.
+            return Proxy.newProxyInstance(taskInterface.getClassLoader(), new Class<?>[]{taskInterface}, (proxy, method, args) -> {
+                if (method.getName().equals("type") && method.getParameterCount() == 0) return typeId;
+                if (method.getName().equals("run") && method.getParameterCount() == 1) {
+                    // The task always ends, so a mod whose messages fail cannot hold the client in configuration.
+                    try {
+                        sendLoginMessages(listener, (Consumer<Object>) args[0]);
+                    } finally {
+                        callTyped(listener, "finishCurrentTask", typeId);
+                    }
+                    return null;
+                }
+                return objectMethod(proxy, method, args, "Retromod's Forge login messages");
+            });
+        }
+
+        private void sendLoginMessages(Object listener, Consumer<Object> sender) {
+            boolean local;
+            try {
+                Object connection = callTyped(listener, "getConnection", null);
+                local = Boolean.TRUE.equals(callTyped(connection, "isMemoryConnection", null));
+            } catch (RuntimeException | LinkageError unreadable) {
+                warnLoginFailure("could not read a joining connection, so it gets no old Forge login messages", unreadable);
+                return;
+            }
+            for (SimpleChannelWrapper channel : CHANNELS.values()) {
+                // Only a channel registered for configuration can travel now; one that got login messages later cannot.
+                if (!channel.configurable || !channel.hasLoginMessages()) continue;
+                // The mod's builder, constructor and encoder never ran here before, so any failure costs only this channel.
+                try {
+                    // A client without the channel, such as a vanilla one, got none of its login messages from Forge either.
+                    if (!Boolean.TRUE.equals(callTyped(listener, "hasChannel", channel.payloadType()))) continue;
+                    List<Object> payloads = new ArrayList<>();
+                    for (Object message : checkedLoginMessages(channel, local, loader)) payloads.add(channel.payload(message));
+                    payloads.forEach(sender);
+                } catch (RuntimeException | LinkageError failed) {
+                    warnLoginFailure("could not send the login messages of Forge network channel " + channel.channelId()
+                            + ", so joining clients do not get them", failed);
+                }
+            }
+        }
+
+        /** Calls the public method of this name that takes no argument, or one that {@code argument} fits. */
+        static Object callTyped(Object target, String name, Object argument) {
+            try {
+                for (Method candidate : LegacyPublicMethods.methods(target.getClass())) {
+                    int count = argument == null ? 0 : 1;
+                    if (!candidate.getName().equals(name) || candidate.getParameterCount() != count
+                            || Modifier.isStatic(candidate.getModifiers())) {
+                        continue;
+                    }
+                    if (count == 0) return candidate.invoke(target);
+                    if (candidate.getParameterTypes()[0].isInstance(argument)) return candidate.invoke(target, argument);
+                }
+                throw new NoSuchMethodException(target.getClass().getName() + "." + name);
+            } catch (InvocationTargetException e) {
+                Throwable cause = e.getCause();
+                if (cause instanceof RuntimeException runtime) throw runtime;
+                if (cause instanceof Error error) throw error;
+                throw new IllegalStateException(cause);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("Could not call " + name + " on " + target, e);
+            }
         }
 
         /** Registers each payload of a Forge 1.21 payload channel with its own type and codec. */
@@ -1433,7 +1676,7 @@ public final class NetworkShim {
                 message = LegacyPublicMethods.method(messageBuilder, "encoder", BiConsumer.class).invoke(message, registration.encoder());
                 message = LegacyPublicMethods.method(messageBuilder, "decoder", Function.class).invoke(message, registration.decoder());
                 BiConsumer<Object, Object> handler = (received, context) ->
-                        registration.handle(received, new Context(context, this));
+                        handleReceived(registration, received, new Context(context, this));
                 message = LegacyPublicMethods.method(messageBuilder, "consumerNetworkThread", BiConsumer.class).invoke(message, handler);
                 LegacyPublicMethods.method(messageBuilder, "add").invoke(message);
             } catch (ReflectiveOperationException e) {
@@ -1454,11 +1697,83 @@ public final class NetworkShim {
             invokeTwo(channel, "send", message, connection);
         }
 
+        private volatile boolean listeningForLogin;
+
+        /** Forge 26.x's login configuration event, configuration task type, and simple task. */
+        record LoginTaskClasses(Class<?> event, Class<?> type, Class<?> task) {}
+
+        /** Adds Retromod's login message task to every connection Forge 26.x configures; called once a channel has one. */
+        synchronized void listenForLogin() {
+            if (listeningForLogin) return;
+            listeningForLogin = true;
+            try {
+                ClassLoader loader = builder.getClassLoader();
+                listenForLogin(new LoginTaskClasses(
+                        Class.forName("net.minecraftforge.event.network.GatherLoginConfigurationTasksEvent", false, loader),
+                        Class.forName("net.minecraft.server.network.ConfigurationTask$Type", false, loader),
+                        Class.forName("net.minecraftforge.network.config.SimpleConfigurationTask", false, loader)));
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                LOGGER.warn("Retromod could not listen for Forge's connection configuration, so a connecting client "
+                        + "does not get old Forge login messages: {}", e.toString());
+            }
+        }
+
+        /** Listens on the event's static bus, and gives each configuring connection the login message task. */
+        void listenForLogin(LoginTaskClasses classes) throws ReflectiveOperationException {
+            Object bus = classes.event().getField("BUS").get(null);
+            Consumer<Object> listener = event -> addLoginTask(event, classes);
+            LegacyPublicMethods.method(bus.getClass(), "addListener", Consumer.class).invoke(bus, listener);
+        }
+
+        /** A Forge configuration task that sends every channel's login messages; Forge ends it after it runs. */
+        private void addLoginTask(Object event, LoginTaskClasses classes) {
+            try {
+                Object type = classes.type().getConstructor(String.class).newInstance(LOGIN_TASK);
+                Consumer<Object> send = this::sendLoginMessages;
+                Object task = classes.task().getConstructor(classes.type(), Consumer.class).newInstance(type, send);
+                PayloadBridge.callTyped(event, "addTask", task);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                LOGGER.warn("Retromod could not add the task that sends old Forge login messages: {}", e.toString());
+            }
+        }
+
+        private void sendLoginMessages(Object context) {
+            Object connection;
+            boolean local;
+            try {
+                connection = PayloadBridge.callTyped(context, "getConnection", null);
+                local = Boolean.TRUE.equals(PayloadBridge.callTyped(connection, "isMemoryConnection", null));
+            } catch (RuntimeException | LinkageError unreadable) {
+                warnLoginFailure("could not read a joining connection, so it gets no old Forge login messages", unreadable);
+                return;
+            }
+            for (SimpleChannelWrapper channel : CHANNELS.values()) {
+                Object forgeChannel = channel.forgeChannel();
+                if (!channel.hasLoginMessages() || forgeChannel == null) continue;
+                // Forge ends the task when this returns, so one channel's failure only costs its own messages.
+                try {
+                    if (!Boolean.TRUE.equals(PayloadBridge.callTyped(forgeChannel, "isRemotePresent", connection))) continue;
+                    List<Object> packets = new ArrayList<>();
+                    for (Object message : checkedLoginMessages(channel, local, builder.getClassLoader())) {
+                        packets.add(buildPacket("CONFIGURATION_TO_CLIENT", forgeChannel, message));
+                    }
+                    for (Object packet : packets) PayloadBridge.callTyped(context, "send", packet);
+                } catch (RuntimeException | LinkageError failed) {
+                    warnLoginFailure("could not send the login messages of Forge network channel " + channel.channelId()
+                            + ", so joining clients do not get them", failed);
+                }
+            }
+        }
+
         /** The packet Forge's direction of the same name builds for this channel and message. */
         Object toVanillaPacket(Object channel, Object message, NetworkDirection direction) {
+            return buildPacket(direction.name(), channel, message);
+        }
+
+        private Object buildPacket(String direction, Object channel, Object message) {
             if (directions == null) throw new IllegalStateException("Forge's NetworkDirection was not found");
             try {
-                Object forgeDirection = directions.getField(direction.name()).get(null);
+                Object forgeDirection = directions.getField(direction).get(null);
                 return PayloadBridge.method(directions, "buildPacket", 2, false).invoke(forgeDirection, channel, message);
             } catch (InvocationTargetException e) {
                 throw rethrown(e);
@@ -1630,7 +1945,7 @@ public final class NetworkShim {
         public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
             if (method.getName().equals("handle") && method.getParameterCount() == 2) {
                 Payload payload = payloadOf(args[0]);
-                payload.registration().handle(payload.message(), new Context(args[1]));
+                handleReceived(payload.registration(), payload.message(), new Context(args[1]));
                 return null;
             }
             return PayloadBridge.objectMethod(proxy, method, args, "Forge payload handler");

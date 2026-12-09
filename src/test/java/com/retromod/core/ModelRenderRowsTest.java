@@ -92,6 +92,52 @@ class ModelRenderRowsTest {
     }
 
     @Test
+    @DisplayName("A Fabric 1.16 appender, a lambda handed to registerAppender, reaches the rebuilt v0 registry, which declares the call")
+    void oldAppenderReachesTheRebuiltRegistry() throws Exception {
+        prepare("26.3", true);
+        transformer.setModSourceVersion("1.16.5");
+        ClassNode client = translate(appenderClient("fixture/patchouli/ClientProxy"));
+
+        String registry = REBUILT + "model/LegacyModelLoadingRegistry";
+        String appender = REBUILT + "model/LegacyModelProviders$ModelAppender";
+        MethodInsnNode register = null;
+        for (MethodNode method : client.methods) {
+            for (var insn : method.instructions) {
+                if (insn instanceof MethodInsnNode call && call.name.equals("registerAppender")) register = call;
+            }
+        }
+        assertNotNull(register, "the registerAppender call is kept");
+        assertEquals(registry, register.owner);
+        assertEquals("(L" + appender + ";)V", register.desc);
+        // The lambda now makes the rebuilt appender, whose method takes the 26.x resource manager.
+        org.objectweb.asm.tree.InvokeDynamicInsnNode lambda = null;
+        for (MethodNode method : client.methods) {
+            for (var insn : method.instructions) {
+                if (insn instanceof org.objectweb.asm.tree.InvokeDynamicInsnNode indy) lambda = indy;
+            }
+        }
+        assertNotNull(lambda);
+        assertEquals("()L" + appender + ";", lambda.desc);
+        assertEquals("(Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/function/Consumer;)V",
+                lambda.bsmArgs[0].toString());
+        // The rebuilt registry and appender travel with the mod and declare exactly the calls the mod now makes.
+        assertTrue(declares(registry, "registerAppender", register.desc), registry + " declares registerAppender");
+        assertTrue(declares(appender, "appendAll", "(Lnet/minecraft/server/packs/resources/ResourceManager;Ljava/util/function/Consumer;)V"),
+                appender + " declares appendAll");
+        assertTrue(transformer.getSyntheticClasses().containsKey(REBUILT + "model/LegacyModelProviders"),
+                "the rebuilt providers travel with the mod");
+    }
+
+    private boolean declares(String owner, String name, String desc) throws Exception {
+        try (java.io.InputStream in = getClass().getClassLoader().getResourceAsStream(owner + ".class")) {
+            assertNotNull(in, owner + " is built");
+            ClassNode node = new ClassNode();
+            new ClassReader(in).accept(node, 0);
+            return node.methods.stream().anyMatch(m -> m.name.equals(name) && m.desc.equals(desc));
+        }
+    }
+
+    @Test
     @DisplayName("A Fabric 1.20.x bake listener's id() reaches the rebuilt bake contexts, which declare it")
     void bakeContextId() throws Exception {
         prepare("26.3", true);
@@ -224,6 +270,35 @@ class ModelRenderRowsTest {
     }
 
     // ---- Fixtures, written as a 1.20.1 or 1.21.1 Fabric mod compiled them -----------------------------------------
+
+    /** Patchouli 1.16.4's client setup: {@code ModelLoadingRegistry.INSTANCE.registerAppender((manager, out) -> ...)}. */
+    private static byte[] appenderClient(String name) {
+        String registry = "net/fabricmc/fabric/api/client/model/ModelLoadingRegistry";
+        String appender = "net/fabricmc/fabric/api/client/model/ModelAppender";
+        String appendDesc = "(Lnet/minecraft/class_3300;Ljava/util/function/Consumer;)V";
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, name, null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "init", "()V", null, null);
+        mv.visitCode();
+        mv.visitFieldInsn(Opcodes.GETSTATIC, registry, "INSTANCE", "L" + registry + ";");
+        org.objectweb.asm.Handle metafactory = new org.objectweb.asm.Handle(Opcodes.H_INVOKESTATIC, "java/lang/invoke/LambdaMetafactory",
+                "metafactory", "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;"
+                        + "Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite;", false);
+        mv.visitInvokeDynamicInsn("appendAll", "()L" + appender + ";", metafactory, org.objectweb.asm.Type.getMethodType(appendDesc),
+                new org.objectweb.asm.Handle(Opcodes.H_INVOKESTATIC, name, "lambda$append$0", appendDesc, false),
+                org.objectweb.asm.Type.getMethodType(appendDesc));
+        mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, registry, "registerAppender", "(L" + appender + ";)V", true);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        MethodVisitor body = cw.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC, "lambda$append$0", appendDesc, null, null);
+        body.visitCode();
+        body.visitInsn(Opcodes.RETURN);
+        body.visitMaxs(0, 0);
+        body.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
 
     /** A baked model with an emitBlockQuads that asks its context for the emitter. */
     private static byte[] oldModel(String name) {

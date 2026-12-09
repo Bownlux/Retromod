@@ -73,6 +73,14 @@ public final class LegacyRenderBuffersBridge {
         rb.visitCode();
         rb.visitVarInsn(ALOAD, 0);
         rb.visitFieldInsn(GETFIELD, MINECRAFT, "gameRenderer", "L" + GAME_RENDERER + ";");
+        // A mixin into the game renderer's constructor runs before Minecraft holds that renderer, so it gets null.
+        Label built = new Label();
+        rb.visitInsn(DUP);
+        rb.visitJumpInsn(IFNONNULL, built);
+        rb.visitInsn(POP);
+        rb.visitInsn(ACONST_NULL);
+        rb.visitInsn(ARETURN);
+        rb.visitLabel(built);
         rb.visitMethodInsn(INVOKEVIRTUAL, GAME_RENDERER, "renderBuffers", "()" + L_RB, false);
         rb.visitInsn(ARETURN);
         rb.visitMaxs(0, 0);

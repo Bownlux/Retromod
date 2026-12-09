@@ -153,11 +153,11 @@ public final class EntityTypeBuildKeyAdapter {
         if (consumer instanceof MethodInsnNode register && StaticFieldRegistryIds.isRegistration(register)) {
             Frame<SourceValue> atRegister = frames[m.instructions.indexOf(register)];
             int top = atRegister == null ? -1 : atRegister.getStackSize();
-            if (top >= 3 && throughCasts(m, frames, single(atRegister.getStack(top - 1))) == call
+            if (top >= 3 && throughCasts(m, frames, stackValue(m, frames, atRegister, 1)) == call
                     && StaticFieldRegistryIds.readsEntityTypeRegistry(single(atRegister.getStack(top - 3)))) {
                 // A literal id is pushed as a constant. Any other id is captured at runtime. The
                 // namespace for a bare name is the id's own, else this class's, else the jar's.
-                AbstractInsnNode idProducer = single(atRegister.getStack(top - 2));
+                AbstractInsnNode idProducer = stackValue(m, frames, atRegister, 2);
                 AbstractInsnNode idBuilder = throughCopies(m, frames, idProducer);
                 String[] parts = idBuilder == null ? null : StaticFieldRegistryIds.idParts(m, frames, idBuilder);
                 String namespace = parts != null && parts[0] != null ? parts[0] : context.namespace();
@@ -171,8 +171,8 @@ public final class EntityTypeBuildKeyAdapter {
         if (consumer instanceof MethodInsnNode helper && StaticFieldRegistryIds.isHelperRegistration(helper)) {
             Frame<SourceValue> atHelper = frames[m.instructions.indexOf(helper)];
             int top = atHelper == null ? -1 : atHelper.getStackSize();
-            if (top >= 2 && throughCasts(m, frames, single(atHelper.getStack(top - 1))) == call) {
-                AbstractInsnNode idProducer = single(atHelper.getStack(top - 2));
+            if (top >= 2 && throughCasts(m, frames, stackValue(m, frames, atHelper, 1)) == call) {
+                AbstractInsnNode idProducer = stackValue(m, frames, atHelper, 2);
                 String[] id = context.jar.provenId(m, frames, idProducer);
                 if (id != null) return new Site(call, id[0] + ":" + id[1], null, id[0]);
                 // Another id is captured where it is complete; a key prints as more than its id.
@@ -202,15 +202,14 @@ public final class EntityTypeBuildKeyAdapter {
             }
             Frame<SourceValue> atHelper = frames[m.instructions.indexOf(helper)];
             if (atHelper == null) continue;
-            int top = atHelper.getStackSize();
-            AbstractInsnNode value = throughCasts(m, frames, single(atHelper.getStack(top - 1)));
+            AbstractInsnNode value = throughCasts(m, frames, stackValue(m, frames, atHelper, 1));
             if (!(value instanceof VarInsnNode load) || load.getOpcode() != Opcodes.ALOAD || load.var != store.var) {
                 continue;
             }
             Frame<SourceValue> atLoad = frames[m.instructions.indexOf(load)];
             if (atLoad == null || single(atLoad.getLocal(load.var)) != store) continue;
             // Registered twice, or once under an id that is not literal, the type gets none of them.
-            String[] id = context.jar.provenId(m, frames, single(atHelper.getStack(top - 2)));
+            String[] id = context.jar.provenId(m, frames, stackValue(m, frames, atHelper, 2));
             if (id == null || found != null) return null;
             found = id;
         }
@@ -256,12 +255,35 @@ public final class EntityTypeBuildKeyAdapter {
                 && BRIDGE_METHODS.contains(call.name) && (NAME_ONLY_DESC.equals(call.desc) || UNNAMED_DESC.equals(call.desc));
     }
 
-    /** The next instruction that runs after {@code insn}, skipping casts of its result. */
+    /** The next instruction that runs after {@code insn}, skipping casts of its result and a deferred id's settle. */
     private static AbstractInsnNode nextPastCasts(AbstractInsnNode insn) {
-        AbstractInsnNode next = insn.getNext();
-        while (next != null && (next.getOpcode() < 0 || next.getOpcode() == Opcodes.CHECKCAST)) {
-            next = next.getNext();
+        AbstractInsnNode next = nextReal(insn);
+        while (next != null && (next.getOpcode() == Opcodes.CHECKCAST || isSettleCopy(next))) {
+            // DeferredIdStamper copies the id and value just before a registration; the call after its settle takes them.
+            next = next.getOpcode() == Opcodes.CHECKCAST ? nextReal(next) : nextReal(nextReal(next));
         }
+        return next;
+    }
+
+    /** The value {@code depth} places from the top of {@code frame}'s stack, through a deferred id's settle copy. */
+    private static AbstractInsnNode stackValue(MethodNode m, Frame<SourceValue>[] frames, Frame<SourceValue> frame, int depth) {
+        AbstractInsnNode value = single(frame.getStack(frame.getStackSize() - depth));
+        if (!isSettleCopy(value)) return value;
+        // The copy keeps the order of the two values it duplicated, so the same depth reads the original.
+        Frame<SourceValue> atCopy = frames[m.instructions.indexOf(value)];
+        return atCopy == null ? null : single(atCopy.getStack(atCopy.getStackSize() - depth));
+    }
+
+    /** Whether {@code insn} is the {@code dup2} DeferredIdStamper puts before a registration, followed by its settle. */
+    private static boolean isSettleCopy(AbstractInsnNode insn) {
+        if (insn == null || insn.getOpcode() != Opcodes.DUP2) return false;
+        return nextReal(insn) instanceof MethodInsnNode settle && settle.getOpcode() == Opcodes.INVOKESTATIC
+                && settle.owner.endsWith(DeferredIdStamper.RUNTIME) && settle.name.equals("settle");
+    }
+
+    private static AbstractInsnNode nextReal(AbstractInsnNode insn) {
+        AbstractInsnNode next = insn.getNext();
+        while (next != null && next.getOpcode() < 0) next = next.getNext();
         return next;
     }
 

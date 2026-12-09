@@ -174,6 +174,31 @@ public final class LegacyBlockOverridesAdapter {
         }
     }
 
+    /** Whether a super call names an old hook an enabled rule rewrites. */
+    private static boolean isOldHook(String key, Set<String> flags) {
+        return (flags.contains(NEIGHBOR_CHANGED) && key.equals("neighborChanged" + OLD_NEIGHBOR))
+                || (flags.contains(ON_REMOVE) && key.equals("onRemove" + OLD_REMOVE))
+                || (flags.contains(CLONE_STACK) && (key.equals("getCloneItemStack" + OLD_CLONE_1201) || key.equals("getCloneItemStack" + OLD_CLONE)))
+                || (flags.contains(FALL_ON) && key.equals("fallOn" + OLD_FALL))
+                || (flags.contains(ENTITY_INSIDE) && key.equals("entityInside" + OLD_INSIDE));
+    }
+
+    /**
+     * Whether a super call reaches the game's method: its owner is a game class, or a jar class that, like every jar class
+     * above it, does not declare the method, as a mod's base block that leaves the hook to the game does.
+     */
+    public static boolean superCallReachesHost(String owner, String name, String desc) {
+        String current = owner;
+        for (int depth = 0; depth < 32 && current != null; depth++) {
+            if (current.startsWith("net/minecraft/")) return true;
+            ClassNode shape = com.retromod.core.RetromodTransformer.readCurrentJarClassShapeForAdapter(current);
+            // A class from outside the jar belongs to a library, which keeps its own methods, so the call stays.
+            if (shape == null || declares(shape, name, desc)) return false;
+            current = shape.superName;
+        }
+        return false;
+    }
+
     /** A super call to an old hook on a game class reaches its current form instead. */
     private static int rewriteSuperCalls(MethodNode m, Set<String> flags) {
         if (m.instructions == null || m.instructions.size() == 0) return 0;
@@ -198,7 +223,7 @@ public final class LegacyBlockOverridesAdapter {
                 continue;
             }
             if (!(insn instanceof MethodInsnNode call) || call.getOpcode() != Opcodes.INVOKESPECIAL
-                    || !call.owner.startsWith("net/minecraft/")) {
+                    || !isOldHook(call.name + call.desc, flags) || !superCallReachesHost(call.owner, call.name, call.desc)) {
                 continue;
             }
             String key = call.name + call.desc;

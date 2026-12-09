@@ -9,4 +9,5 @@ public final class Biome {
     public boolean coldEnoughToSnow(net.minecraft.core.BlockPos pos, int seaLevel) { throw new UnsupportedOperationException(); }
     public boolean warmEnoughToRain(net.minecraft.core.BlockPos pos, int seaLevel) { throw new UnsupportedOperationException(); }
     public enum Precipitation { NONE, RAIN, SNOW }
+    public net.minecraft.world.attribute.EnvironmentAttributeMap getAttributes() { throw new UnsupportedOperationException(); }
 }

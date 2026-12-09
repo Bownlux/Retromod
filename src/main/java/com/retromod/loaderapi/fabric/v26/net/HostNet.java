@@ -94,9 +94,9 @@ final class HostNet {
         return call(Member.constructor(DISCARDED_PAYLOAD, "(L" + IDENTIFIER + ";)V"), id);
     }
 
-    /** A raw codec bound to {@code type}. */
-    static Object newCodec(Object type) {
-        return RawChannelPayloads.newCodec(type(STREAM_CODEC), type(PAYLOAD), type);
+    /** A raw codec bound to {@code type} that reads at most {@code maxBytes}. */
+    static Object newCodec(Object type, int maxBytes) {
+        return RawChannelPayloads.newCodec(type(STREAM_CODEC), type(PAYLOAD), type, maxBytes);
     }
 
     /**
@@ -132,9 +132,9 @@ final class HostNet {
     }
 
     /** Registers {@code type} with Retromod's raw codec; throws when the id is taken. */
-    static void register(Object registry, Object type) {
+    static void register(Object registry, Object type, int maxBytes) {
         call(Member.virtual(REGISTRY, "register", "(L" + PAYLOAD_TYPE + ";L" + STREAM_CODEC
-                + ";)L" + PAYLOAD + "$TypeAndCodec;"), registry, type, newCodec(type));
+                + ";)L" + PAYLOAD + "$TypeAndCodec;"), registry, type, newCodec(type, maxBytes));
     }
 
     /**

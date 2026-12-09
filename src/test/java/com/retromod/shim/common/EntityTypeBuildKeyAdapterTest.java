@@ -277,36 +277,7 @@ class EntityTypeBuildKeyAdapterTest {
         WorldgenTypeBridgeSynthetic.registerPre26_2(transformer);
         transformer.registerSyntheticClass(com.retromod.shim.fabric.FabricRegistryIdSynthetic.INTERNAL,
                 com.retromod.shim.fabric.FabricRegistryIdSynthetic.generate());
-        byte[] entities = classWith("test/fab26/Entities", cw -> {
-            MethodVisitor direct = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "direct",
-                    "(L" + BUILDER + ";)Ljava/lang/Object;", null, null);
-            direct.visitCode();
-            direct.visitFieldInsn(Opcodes.GETSTATIC, BUILT_IN, "ENTITY_TYPE", "L" + REGISTRY + ";");
-            direct.visitLdcInsn("mod");
-            direct.visitLdcInsn("moth");
-            direct.visitMethodInsn(Opcodes.INVOKESTATIC, IDENTIFIER, "fromNamespaceAndPath", ID_DESC, false);
-            direct.visitVarInsn(Opcodes.ALOAD, 0);
-            direct.visitLdcInsn("moth");
-            direct.visitMethodInsn(Opcodes.INVOKEVIRTUAL, BUILDER, "build", BUILD_DESC, false);
-            direct.visitMethodInsn(Opcodes.INVOKESTATIC, REGISTRY, "register", REGISTER_DESC, true);
-            direct.visitInsn(Opcodes.ARETURN);
-            direct.visitMaxs(0, 0);
-            direct.visitEnd();
-            MethodVisitor helper = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "helper",
-                    "(Ljava/lang/String;L" + BUILDER + ";)Ljava/lang/Object;", null, null);
-            helper.visitCode();
-            helper.visitFieldInsn(Opcodes.GETSTATIC, BUILT_IN, "ENTITY_TYPE", "L" + REGISTRY + ";");
-            helper.visitLdcInsn("mod");
-            helper.visitVarInsn(Opcodes.ALOAD, 0);
-            helper.visitMethodInsn(Opcodes.INVOKESTATIC, IDENTIFIER, "fromNamespaceAndPath", ID_DESC, false);
-            helper.visitVarInsn(Opcodes.ALOAD, 1);
-            helper.visitLdcInsn("unrelated");
-            helper.visitMethodInsn(Opcodes.INVOKEVIRTUAL, BUILDER, "build", BUILD_DESC, false);
-            helper.visitMethodInsn(Opcodes.INVOKESTATIC, REGISTRY, "register", REGISTER_DESC, true);
-            helper.visitInsn(Opcodes.ARETURN);
-            helper.visitMaxs(0, 0);
-            helper.visitEnd();
-        });
+        byte[] entities = fab26Entities();
 
         ClassNode transformed = read(transform(entities, "test/fab26/Entities"));
 
@@ -319,6 +290,30 @@ class EntityTypeBuildKeyAdapterTest {
         MethodNode helper = method(transformed, "helper");
         assertInstanceOf(VarInsnNode.class, keyedBridgeCall(helper, "buildOfficial").getPrevious().getPrevious(),
                 "the computed id is read back from a local");
+        verifies(direct, "test/fab26/Entities");
+        verifies(helper, "test/fab26/Entities");
+    }
+
+    @Test
+    @DisplayName("the id still reads through the copy the deferred id stamper settles just before the registration")
+    void readsThroughTheDeferredIdSettle() {
+        officialBridge();
+        WorldgenTypeBridgeSynthetic.registerPre26_2(transformer);
+        transformer.registerSyntheticClass(com.retromod.shim.fabric.FabricRegistryIdSynthetic.INTERNAL,
+                com.retromod.shim.fabric.FabricRegistryIdSynthetic.generate());
+        // 26.x copies the id and value into LegacyDeferredIds.settle right before each registration, ahead of this adapter.
+        DeferredIdStamper.register(transformer);
+
+        ClassNode transformed = read(transform(fab26Entities(), "test/fab26/Entities"));
+
+        MethodNode direct = method(transformed, "direct");
+        assertTrue(calls(direct, DeferredIdStamper.RUNTIME, "settle"), "the deferred id stamper must run, as it does on a host");
+        assertEquals("mod:moth", registeredIdArgument(keyedBridgeCall(direct, "buildOfficial")));
+        // The test mod's helper shape: the name passed to build is not the id it is registered under.
+        MethodNode helper = method(transformed, "helper");
+        assertTrue(calls(helper, DeferredIdStamper.RUNTIME, "settle"));
+        assertInstanceOf(VarInsnNode.class, keyedBridgeCall(helper, "buildOfficial").getPrevious().getPrevious(),
+                "the computed id is read back from a local, not left null for the build name to decide");
         verifies(direct, "test/fab26/Entities");
         verifies(helper, "test/fab26/Entities");
     }
@@ -463,6 +458,40 @@ class EntityTypeBuildKeyAdapterTest {
             }
             assertTrue(bridged, shim.getShimName() + " must bridge EntityType.Builder.build(String)");
         }
+    }
+
+    /** A Fabric 1.20.1 mod's two registrations as 26.x reads them: under a literal id, and through a helper whose build name differs. */
+    private static byte[] fab26Entities() {
+        return classWith("test/fab26/Entities", cw -> {
+            MethodVisitor direct = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "direct",
+                    "(L" + BUILDER + ";)Ljava/lang/Object;", null, null);
+            direct.visitCode();
+            direct.visitFieldInsn(Opcodes.GETSTATIC, BUILT_IN, "ENTITY_TYPE", "L" + REGISTRY + ";");
+            direct.visitLdcInsn("mod");
+            direct.visitLdcInsn("moth");
+            direct.visitMethodInsn(Opcodes.INVOKESTATIC, IDENTIFIER, "fromNamespaceAndPath", ID_DESC, false);
+            direct.visitVarInsn(Opcodes.ALOAD, 0);
+            direct.visitLdcInsn("moth");
+            direct.visitMethodInsn(Opcodes.INVOKEVIRTUAL, BUILDER, "build", BUILD_DESC, false);
+            direct.visitMethodInsn(Opcodes.INVOKESTATIC, REGISTRY, "register", REGISTER_DESC, true);
+            direct.visitInsn(Opcodes.ARETURN);
+            direct.visitMaxs(0, 0);
+            direct.visitEnd();
+            MethodVisitor helper = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "helper",
+                    "(Ljava/lang/String;L" + BUILDER + ";)Ljava/lang/Object;", null, null);
+            helper.visitCode();
+            helper.visitFieldInsn(Opcodes.GETSTATIC, BUILT_IN, "ENTITY_TYPE", "L" + REGISTRY + ";");
+            helper.visitLdcInsn("mod");
+            helper.visitVarInsn(Opcodes.ALOAD, 0);
+            helper.visitMethodInsn(Opcodes.INVOKESTATIC, IDENTIFIER, "fromNamespaceAndPath", ID_DESC, false);
+            helper.visitVarInsn(Opcodes.ALOAD, 1);
+            helper.visitLdcInsn("unrelated");
+            helper.visitMethodInsn(Opcodes.INVOKEVIRTUAL, BUILDER, "build", BUILD_DESC, false);
+            helper.visitMethodInsn(Opcodes.INVOKESTATIC, REGISTRY, "register", REGISTER_DESC, true);
+            helper.visitInsn(Opcodes.ARETURN);
+            helper.visitMaxs(0, 0);
+            helper.visitEnd();
+        });
     }
 
     private void officialBridge() {

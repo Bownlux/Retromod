@@ -81,6 +81,10 @@ public class RetromodTestModNeoForge {
         if (FMLEnvironment.dist.isClient()) OldRendererDrawCase.register();
         // An old screen's pose stack, render type fills, lines, list row, button and key checks on the 26.x GUI. Client only.
         if (FMLEnvironment.dist.isClient()) OldGuiDrawCase.register();
+        // #451: an icon button builder's public constructor, which 26.2 made private behind SpriteIconButton.builder. Client only.
+        if (FMLEnvironment.dist.isClient()) IconButtonBuilderCase.register();
+        // #451: an old particle without the group 1.21.9 made abstract, and a sheet particle without a layer. Client only.
+        if (FMLEnvironment.dist.isClient()) ParticleGroupCase.register();
         // Old model calls through ItemRenderer and BlockRenderDispatcher, as Sophisticated Backpacks, Farmer's Delight and Carry On make them.
         if (FMLEnvironment.dist.isClient()) BakedItemModelCase.register(modBus);
         // A dynamic model, a wrapper and NeoForge's model data calls, which NeoForge 26.x removed with BakedModel. Client only.
@@ -128,6 +132,12 @@ public class RetromodTestModNeoForge {
         LegacyConfigCase.register(container, modBus);
         // A two-way payload handler, a chorus fruit teleport listener and a color command argument, all removed after 1.21.1.
         LegacyLoaderApiCase.register(modBus);
+        // Deeper and Darker's armor holder class and its registerSimpleItem(name, properties), which 1.21.2 and 26.1 removed.
+        ArmorHolderCase.register(modBus);
+        // A potion, block entity builder, smithing template and boat item built with their 1.21.1 constructors.
+        Legacy1212ItemsCase.register(modBus);
+        // An item tagged with the old TAB_MISC and a tab built from a label, as before 1.19.3, checked once a server runs.
+        OldCreativeTabsCase.register(modBus);
         runTests();
     }
 
@@ -136,6 +146,14 @@ public class RetromodTestModNeoForge {
         net.minecraft.server.level.ServerLevel level = event.getServer().overworld();
         LOG.info("{} #366 an Explosion subclass explodes, then finishes: {}", PREFIX,
                 serverResult(() -> LegacyExplosionCase.run(level)));
+        LOG.info("{} an item registered with registerSimpleItem(name, properties) exists: {}", PREFIX,
+                serverResult(ArmorHolderCase::simpleItemRegistered));
+        LOG.info("{} a potion, block entity builder, smithing template and boat item from 1.21.1 constructors register: {}", PREFIX,
+                serverResult(Legacy1212ItemsCase::registered));
+        if (OldCreativeTabsCase.applies()) {
+            LOG.info("{} an item tagged with the old TAB_MISC is in the ingredients tab, and a tab built from a label registers "
+                    + "and lists its item: {}", PREFIX, serverResult(() -> OldCreativeTabsCase.checkOnServer(event.getServer())));
+        }
         LOG.info("{} #366 level.getGameRules().getBoolean(rule): {}", PREFIX,
                 serverResult(() -> LegacyExplosionCase.gameRuleRead(level)));
         LOG.info("{} #366 old item, fluid, and energy handlers through the old capabilities: {}", PREFIX,
@@ -154,6 +172,8 @@ public class RetromodTestModNeoForge {
                 serverResult(() -> VanillaGapsCase.server(level)));
         LOG.info("{} level height getters renamed in 1.21.2, called and overridden: {}", PREFIX,
                 serverResult(() -> LevelHeightCase.run(level)));
+        LOG.info("{} #443 shadows of isAboveGround() and float getGravity() apply where the host changed them: {}", PREFIX,
+                serverResult(() -> GrownShadowCase.run(level)));
         LOG.info("{} a 1.21.1 CommandBuildContext of the mod's own builds an item argument and keeps only its items: {}",
                 PREFIX, serverResult(() -> CommandContextCase.run(event.getServer())));
         LOG.info("{} Registry.getTags() streams (tag key, named set) pairs to a mod built before 1.21.2 (server started): {}",
@@ -593,6 +613,9 @@ public class RetromodTestModNeoForge {
         n++; passed += check(n, "#271 an EitherHolder built from a key reports that key",
             RemovedRegistryTypes::eitherHolderKeyReadsBack);
         n++; passed += check(n, "#271 BuiltInRegistries.BLOCK_TYPE read", RemovedRegistryTypes::blockTypeRegistryReads);
+        n++; passed += check(n, "#440 EitherHolder.codec writes a key and reads it back",
+            RemovedRegistryTypes::eitherHolderCodecRoundTrips);
+        n++; passed += check(n, "#440 a mod helper named like a screen keeps its render", RemovedRegistryTypes::ownScreenHelperRenders);
 
         // #366: 1.21.2 turned Explosion into an interface, so a subclass failed to load.
         n++; passed += check(n, "#366 an Explosion subclass loads", () ->
@@ -652,6 +675,8 @@ public class RetromodTestModNeoForge {
         // Old mods get loot table ids back from BuiltInLootTables; this 1.21.1 mod keeps the keys it was built for.
         n++; passed += check(n, "BuiltInLootTables constants and all() stay registry keys for a 1.21.1 mod",
             LootTableKeysCase::constantsStayKeys);
+        // Deeper and Darker: a class that extends ArmorMaterials, which 1.21.2 made an interface.
+        n++; passed += check(n, "a class extending 1.21.1's ArmorMaterials builds", ArmorHolderCase::holderClassBuilds);
 
         LOG.info("{} SUMMARY: {}/{} passed", PREFIX, passed, n);
     }

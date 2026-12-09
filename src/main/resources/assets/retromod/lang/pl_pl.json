@@ -38,6 +38,7 @@
   "retromod.settings.status.unknown": "\u00a77Autentyczno\u015b\u0107 nieznana\u00a7r",
 
   "retromod.restart.converted": "Mody przekszta\u0142cone dla tej wersji Minecrafta: %s\nUruchom Minecrafta ponownie, aby wczyta\u0107 przekszta\u0142cone mody.\n\nKliknij Tak, aby zamkn\u0105\u0107 Minecrafta, a potem uruchom go ponownie z launchera.",
+  "retromod.hotwire.offer": "Retromod przekonwertował modów: %s. Wczytać je teraz do tej gry przez Hotwire, bez ponownego uruchamiania?",
   "retromod.restart.cache": "Mody przet\u0142umaczone dla tej wersji Minecrafta: %s\nUruchom Minecrafta ponownie, aby wczyta\u0107 przet\u0142umaczone mody. Twoje pliki w mods/ nie zosta\u0142y zmienione.\n\nKliknij Tak, aby zamkn\u0105\u0107 Minecrafta, a potem uruchom go ponownie z launchera.",
   "retromod.huge_jar.title": "Duży plik moda",
   "retromod.huge_jar.unverified_title": "Niezweryfikowany plik moda",

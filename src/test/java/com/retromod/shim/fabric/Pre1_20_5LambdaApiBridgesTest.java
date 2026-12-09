@@ -188,11 +188,10 @@ class Pre1_20_5LambdaApiBridgesTest {
         MethodVisitor mv = cw.visitMethod(ACC_PUBLIC | ACC_STATIC, "register", "()V", null, null);
         mv.visitCode();
         mv.visitInsn(ACONST_NULL);
-        visitLambda(mv, Pre1_20_5ServerNetworkingBridge.HANDLER, "receive",
+        visitLambda(mv, Pre1_20_5ServerNetworkingBridge.OLD_HANDLER, "receive",
                 Pre1_20_5ServerNetworkingBridge.OLD_RECEIVE);
         mv.visitMethodInsn(INVOKESTATIC, Pre1_20_5ServerNetworkingBridge.SERVER_NETWORKING,
-                "registerGlobalReceiver",
-                "(Lnet/minecraft/class_2960;L" + Pre1_20_5ServerNetworkingBridge.HANDLER + ";)Z", false);
+                "registerGlobalReceiver", Pre1_20_5ServerNetworkingBridge.OLD_REGISTER, false);
         mv.visitInsn(POP);
         mv.visitInsn(ACONST_NULL);
         mv.visitInsn(ACONST_NULL);
@@ -207,9 +206,11 @@ class Pre1_20_5LambdaApiBridgesTest {
 
         ClassNode out = transform(cw.toByteArray());
 
-        assertEquals(Type.getMethodType(Pre1_20_5ServerNetworkingBridge.ERASED_RECEIVE),
-                only(out, InvokeDynamicInsnNode.class).bsmArgs[0],
-                "the bridge calls receive with Object parameters");
+        InvokeDynamicInsnNode lambda = only(out, InvokeDynamicInsnNode.class);
+        assertEquals("()L" + Pre1_20_5ServerNetworkingBridge.HANDLER + ";", lambda.desc,
+                "the lambda implements the per-mod handler interface");
+        assertEquals(Type.getMethodType(Pre1_20_5ServerNetworkingBridge.OLD_RECEIVE), lambda.bsmArgs[0],
+                "that interface keeps the old typed method, so the lambda keeps its method type");
         List<String> bridged = calls(out).stream()
                 .filter(c -> c.owner.equals(Pre1_20_5ServerNetworkingBridge.BRIDGE)).map(c -> c.name).toList();
         assertEquals(List.of("registerServerGlobalReceiver", "serverSend"), bridged);

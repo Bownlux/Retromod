@@ -97,12 +97,6 @@ public class FabricApiShim implements AuxiliaryVersionShim {
             "(Lnet/minecraft/block/AbstractBlock;)Lnet/minecraft/block/AbstractBlock$Settings;"
         );
         
-        // FabricItemSettings removed -> Item.Settings
-        transformer.registerClassRedirect(
-            "net/fabricmc/fabric/api/item/v1/FabricItemSettings",
-            "net/minecraft/item/Item$Settings"
-        );
-
         // Registries overhaul (1.19.3+): Registry.register -> Registries
         transformer.registerMethodRedirect(
             "net/minecraft/util/registry/Registry",

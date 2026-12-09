@@ -105,6 +105,78 @@ class LegacyBlockElementPathParityTest {
                 summary(output, loader).toString());
     }
 
+    @ParameterizedTest(name = "fabric {0} on {1}")
+    @CsvSource({"runtime, 26.3", "transform, 26.2", "transform, 26.3", "batch, 26.3", "aot, 26.3"})
+    @DisplayName("each path builds an old Fabric face through the helper, though its UVs class sits two renames from the rebuilt one")
+    void everyPathBuildsTheFaceThroughTheHelper(String path, String host) throws Exception {
+        Path input = Files.createDirectories(dir.resolve("in")).resolve("faces.jar");
+        Map<String, byte[]> lib = new LinkedHashMap<>();
+        lib.put("fabric.mod.json", metadata("fabric", "modellib", false));
+        lib.put("lib/LibFaces.class", faceBuilder("lib/LibFaces"));
+        Map<String, byte[]> mod = new LinkedHashMap<>();
+        mod.put("fabric.mod.json", metadata("fabric", "faces", true));
+        mod.put("mod/Faces.class", faceBuilder("mod/Faces"));
+        mod.put(nestedPath("fabric"), LoaderApiFixtures.jar(lib));
+        Files.write(input, LoaderApiFixtures.jar(mod));
+
+        Path output = translate("fabric", path, host, input);
+
+        try (JarFile jar = new JarFile(output.toFile())) {
+            assertEquals("helper.face", faceCall(jar, "mod/Faces"));
+            Path nested = Files.createTempFile("nested-", ".jar");
+            try {
+                Files.write(nested, jar.getInputStream(jar.getJarEntry(nestedPath("fabric"))).readAllBytes());
+                try (JarFile libJar = new JarFile(nested.toFile())) {
+                    assertEquals("helper.face", faceCall(libJar, "lib/LibFaces"));
+                }
+            } finally {
+                Files.deleteIfExists(nested);
+            }
+        }
+    }
+
+    /** How {@code build()} makes its face: the embedded helper's factory, or the host constructor it lacks. */
+    private static String faceCall(JarFile jar, String className) throws Exception {
+        ClassNode node = new ClassNode();
+        new ClassReader(jar.getInputStream(jar.getJarEntry(className + ".class")).readAllBytes()).accept(node, 0);
+        MethodNode build = node.methods.stream().filter(m -> m.name.equals("build")).findFirst().orElseThrow();
+        for (AbstractInsnNode insn : build.instructions) {
+            if (!(insn instanceof MethodInsnNode call)) continue;
+            if (call.owner.startsWith(SyntheticEmbedder.PREFIX) && call.owner.endsWith(HELPERS) && call.name.equals("face")
+                    && jar.getJarEntry(call.owner + ".class") != null) {
+                return "helper.face";
+            }
+            if (call.name.equals("<init>") && call.owner.endsWith("/CuboidFace")) return "host " + call.owner + call.desc;
+        }
+        return "no face built";
+    }
+
+    /** {@code static Object build()} making {@code new class_783(null, 2, "#all", new class_787(uvs, 90))}, as a Fabric 1.20.1 model loader does. */
+    private static byte[] faceBuilder(String name) {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, name, null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "build", "()Ljava/lang/Object;", null, null);
+        mv.visitCode();
+        mv.visitTypeInsn(Opcodes.NEW, "net/minecraft/class_783");
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitInsn(Opcodes.ICONST_2);
+        mv.visitLdcInsn("#all");
+        mv.visitTypeInsn(Opcodes.NEW, "net/minecraft/class_787");
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitInsn(Opcodes.ICONST_4);
+        mv.visitIntInsn(Opcodes.NEWARRAY, Opcodes.T_FLOAT);
+        mv.visitIntInsn(Opcodes.BIPUSH, 90);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "net/minecraft/class_787", "<init>", "([FI)V", false);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "net/minecraft/class_783", "<init>",
+                "(Lnet/minecraft/class_2350;ILjava/lang/String;Lnet/minecraft/class_787;)V", false);
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
     /** Translates {@code input} for a {@code loader} host through one path and returns the output jar. */
     private Path translate(String loader, String path, String host, Path input) throws Exception {
         McReflect.setForceForge(loader.equals("forge"));

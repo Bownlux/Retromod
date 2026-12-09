@@ -66,6 +66,11 @@ public class Fabric_1_21_8_to_1_21_9 implements VersionShim {
             com.retromod.shim.common.LegacyStyleFontBridge.registerIntermediary(transformer);
             // Reload listeners take a shared state, so a 1.21.2 to 1.21.8 listener gets the host's reload.
             com.retromod.shim.common.LegacyReloadListenerBridge.registerIntermediary(transformer);
+            // Particles file themselves under an abstract group and quads pick an abstract layer; TextureSheetParticle is gone.
+            com.retromod.shim.common.LegacyParticleRenderTypeAdapter.registerRework(transformer,
+                    com.retromod.shim.common.LegacyParticleRenderTypeAdapter.Host.INTERMEDIARY_1_21_9);
+            // The sprite particle factory moved from ParticleEngine to ParticleResources, which took the id class_11939.
+            transformer.registerClassRedirect("net/minecraft/class_702$class_4091", "net/minecraft/class_11939$class_4091");
         } else {
             // On 26.x the remap gives the call its Mojang name first.
             com.retromod.shim.common.LegacyPlayerServerBridge.registerGetServer(transformer);

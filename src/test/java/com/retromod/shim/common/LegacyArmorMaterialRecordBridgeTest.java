@@ -72,6 +72,36 @@ class LegacyArmorMaterialRecordBridgeTest {
     }
 
     @Test
+    @DisplayName("Deeper and Darker's class that extended 1.21.1's ArmorMaterials extends a plain base from 1.21.2")
+    void holderSubclassExtendsAPlainBase() {
+        RetromodVersion.TARGET_MC_VERSION = "1.21.11";
+        RetromodTransformer transformer = RetromodTransformer.getInstance();
+        transformer.clearRedirectsForTesting();
+        // 1.21.2 moved the holder class into equipment as an interface; the class move points old names there.
+        transformer.registerClassRedirect(LegacyArmorMaterialRecordBridge.OLD_HOLDERS, LegacyArmorMaterialRecordBridge.HOLDERS);
+        LegacyArmorMaterialRecordBridge.register(transformer);
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(V21, ACC_PUBLIC | ACC_SUPER, "mod/DDArmorMaterials", null, LegacyArmorMaterialRecordBridge.OLD_HOLDERS, null);
+        MethodVisitor init = cw.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(ALOAD, 0);
+        init.visitMethodInsn(INVOKESPECIAL, LegacyArmorMaterialRecordBridge.OLD_HOLDERS, "<init>", "()V", false);
+        init.visitInsn(RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        cw.visitEnd();
+
+        ClassNode holder = read(transformer.transformClass(cw.toByteArray(), "mod/DDArmorMaterials"));
+
+        assertEquals(LegacyArmorMaterialRecordBridge.HOLDERS_BASE, holder.superName, "an interface cannot be extended");
+        assertEquals(List.of(LegacyArmorMaterialRecordBridge.HOLDERS_BASE + ".<init>"), calls(holder));
+        ClassNode base = read(transformer.getSyntheticClasses().get(LegacyArmorMaterialRecordBridge.HOLDERS_BASE));
+        assertEquals("java/lang/Object", base.superName);
+        assertEquals(LegacyArmorMaterialRecordBridge.HOLDERS, transformer.getClassRedirects().get(LegacyArmorMaterialRecordBridge.OLD_HOLDERS),
+                "other references still follow the move to the material constants");
+    }
+
+    @Test
     @DisplayName("The generated classes verify")
     void generatedClassesVerify() {
         for (byte[] generated : List.of(LegacyArmorMaterialRecordBridge.generateCalls(), LegacyArmorMaterialRecordBridge.generateLayer())) {

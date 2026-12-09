@@ -381,6 +381,12 @@ public class IntermediaryToMojangMapper {
                 "(Ljava/util/Random;Lnet/minecraft/class_2338;)I", "count", false); // 1.18.x
         transformer.registerIntermediaryMemberMapping("method_14452",
                 "(Lnet/minecraft/class_5819;Lnet/minecraft/class_2338;)I", "count", false); // 1.19+
+        // BlockEntityRenderer.submit(state, PoseStack, SubmitNodeCollector, CameraRenderState): 1.21.9 renamed render to
+        // submit and kept the id. The table's render is the older draw, which old renderers still declare, so a
+        // 1.21.9 to 1.21.11 renderer's own submit kept that name and the host's call found no method. Only the tail is
+        // matched, because a typed override, a vanilla subclass's super call and a mixin selector name their own state.
+        transformer.registerIntermediaryMethodTailMapping("method_3569",
+                "Lnet/minecraft/class_4587;Lnet/minecraft/class_11659;Lnet/minecraft/class_12075;)V", "submit");
     }
 
     /**

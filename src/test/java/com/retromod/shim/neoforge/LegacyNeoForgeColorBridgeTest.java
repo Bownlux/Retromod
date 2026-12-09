@@ -208,6 +208,28 @@ public class LegacyNeoForgeColorBridgeTest {
     }
 
     @Test
+    @DisplayName("A read of the client's old itemColors field takes the rebuilt table, as getItemColors() does")
+    void itemColorsFieldTakesTheTable() {
+        register("1.21.1");
+        String reader = "mod/ItemColorsReader";
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(V17, ACC_PUBLIC, reader, null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(ACC_PUBLIC | ACC_STATIC, "read", "(L" + MINECRAFT + ";)Ljava/lang/Object;", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitFieldInsn(GETFIELD, MINECRAFT, "itemColors", "L" + LegacyColorClasses.OLD_ITEM_COLORS + ";");
+        mv.visitInsn(ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+
+        ClassNode out = node(transformer.transformClass(cw.toByteArray(), reader + ".class"));
+
+        assertEquals(List.of("static " + COLOR + "ItemColors.legacyOf(L" + MINECRAFT + ";)L" + COLOR + "ItemColors;"),
+                calls(method(out, "read")));
+    }
+
+    @Test
     @DisplayName("A mod built for NeoForge 26.1 or newer keeps the names the redirects are limited to")
     void modsBuiltFor261KeepTheNames() {
         register("26.1");

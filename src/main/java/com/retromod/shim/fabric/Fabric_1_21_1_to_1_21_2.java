@@ -68,6 +68,8 @@ public class Fabric_1_21_1_to_1_21_2 implements VersionShim {
         com.retromod.shim.common.LegacyReloadListenerBridge.registerIntermediary(transformer);
         // Registry became its own lookup: getTagNames() became listTagIds() and asLookup() went away.
         com.retromod.shim.common.LegacyRegistryLookupBridge.registerIntermediary(transformer);
+        // ItemNameBlockItem went too; a Fabric mod names it class_1798, so its stand-in takes intermediary names here.
+        com.retromod.shim.common.LegacyItemNameBlockItemBridge.registerIntermediary(transformer);
     }
 
     @Override
@@ -242,6 +244,8 @@ public class Fabric_1_21_1_to_1_21_2 implements VersionShim {
             // this bridge from their 1.20.5 and 1.21.2 shims; Fabric has no earlier Mojang-named shim for it.
             com.retromod.shim.common.LegacyHolderConstantBridge.register(transformer);
             com.retromod.shim.common.LegacyItemConstructorBridge.register(transformer);
+            // SmithingTemplateItem's constructor took item properties in place of feature flags.
+            com.retromod.shim.common.LegacySmithingTemplateBridge.register(transformer);
             // Entity, goal and level members 1.20.5 and 1.21.2 changed. NeoForge and Forge
             // register the 1.20.5 bridge from their 1.20.5 shims, which Fabric lacks.
             com.retromod.shim.common.Legacy1205MemberBridge.register(transformer);
@@ -270,6 +274,11 @@ public class Fabric_1_21_1_to_1_21_2 implements VersionShim {
             com.retromod.shim.common.LegacySpecialRecipeClasses.register(transformer);
             // Recipes answer the recipe book from 1.21.2; old ones and their mod interfaces get the answers, as on Forge.
             com.retromod.shim.common.LegacyRecipeApiBridge.register(transformer);
+            // StackedItemContents took the old item counter's job, with an item output in place of the id list.
+            com.retromod.shim.common.LegacyStackedContentsBridge.register(transformer);
+            // Entity loading took a spawn reason, doHurtTarget a server level, and from 1.21.9 shouldDropLoot one too.
+            com.retromod.shim.common.LegacyEntityLoadBridge.register(transformer);
+            com.retromod.shim.common.LegacyServerLevelOverrideAdapter.register(transformer);
             // Explosion became an interface; an old subclass extends a server explosion instead.
             com.retromod.shim.common.LegacyExplosionBaseBridge.register(transformer);
             // Later versions hid Level.isClientSide and Level.random behind their getters.

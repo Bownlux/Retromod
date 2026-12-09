@@ -49,6 +49,8 @@ RENAMES = {
  "net/minecraft/util/ActionResult": "net/minecraft/world/InteractionResultHolder",
  "net/minecraft/util/EnumParticleTypes": "net/minecraft/core/particles/ParticleTypes",
  "net/minecraft/util/NonNullList": "net/minecraft/core/NonNullList",
+ # The class mods construct; 1.18 split it from the BitStorage interface that vanilla fields now hold.
+ "net/minecraft/util/BitArray": "net/minecraft/util/SimpleBitStorage",
  "net/minecraft/util/Mirror": "net/minecraft/world/level/block/Mirror",
  "net/minecraft/util/Rotation": "net/minecraft/world/level/block/Rotation",
  "net/minecraft/util/ITickable": "net/minecraft/world/level/block/entity/TickingBlockEntity",

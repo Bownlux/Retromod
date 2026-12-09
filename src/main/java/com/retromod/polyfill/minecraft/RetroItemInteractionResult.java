@@ -56,6 +56,20 @@ public final class RetroItemInteractionResult {
 
     public static Object success() { return constant("SUCCESS"); }
 
+    /** InteractionResult.SUCCESS_NO_ITEM_USED: a success that used no item, which 1.21.2 spells SUCCESS.withoutItem(). */
+    public static Object successNoItemUsed() {
+        Object cached = CONSTANTS.get("SUCCESS_NO_ITEM_USED");
+        if (cached != null) return cached;
+        Object success = constant("SUCCESS");
+        try {
+            Object withoutItem = success.getClass().getMethod("withoutItem").invoke(success);
+            CONSTANTS.put("SUCCESS_NO_ITEM_USED", withoutItem);
+            return withoutItem;
+        } catch (Throwable t) {
+            return success;
+        }
+    }
+
     public static Object consume() { return constant("CONSUME"); }
 
     /** CONSUME_PARTIAL: consumed-without-full-success has no 26.x form; CONSUME is the merge. */

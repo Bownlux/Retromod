@@ -3,4 +3,5 @@ package net.minecraft.client.renderer.blockentity;
 
 public interface BlockEntityRenderer<T, S> {
     default boolean shouldRenderOffScreen() { throw new UnsupportedOperationException(); }
+    default net.minecraft.world.phys.AABB getRenderBoundingBox(net.minecraft.world.level.block.entity.BlockEntity blockEntity) { throw new UnsupportedOperationException(); }
 }

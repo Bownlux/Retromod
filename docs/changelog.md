@@ -10,6 +10,28 @@ This page keeps the release history readable. The [full technical changelog](htt
 
 ## 1.4.0 Snapshot Line
 
+### Snapshot 7, December 9, 2026
+
+- Adds Minecraft 26.4 for Fabric, Quilt and NeoForge, and carries mods built for 26.3 and older across the main 26.4 changes. Forge has no 26.4 build yet.
+- Offers to load the mods Retromod just translated into the running game instead of restarting, when Hotwire is installed on Fabric.
+- Leaves Fabric mods alone when they list the running Minecraft version among several.
+- Answers more single members that kept otherwise working mods from loading on NeoForge and Forge 1.20.5 to 1.21.11 and on 26.x, including registry holder lookups, structure, file and chat calls, option enums, the old pack metadata read and jigsaw assembly, and stops the old screen background call from drawing a second background.
+- Loads Forge 1.20.1 custom ingredients on NeoForge 1.21.11 and newer, adds old Forge login messages to a joining client's configuration, and bridges structure modifier phases and the 1.21.1 `ArmorMaterials` class on newer NeoForge.
+- Repairs 1.21.1 mods that build item components with `EitherHolder`, register recipe serializers through a library, or call their own `render` helpers on 26.x.
+- Carries the 1.21.2 item, potion, smithing template and block entity constructor bridges to NeoForge and Forge 1.21.2 to 1.21.11, and bridges more Forge 1.20.1 registry, recipe and armor calls on NeoForge.
+- Repairs a 1.21.1 mod's own recipe types, item counting, container listeners, saved entity loading and mob overrides on newer hosts.
+- Rebuilds Fabric API 1.16's `ModelAppender` on 26.x, reads the `Material` constants of Fabric 1.17 to 1.19.4 mods, and keeps a Fabric mod's own loader floor so newer Mixin features stay on.
+- Keeps a mod on the names of the libraries it bundles while no newer copy is installed, and bridges more of the 1.20.5 entity, world data and mixin changes on Fabric 1.21.1 and 26.3.
+- Repairs icon buttons and picture-in-picture renderers from older mods on 26.2 and newer.
+- Lets old Fabric mods with their own block models, beds, record players, placement previews and entity builders start on 26.x, and rebuilds the 1.21.5 to 1.21.11 block model, quad and sprite calls on every loader.
+- Sends and receives old Fabric channel packets on Fabric 1.20.5 to 1.21.11, for mods built for 1.20.4 or older such as Cardinal Components, Trinkets and AppleSkin.
+- Gives old particles the group and layer 1.21.9 made abstract on every loader, rebuilds Fabric API's old living and mob entity builders on 26.2 and newer, and bridges `ContextMap.Builder` on 26.3.
+- Lists the items of 1.16 to 1.19.2 mods in creative tabs again on Fabric 26.1 and newer, Forge and NeoForge, including the old vanilla tabs and Fabric API's old item group builder.
+- Moves the class names of Forge mods for 1.14 to 1.16.5 onto Forge 1.20 to 1.21.11 and NeoForge 1.20.1 to 1.21.11 hosts, as 26.x hosts already did. This includes `Util`, the advancement criteria and classes 26.x removed.
+- Lists the items of 1.16 to 1.19.2 Fabric mods in creative tabs on Fabric 1.20 to 1.21.11 too, as on 26.1 and newer.
+- Sends `Potion` in old Forge mods to the right class: the potion for mods from 1.14, the effect for older ones.
+- Draws the screens, container screens and buttons of Forge mods for 1.16 to 1.19.4 through `GuiGraphics` on Forge 1.20 to 1.21.1 and NeoForge 1.20.1 to 1.21.1.
+
 ### Snapshot 6, November 28, 2026
 
 - Repairs about 60 more removed game members for older mods on 26.x: block shading, dimension details, sounds, difficulty, tags, NBT lists, bundles, advancements, permissions, and old packets.

@@ -69,6 +69,8 @@ public final class ModResourceMigrations {
             new LegacyWorldgenFeatures(),
             new LegacyRegistryEntries(),
             new LegacyNumberProviders(),
+            // Loot item entries that drop air, which 1.21.11 refuses, as empty entries.
+            new LegacyLootAirEntries(),
             // Data content rewrites, per file.
             new DataContent(),
             // Client item definitions (1.21.4), with old model overrides, spawn eggs and

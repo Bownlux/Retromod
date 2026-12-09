@@ -79,10 +79,57 @@ public final class RetroEntityTypeBuild {
                         .invoke(null, entityId(id, registeredId, namespace));
                 key = keyClass.getMethod("create", keyClass, idClass).invoke(null, root, identifier);
             }
-            return builder.getClass().getMethod("build", keyClass).invoke(builder, key);
+            Object finalKey = key;
+            return buildRecorded(builder, from -> buildWith(from, finalKey));
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /** Fabric API's keyed {@code build(key)} on an old builder, through the work its bridge recorded. */
+    public static Object buildKeyed(Object builder, Object key) {
+        // A null builder fails here as the original call would have.
+        java.util.Objects.requireNonNull(builder, "builder");
+        return buildRecorded(builder, from -> buildWith(from, key));
+    }
+
+    /** The vanilla builder's {@code build(key)}, whose own failures reach the mod unchanged. */
+    private static Object buildWith(Object builder, Object key) {
+        try {
+            Class<?> keyClass = Class.forName("net.minecraft.resources.ResourceKey", false, builder.getClass().getClassLoader());
+            return builder.getClass().getMethod("build", keyClass).invoke(builder, key);
+        } catch (java.lang.reflect.InvocationTargetException failed) {
+            throw RetroEntityTypeBuild.<RuntimeException>rethrow(failed.getCause());
+        } catch (ReflectiveOperationException missing) {
+            throw new IllegalStateException("The entity type builder " + builder.getClass().getName()
+                    + " has no build(ResourceKey)", missing);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T extends Throwable> T rethrow(Throwable failure) throws T {
+        throw (T) failure;
+    }
+
+    // A builder bridge may leave work for a builder's build, such as an old Fabric mob's category and default
+    // attributes. Every mod's copy shares it through this system property, as RetroFabricMobBuilder does.
+    static final String PENDING_BUILD_SLOT = "retromod.entity-builder.pending-build";
+
+    /** Builds with {@code build}, or hands it to the work a builder bridge recorded for this builder. */
+    @SuppressWarnings("unchecked")
+    static Object buildRecorded(Object builder, java.util.function.Function<Object, Object> build) {
+        Object work = null;
+        if (System.getProperties().get(PENDING_BUILD_SLOT) instanceof java.util.Map<?, ?> pending) {
+            synchronized (pending) {
+                work = pending.get(builder);
+            }
+        }
+        // The work stays, because each build makes a new type that needs it, as each Fabric API build did.
+        if (work instanceof java.util.function.BiFunction<?, ?, ?> recorded) {
+            return ((java.util.function.BiFunction<Object, java.util.function.Function<Object, Object>, Object>) recorded)
+                    .apply(builder, build);
+        }
+        return build.apply(builder);
     }
 
     /** The id to build under when no registration key is running. */

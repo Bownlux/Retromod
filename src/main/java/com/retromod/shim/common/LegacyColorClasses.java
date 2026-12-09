@@ -76,6 +76,9 @@ public final class LegacyColorClasses {
         t.registerMethodRedirect(MINECRAFT, "getItemColors", getItemColors, ITEM_COLORS, "legacyOf",
                 "(L" + MINECRAFT + ";)L" + ITEM_COLORS + ";", true);
         t.limitRedirectToModsBefore(MINECRAFT, "getItemColors", getItemColors, firstVersionWithout);
+        // A read of the client's itemColors field takes the same table; the field cannot be replaced, so a write stays as written.
+        t.registerFieldStaticBridge(MINECRAFT, "itemColors", ITEM_COLORS, "legacyOf", "(L" + MINECRAFT + ";)L" + ITEM_COLORS + ";",
+                null, null);
     }
 
     /** BlockColors.getColor answered from the host's tint sources; Fabric needs only this part, since its loader API owns the color types. */

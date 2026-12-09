@@ -20,6 +20,8 @@ public class Forge_1_19_4_to_1_20 implements VersionShim {
         // 1.20 replaced GuiComponent's PoseStack drawing with GuiGraphics, and gave
         // HumanoidArmorLayer a ModelManager. Gated to the hosts whose buffer API it links.
         LegacyGuiComponentBridge.register(transformer);
+        // On Forge and NeoForge 1.20 to 1.21.1 the old drawing goes through the frame's GuiGraphics instead.
+        LegacyPoseGraphicsBridge.register(transformer);
         transformer.registerMethodRename(
             "net/minecraft/world/level/block/state/BlockBehaviour$Properties",
             "noDrops", "noLootTable"

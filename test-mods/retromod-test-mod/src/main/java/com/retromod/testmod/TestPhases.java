@@ -18,6 +18,24 @@ public final class TestPhases {
 
     private TestPhases() {}
 
+    /**
+     * A test built only when it runs, so a class the host lacks fails that test instead of the phase that
+     * builds the list. {@code description} is the test's own.
+     */
+    public static Test deferred(String description, java.util.function.Supplier<Test> build) {
+        return new Test() {
+            @Override
+            public String description() {
+                return description;
+            }
+
+            @Override
+            public TestResult run() {
+                return build.get().run();
+            }
+        };
+    }
+
     /** Runs {@code tests} and logs one line per test and a summary under {@code phaseName}. */
     public static void run(String phaseName, List<Test> tests) {
         if (tests.isEmpty()) return;

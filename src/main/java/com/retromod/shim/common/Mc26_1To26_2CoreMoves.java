@@ -26,6 +26,8 @@ public final class Mc26_1To26_2CoreMoves {
         // (and their buffer-building code working); frame submission is staged.
         RenderBufferSynthetics.register(t);
         LegacyRenderBuffersBridge.register(t);
+        // Picture-in-picture renderers draw into a collector the host hands in and renders itself.
+        LegacyPictureInPictureBridge.register(t);
         LegacyChatFormattingBridge.register(t);
         // ColorArgument became TeamColorArgument.
         LegacyColorArgumentBridge.register(t);

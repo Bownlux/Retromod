@@ -47,7 +47,7 @@ public class RetromodCli {
     private static final Logger LOGGER = LoggerFactory.getLogger("retromod-cli");
     private static final String VERSION = RetromodVersion.RETROMOD_VERSION;
     // The newest Minecraft version the release builds for. Each command can override it with --target.
-    private static final String DEFAULT_TARGET_MC_VERSION = "26.3";
+    private static final String DEFAULT_TARGET_MC_VERSION = "26.4";
     private static String TARGET_MC_VERSION = DEFAULT_TARGET_MC_VERSION;
     private static boolean targetMcVersionExplicit;
     private static final Pattern CLIENT_JAR_VERSION = Pattern.compile(

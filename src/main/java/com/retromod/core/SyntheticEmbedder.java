@@ -199,7 +199,7 @@ public final class SyntheticEmbedder {
      */
     public static int embed(Path modDir, String uniqueKey, RetromodTransformer transformer,
             SyntheticLibraries libraries) {
-        Map<String, byte[]> synthetics = transformer.getSyntheticClasses();
+        Map<String, byte[]> synthetics = transformer.getSyntheticClassesForHost();
         try {
             final List<Path> classFiles;
             try (var s = Files.walk(modDir)) {
@@ -399,7 +399,7 @@ public final class SyntheticEmbedder {
 
     private static int embedIntoJarChecked(Path jarPath, String uniqueKey,
             RetromodTransformer transformer, SyntheticLibraries libraries) throws IOException {
-        Map<String, byte[]> synthetics = transformer.getSyntheticClasses();
+        Map<String, byte[]> synthetics = transformer.getSyntheticClassesForHost();
         // A null value is an entry the embed copies unchanged, streamed from the jar when it is written.
         java.util.LinkedHashMap<String, byte[]> entries = new java.util.LinkedHashMap<>();
         Set<String> canonicalNames = new HashSet<>();
@@ -596,7 +596,7 @@ public final class SyntheticEmbedder {
         if (jarData == null) throw new IOException("nested JAR bytes are null");
         if (transformer == null) throw new IOException("nested JAR transformer is null");
         if (maxOutputBytes <= 0) throw new IOException("nested JAR output limit must be positive");
-        Map<String, byte[]> synthetics = transformer.getSyntheticClasses();
+        Map<String, byte[]> synthetics = transformer.getSyntheticClassesForHost();
 
         java.util.LinkedHashMap<String, byte[]> entries = new java.util.LinkedHashMap<>();
         Set<String> canonicalNames = new HashSet<>();

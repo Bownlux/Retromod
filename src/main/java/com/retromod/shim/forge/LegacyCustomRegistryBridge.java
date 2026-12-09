@@ -45,12 +45,14 @@ public final class LegacyCustomRegistryBridge {
 
     static final String FORGE_BUILDER = "net/minecraftforge/registries/RegistryBuilder";
     static final String IFORGE_REGISTRY = "net/minecraftforge/registries/IForgeRegistry";
+    static final String FORGE_REGISTRY = "net/minecraftforge/registries/ForgeRegistry";
     static final String REGISTRY = "net/minecraft/core/Registry";
     private static final String COMPILED_BUILDER = "com/retromod/shim/forge/registry/LegacyRegistryBuilder";
     private static final String ACCESS = "com/retromod/shim/forge/registry/LegacyRegistryAccess";
 
     private static final String L_BUILDER = "L" + FORGE_BUILDER + ";";
     private static final String L_LOCATION = "Lnet/minecraft/resources/ResourceLocation;";
+    private static final String L_IDENTIFIER = "Lnet/minecraft/resources/Identifier;";
     private static final String L_KEY = "Lnet/minecraft/resources/ResourceKey;";
     private static final String OBJECT = "Ljava/lang/Object;";
     private static final String OPTIONAL = "Ljava/util/Optional;";
@@ -108,6 +110,7 @@ public final class LegacyCustomRegistryBridge {
 
         registerRegistryCalls(transformer);
         registerBufferCalls(transformer);
+        registerConcreteRegistry(transformer);
         LOGGER.debug("Bridged Forge custom registries onto NeoForge registries");
     }
 
@@ -135,6 +138,15 @@ public final class LegacyCustomRegistryBridge {
         access(t, "isEmpty", "()Z", "isEmpty", "Z");
         access(t, "getCodec", "()Lcom/mojang/serialization/Codec;", "codec", OBJECT);
         access(t, "iterator", "()Ljava/util/Iterator;", "iterator", "Ljava/util/Iterator;");
+    }
+
+    /** Forge's concrete {@code ForgeRegistry}, which mods cast a registry to for its alias call; the cast is retargeted below. */
+    private static void registerConcreteRegistry(RetromodTransformer t) {
+        // The call is matched before or after the resource location rename, so both spellings are listed.
+        for (String location : new String[] {L_LOCATION, L_IDENTIFIER}) {
+            t.registerMethodRedirect(FORGE_REGISTRY, "addAlias", "(" + location + location + ")V",
+                    ACCESS, "addAlias", "(" + OBJECT + OBJECT + OBJECT + ")V", true);
+        }
     }
 
     private static void registerBufferCalls(RetromodTransformer t) {
@@ -206,10 +218,14 @@ public final class LegacyCustomRegistryBridge {
      * reference where an interface type is expected.
      */
     public static byte[] retargetRegistryCasts(byte[] classBytes) {
-        if (!new String(classBytes, StandardCharsets.ISO_8859_1).contains(IFORGE_REGISTRY)) {
+        String text = new String(classBytes, StandardCharsets.ISO_8859_1);
+        if (!text.contains(IFORGE_REGISTRY) && !text.contains(FORGE_REGISTRY)) {
             return classBytes;
         }
         ClassReader reader = new ClassReader(classBytes);
+        // ForgeRegistry is a class NeoForge lacks, so its cast moves only where nothing else names it, as
+        // with Farmer's Delight's alias call. Elsewhere the verifier would load the class and fail all of it.
+        boolean concrete = text.contains(FORGE_REGISTRY) && onlyCastsName(reader, FORGE_REGISTRY);
         ClassWriter writer = new ClassWriter(reader, 0);
         boolean[] changed = {false};
         reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
@@ -221,7 +237,7 @@ public final class LegacyCustomRegistryBridge {
                     @Override
                     public void visitTypeInsn(int opcode, String type) {
                         if ((opcode == Opcodes.CHECKCAST || opcode == Opcodes.INSTANCEOF)
-                                && type.equals(IFORGE_REGISTRY)) {
+                                && (type.equals(IFORGE_REGISTRY) || (concrete && type.equals(FORGE_REGISTRY)))) {
                             changed[0] = true;
                             type = REGISTRY;
                         }
@@ -231,5 +247,46 @@ public final class LegacyCustomRegistryBridge {
             }
         }, 0);
         return changed[0] ? writer.toByteArray() : classBytes;
+    }
+
+    /** Whether the class names {@code type} only in casts and instanceof checks, never in a member, call, field or frame. */
+    static boolean onlyCastsName(ClassReader reader, String type) {
+        org.objectweb.asm.tree.ClassNode node = new org.objectweb.asm.tree.ClassNode();
+        reader.accept(node, 0);
+        String typeDesc = "L" + type + ";";
+        if (node.fields.stream().anyMatch(field -> field.desc.contains(typeDesc))) return false;
+        for (org.objectweb.asm.tree.MethodNode method : node.methods) {
+            if (method.desc.contains(typeDesc)) return false;
+            for (org.objectweb.asm.tree.AbstractInsnNode insn : method.instructions) {
+                if (namesOutsideACast(insn, type, typeDesc)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean namesOutsideACast(org.objectweb.asm.tree.AbstractInsnNode insn, String type, String typeDesc) {
+        if (insn instanceof org.objectweb.asm.tree.MethodInsnNode call) {
+            return call.owner.equals(type) || call.desc.contains(typeDesc);
+        }
+        if (insn instanceof org.objectweb.asm.tree.FieldInsnNode field) {
+            return field.owner.equals(type) || field.desc.contains(typeDesc);
+        }
+        if (insn instanceof org.objectweb.asm.tree.TypeInsnNode typed) {
+            boolean cast = typed.getOpcode() == Opcodes.CHECKCAST || typed.getOpcode() == Opcodes.INSTANCEOF;
+            return !cast && typed.desc.contains(type);
+        }
+        if (insn instanceof org.objectweb.asm.tree.FrameNode frame) {
+            return mentions(frame.local, type) || mentions(frame.stack, type);
+        }
+        if (insn instanceof org.objectweb.asm.tree.MultiANewArrayInsnNode array) return array.desc.contains(typeDesc);
+        if (insn instanceof org.objectweb.asm.tree.LdcInsnNode ldc) return String.valueOf(ldc.cst).contains(type);
+        if (insn instanceof org.objectweb.asm.tree.InvokeDynamicInsnNode indy) {
+            return indy.desc.contains(typeDesc) || java.util.Arrays.stream(indy.bsmArgs).anyMatch(arg -> String.valueOf(arg).contains(type));
+        }
+        return false;
+    }
+
+    private static boolean mentions(java.util.List<Object> types, String type) {
+        return types != null && types.stream().anyMatch(type::equals);
     }
 }

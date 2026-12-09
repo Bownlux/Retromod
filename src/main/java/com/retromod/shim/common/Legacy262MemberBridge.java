@@ -31,6 +31,10 @@ public final class Legacy262MemberBridge {
     static final String CRASH_DETAIL = "net/minecraft/CrashReportDetail";
     static final String SUPPLIER_DETAIL = "(Ljava/lang/String;Ljava/util/function/Supplier;)V";
     static final String HOST_DETAIL = "(Ljava/lang/String;L" + CRASH_DETAIL + ";)V";
+    static final String SPRITE_BUTTON = "net/minecraft/client/gui/components/SpriteIconButton";
+    static final String SPRITE_BUILDER = SPRITE_BUTTON + "$Builder";
+    static final String SPRITE_BUILDER_ARGS = "(Lnet/minecraft/network/chat/Component;"
+            + "Lnet/minecraft/client/gui/components/Button$OnPress;Z)";
 
     private Legacy262MemberBridge() {}
 
@@ -40,6 +44,25 @@ public final class Legacy262MemberBridge {
         ClassNode materialRules = ClassResourceInspector.read(MATERIAL_RULES);
         if (surfaceRulesTakeLookup(ClassResourceInspector.read(SURFACE_RULES), materialRules)) registerSurfaceRules(transformer);
         if (lostSupplierDetail(ClassResourceInspector.read(SYSTEM_REPORT))) registerSystemReport(transformer);
+        if (privateSpriteBuilder(ClassResourceInspector.read(SPRITE_BUILDER))) registerSpriteBuilder(transformer);
+    }
+
+    /** {@code new SpriteIconButton.Builder(message, onPress, iconOnly)}, whose constructor 26.2 made private. */
+    static void registerSpriteBuilder(RetromodTransformer transformer) {
+        // A settings screen that adds an icon button that way failed with IllegalAccessError when it opened.
+        transformer.registerConstructorRedirect(SPRITE_BUILDER, SPRITE_BUILDER_ARGS + "V", SPRITE_BUTTON, "builder",
+                SPRITE_BUILDER_ARGS + "L" + SPRITE_BUILDER + ";");
+    }
+
+    /** Whether the host's icon button builder constructor is no longer public; offline the version decides. */
+    static boolean privateSpriteBuilder(ClassNode builder) {
+        if (builder == null) return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "26.2") >= 0;
+        for (MethodNode method : builder.methods) {
+            if (method.name.equals("<init>") && method.desc.equals(SPRITE_BUILDER_ARGS + "V")) {
+                return (method.access & Opcodes.ACC_PUBLIC) == 0;
+            }
+        }
+        return false;
     }
 
     /** Unconditional registration for transform-shape tests. */

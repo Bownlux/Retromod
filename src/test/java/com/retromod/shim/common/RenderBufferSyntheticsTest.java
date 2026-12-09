@@ -5,6 +5,7 @@
 package com.retromod.shim.common;
 
 import com.retromod.core.RetromodTransformer;
+import com.retromod.core.RetromodVersion;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,9 +37,12 @@ class RenderBufferSyntheticsTest {
     private static final String VC = "com/mojang/blaze3d/vertex/VertexConsumer";
     private static final String VF = "com/mojang/blaze3d/vertex/VertexFormat";
 
+    private final String savedTarget = RetromodVersion.TARGET_MC_VERSION;
+
     @AfterEach
     void reset() {
         RetromodTransformer.getInstance().clearRedirectsForTesting();
+        RetromodVersion.TARGET_MC_VERSION = savedTarget;
     }
 
     @Test
@@ -92,6 +96,8 @@ class RenderBufferSyntheticsTest {
     @Test
     @DisplayName("1.20.x immediate mode links on the stand-in and keeps a valid stack after the Fabric 26.1 shim")
     void preImmediateModeLinksOnTheStandIn() throws Exception {
+        // The stand-in serves 26.2 and newer, which have no tesselator; 26.1 keeps it and takes the builder bridge instead.
+        RetromodVersion.TARGET_MC_VERSION = "26.2";
         RetromodTransformer t = RetromodTransformer.getInstance();
         t.clearRedirectsForTesting();
         new com.retromod.shim.fabric.Fabric_1_21_11_to_26_1().registerRedirects(t);

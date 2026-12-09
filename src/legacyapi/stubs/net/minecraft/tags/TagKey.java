@@ -2,4 +2,5 @@
 package net.minecraft.tags;
 
 public final class TagKey<T> {
+    public net.minecraft.resources.Identifier location() { throw new UnsupportedOperationException(); }
 }

@@ -3,4 +3,5 @@ package net.minecraft.world.entity.ai.navigation;
 
 public abstract class PathNavigation {
     protected net.minecraft.world.entity.Mob mob;
+    public net.minecraft.world.level.pathfinder.NodeEvaluator getNodeEvaluator() { throw new UnsupportedOperationException(); }
 }

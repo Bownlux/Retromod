@@ -19,5 +19,10 @@ public class TextureSlots {
     public static final class Data {
         public static final Data EMPTY = null;
         private Data() {}
+
+        public static class Builder {
+            public Builder() {}
+            public Builder addTexture(String slot, Material material) { throw new UnsupportedOperationException(); }
+        }
     }
 }

@@ -4,6 +4,7 @@
  */
 package com.retromod.mixin;
 
+import com.retromod.core.ClassResourceInspector;
 import com.retromod.core.FuzzyMethodResolver;
 import com.retromod.util.RetromodLog;
 import org.objectweb.asm.ClassReader;
@@ -28,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Repairs Mixin targets from exact facts in the current Minecraft JAR.
@@ -88,9 +90,16 @@ public final class AutomaticMixinTranslator {
     private static final Set<String> ZERO_CAPTURE_POINTS = Set.of("HEAD", "TAIL", "RETURN");
 
     private final FuzzyMethodResolver targetMethods;
+    /** The host's classes with their code, which prove the call a repair moves to is made where the mixin injects. */
+    private final Function<String, ClassNode> hostCode;
 
     public AutomaticMixinTranslator(FuzzyMethodResolver targetMethods) {
+        this(targetMethods, ClassResourceInspector::readWithCode);
+    }
+
+    AutomaticMixinTranslator(FuzzyMethodResolver targetMethods, Function<String, ClassNode> hostCode) {
         this.targetMethods = targetMethods;
+        this.hostCode = hostCode;
     }
 
     /** Whether the target Minecraft method index is ready for exact decisions. */
@@ -322,7 +331,7 @@ public final class AutomaticMixinTranslator {
         }
         scanOuterSelectors(method, injectors, mixinOwners, mixinClass, repairIndex, scan);
         for (AnnotationNode injector : injectors) {
-            scanAtSelectors(method, injector, mixinClass, repairIndex, scan);
+            scanAtSelectors(method, injector, mixinOwners, mixinClass, repairIndex, scan);
         }
         return new MethodScan(scan.selectorChanged, scan.selectorRepairs, List.copyOf(scan.pending));
     }
@@ -439,7 +448,7 @@ public final class AutomaticMixinTranslator {
         return sites;
     }
 
-    private void scanAtSelectors(MethodNode handler, AnnotationNode injector, String mixinClass,
+    private void scanAtSelectors(MethodNode handler, AnnotationNode injector, Set<String> mixinOwners, String mixinClass,
             MixinRefmapRepairIndex repairIndex, MutableScan scan) {
         for (AnnotationNode at : collectAtAnnotations(injector)) {
             if (at.values == null || remapDisabled(at)) continue;
@@ -450,7 +459,8 @@ public final class AutomaticMixinTranslator {
                 }
                 // A @ModifyArg or @ModifyArgs names arguments of the call by index, which new leading parameters move.
                 if (MixinArgumentIndexRepair.handles(injector.desc)) {
-                    PendingRepair repair = argumentIndexRepair(handler, injector, selector, at.values, i + 1, mixinClass, repairIndex);
+                    PendingRepair repair = argumentIndexRepair(handler, injector, mixinOwners, selector, at.values, i + 1,
+                            mixinClass, repairIndex);
                     // A source-named selector is related to the host only through its refmap, which already names the new call.
                     if (repair == null) repair = refmapArgumentIndexRepair(handler, injector, selector, mixinClass, repairIndex);
                     if (repair != null) scan.pending.add(repair);
@@ -463,12 +473,17 @@ public final class AutomaticMixinTranslator {
     }
 
     /** The call target's proven parameter addition with the argument indices it moves, or null. */
-    private PendingRepair argumentIndexRepair(MethodNode handler, AnnotationNode injector, String selectorText,
-            List<Object> values, int valueIndex, String mixinClass, MixinRefmapRepairIndex repairIndex) {
-        ParsedSelector selector = ParsedSelector.parse(selectorText);
+    private PendingRepair argumentIndexRepair(MethodNode handler, AnnotationNode injector, Set<String> mixinOwners,
+            String selectorText, List<Object> values, int valueIndex, String mixinClass, MixinRefmapRepairIndex repairIndex) {
+        ParsedSelector selector = ParsedSelector.parse(selectorText, true);
         if (selector == null || selector.owner() == null) return null;
         MethodChange added = resolveAddedParameters(selector.owner(), selector.name(), selector.descriptor(),
                 targetMethods.getMethodsInHierarchy(selector.owner()));
+        if (added == null) {
+            added = resolveLostParameters(selector.owner(), selector.name(), selector.descriptor());
+            // A shorter call is only proven where the methods the mixin injects into make it on this host.
+            if (added != null && !injectedMethodsCall(injector, mixinOwners, selector.owner(), added)) return null;
+        }
         if (added == null) return null;
         MixinArgumentIndexRepair.Plan plan = withOuterLocals(handler, injector, MixinArgumentIndexRepair.plan(
                 handler, injector, selector.descriptor(), added.descriptor()), mixinClass, repairIndex);
@@ -661,6 +676,69 @@ public final class AutomaticMixinTranslator {
                     candidate.access(), inserts));
         }
         return matches.size() == 1 ? matches.get(0) : null;
+    }
+
+    /** The one method of this name the owner declares that keeps some of the old parameters in order and lost the rest. */
+    private MethodChange resolveLostParameters(String owner, String name, String oldDesc) {
+        if (targetMethods.hasMethod(owner, name, oldDesc)) return null;
+        Map<String, MethodChange> matches = new LinkedHashMap<>();
+        // Constructors are indexed apart from methods.
+        List<FuzzyMethodResolver.MethodInfo> declared = "<init>".equals(name)
+                ? targetMethods.getConstructors(owner) : targetMethods.getDeclaredMethods(owner);
+        int oldCount = Type.getArgumentTypes(oldDesc).length;
+        for (FuzzyMethodResolver.MethodInfo candidate : declared) {
+            if (!candidate.name().equals(name)) continue;
+            // A member as long as the old call, or longer, may be its real successor with a changed or added type.
+            if (Type.getArgumentTypes(candidate.descriptor()).length >= oldCount) return null;
+            int[] kept = MixinArgumentIndexRepair.keptPositions(oldDesc, candidate.descriptor());
+            if (kept == null || lostCount(kept) > MAX_INSERTED_PARAMETERS) continue;
+            matches.putIfAbsent(candidate.descriptor(),
+                    new MethodChange(candidate.name(), candidate.descriptor(), candidate.access(), List.of()));
+        }
+        return matches.size() == 1 ? matches.values().iterator().next() : null;
+    }
+
+    /** Whether each method the injector names exists on the host's target class and calls {@code change} on {@code owner}. */
+    private boolean injectedMethodsCall(AnnotationNode injector, Set<String> mixinOwners, String owner, MethodChange change) {
+        List<OuterSelectorSite> sites = outerSelectorSites(List.of(injector));
+        if (sites.isEmpty()) return false;
+        for (OuterSelectorSite site : sites) {
+            String selector = site.selector();
+            if (selector.indexOf('*') >= 0) return false;
+            List<String> classes = new ArrayList<>(mixinOwners);
+            if (selector.startsWith("L") && selector.indexOf(';') > 1) {
+                classes = List.of(selector.substring(1, selector.indexOf(';')));
+                selector = selector.substring(selector.indexOf(';') + 1);
+            }
+            int paren = selector.indexOf('(');
+            String name = paren < 0 ? selector : selector.substring(0, paren);
+            String desc = paren < 0 ? null : selector.substring(paren);
+            if (classes.isEmpty()) return false;
+            for (String target : classes) {
+                if (!anyMethodCalls(hostCode.apply(target), name, desc, owner, change)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean anyMethodCalls(ClassNode target, String name, String desc, String owner, MethodChange change) {
+        if (target == null) return false;
+        for (MethodNode method : target.methods) {
+            if (!method.name.equals(name) || (desc != null && !method.desc.equals(desc)) || method.instructions == null) continue;
+            for (var insn : method.instructions) {
+                if (insn instanceof MethodInsnNode call && call.owner.equals(owner) && call.name.equals(change.name())
+                        && call.desc.equals(change.descriptor())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static int lostCount(int[] positions) {
+        int lost = 0;
+        for (int position : positions) if (position < 0) lost++;
+        return lost;
     }
 
     private MethodChange resolveUniqueSameNameDescriptor(String owner, String name, String oldDesc) {
@@ -1459,6 +1537,11 @@ public final class AutomaticMixinTranslator {
 
     private record ParsedSelector(String original, String owner, String name, String descriptor) {
         static ParsedSelector parse(String selector) {
+            return parse(selector, false);
+        }
+
+        /** With {@code constructor}, an owned {@code <init>} parses too, as the call an @At names may be one. */
+        static ParsedSelector parse(String selector, boolean constructor) {
             if (selector == null || selector.indexOf('*') >= 0) return null;
             int paren = selector.indexOf('(');
             if (paren <= 0) return null;
@@ -1477,7 +1560,8 @@ public final class AutomaticMixinTranslator {
                 owner = head.substring(1, semi);
                 name = head.substring(semi + 1);
             }
-            if (name.isEmpty() || name.startsWith("<")) return null;
+            boolean ownedConstructor = constructor && owner != null && name.equals("<init>");
+            if (name.isEmpty() || (name.startsWith("<") && !ownedConstructor)) return null;
             return new ParsedSelector(selector, owner, name, desc);
         }
 

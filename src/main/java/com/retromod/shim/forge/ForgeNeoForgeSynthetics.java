@@ -91,7 +91,14 @@ public final class ForgeNeoForgeSynthetics {
         registerIfAbsent(t, DE_SAFE_SUPPLIER, () -> markerInterface(DE_SAFE_SUPPLIER, SUPPLIER));
         registerIfAbsent(t, FORGE_VERSION, ForgeNeoForgeSynthetics::generateForgeVersion);
         registerIfAbsent(t, MCP_VERSION, ForgeNeoForgeSynthetics::generateMcpVersion);
-        ForgeRecipeConditionSynthetics.generateAll().forEach((name, bytes) -> registerIfAbsent(t, name, () -> bytes));
+        neoForgeConditionStandIns(t).forEach((name, bytes) -> registerIfAbsent(t, name, () -> bytes));
+    }
+
+    /** CraftingHelper and its condition types; on NeoForge 1.21.11 and newer CraftingHelper also takes old ingredient serializers. */
+    private static Map<String, byte[]> neoForgeConditionStandIns(RetromodTransformer t) {
+        if (!LegacyNeoIngredientBridge.applies()) return ForgeRecipeConditionSynthetics.generateAll();
+        LegacyNeoIngredientBridge.registerHelpers(t);
+        return ForgeRecipeConditionSynthetics.generateAll(LegacyNeoIngredientBridge.SERIALIZER, LegacyNeoIngredientBridge.SERIALIZERS);
     }
 
     // The first NeoForge whose jars were checked to lack FMLJavaModLoadingContext and
@@ -134,7 +141,7 @@ public final class ForgeNeoForgeSynthetics {
                 t.registerSyntheticClass(FORGE_VERSION, generateForgeVersion());
                 t.registerSyntheticClass(MCP_VERSION, generateMcpVersion());
             }
-            ForgeRecipeConditionSynthetics.generateAll().forEach(t::registerSyntheticClass);
+            neoForgeConditionStandIns(t).forEach(t::registerSyntheticClass);
         } catch (Throwable e) {
             LOGGER.warn("Could not register Forge/NeoForge synthetics (offline): {}", e.toString());
         }

@@ -37,6 +37,11 @@ public final class ClassResourceInspector {
         return read(internalName, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
     }
 
+    /** The same with each method's local variable table, which tells whether Mixin can name a method's locals. */
+    public static ClassNode readWithLocals(String internalName) {
+        return read(internalName, ClassReader.SKIP_FRAMES);
+    }
+
     private static final int STRUCTURE_ONLY = ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES;
 
     private static ClassNode read(String internalName, int flags) {

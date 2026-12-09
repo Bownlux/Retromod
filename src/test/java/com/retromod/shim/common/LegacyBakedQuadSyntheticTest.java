@@ -153,6 +153,28 @@ class LegacyBakedQuadSyntheticTest {
     }
 
     @Test
+    @DisplayName("Decocraft 3.0.7's 1.20.1 putBulkData without alpha draws the quad opaque with one light (#448)")
+    void opaquePutBulkDataFillsTheQuadInstance() throws Exception {
+        ClassLoader host = host();
+        Class<?> forwarder = host.loadClass(LegacyBakedQuadSynthetic.INTERNAL.replace('/', '.'));
+        Class<?> consumerType = host.loadClass("com.mojang.blaze3d.vertex.VertexConsumer");
+        Class<?> recorder = host.loadClass("com.mojang.blaze3d.vertex.RecordingConsumer");
+        Object consumer = recorder.getConstructor().newInstance();
+        Object pose = host.loadClass("com.mojang.blaze3d.vertex.PoseStack$Pose").getConstructor().newInstance();
+        Object quad = host.loadClass(QUAD.replace('/', '.')).getConstructor().newInstance();
+
+        Method put = forwarder.getMethod("putBulkData", consumerType, pose.getClass(), quad.getClass(),
+                float.class, float.class, float.class, int.class, int.class);
+        put.invoke(null, consumer, pose, quad, 1F, 0F, 1F, 42, 9);
+
+        Object instance = recorder.getField("last").get(null);
+        int[] colors = (int[]) instance.getClass().getField("colors").get(instance);
+        assertEquals(0xFFFF00FF, colors[3], "the old form had no alpha, so the quad draws opaque");
+        assertArrayEquals(new int[]{42, 42, 42, 42}, (int[]) instance.getClass().getField("lights").get(instance));
+        assertEquals(9, instance.getClass().getField("overlay").getInt(instance));
+    }
+
+    @Test
     @DisplayName("Material accessors return the values the quad's materialInfo() holds")
     void materialAccessorsReadMaterialInfo() throws Exception {
         ClassLoader host = host();

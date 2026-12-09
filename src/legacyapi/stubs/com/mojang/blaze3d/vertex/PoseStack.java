@@ -1,4 +1,4 @@
-// Compile-only stub of a 26.2 host type for src/legacyapi; never packaged.
+// Compile-only stub of a 1.20 to 1.21.1 and 26.2 host type for src/legacyapi; never packaged.
 package com.mojang.blaze3d.vertex;
 
 import org.joml.Matrix4f;
@@ -15,6 +15,9 @@ public class PoseStack {
     public Pose last() { throw new UnsupportedOperationException(); }
 
     public boolean isEmpty() { throw new UnsupportedOperationException(); }
+
+    // 1.20 to 1.21.1: whether only the base pose is left.
+    public boolean clear() { throw new UnsupportedOperationException(); }
 
     public void setIdentity() { throw new UnsupportedOperationException(); }
 

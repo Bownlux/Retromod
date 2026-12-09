@@ -7,6 +7,11 @@ package com.retromod.testmod;
 import com.retromod.testmod.tests.Test35ServerRawChannels;
 import com.retromod.testmod.tests.Test36ServerTypedPackets;
 import com.retromod.testmod.tests.Test37PacketSenderListeners;
+import com.retromod.testmod.tests.Test107LegacyChannelWire;
+import com.retromod.testmod.tests.Test108OldCreativeTabs;
+import com.retromod.testmod.tests.Test109OldBlockSoundGroup;
+import com.retromod.testmod.tests.Test110OldDyeColors;
+import com.retromod.testmod.tests.Test111OldCommandArguments;
 import com.retromod.testmod.tests.Test41LegacyRenderLayersAndColors;
 import com.retromod.testmod.tests.Test44LegacyTooltipCallbacks;
 import com.retromod.testmod.tests.Test46LibraryStandInAcrossJars;
@@ -40,6 +45,13 @@ import com.retromod.testmod.tests.Test87DeferredRegistryIds;
 import com.retromod.testmod.tests.Test88ConstructorInjectFollowsHost;
 import com.retromod.testmod.tests.Test92GeckoLibBone;
 import com.retromod.testmod.tests.Test93OldMenuTypeConstructor;
+import com.retromod.testmod.tests.Test96OwnScreenHelperAndEitherCodec;
+import com.retromod.testmod.tests.Test97GrownShadows;
+import com.retromod.testmod.tests.Test98BundledLibraryNames;
+import com.retromod.testmod.tests.Test99ItemNameBlockItem;
+import com.retromod.testmod.tests.Test100DecocraftShapes;
+import com.retromod.testmod.tests.Test104OldMobBuilder;
+import com.retromod.testmod.tests.Test105OldContextMapBuilder;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 
@@ -62,21 +74,41 @@ public class RetromodTestModServer implements ModInitializer {
                 new Test65OldSurfaceRules(), new Test69OldDensityFunctions(),
                 // Item stacks built here, before a 26.x world binds item components; checked once the server starts.
                 new Test73EarlyItemStacks(),
+                // Registers two items and an old item group's tab, so before the registries freeze.
+                new Test108OldCreativeTabs(),
                 // Registers a block and items built before their ids, so before the registries freeze.
-                new Test87DeferredRegistryIds(), new Test93OldMenuTypeConstructor()));
+                new Test87DeferredRegistryIds(), new Test93OldMenuTypeConstructor(),
+                new Test96OwnScreenHelperAndEitherCodec(), new Test98BundledLibraryNames(),
+                // Registers an item built before its id, so it also runs before the registries freeze.
+                new Test99ItemNameBlockItem(),
+                // Registers the seat type before the registries freeze, and on a client its plugin, outline hook and renderer.
+                new Test100DecocraftShapes(),
+                // Registers types from the old mob and living builders, so before the registries freeze.
+                new Test104OldMobBuilder(), new Test105OldContextMapBuilder(), new Test110OldDyeColors(),
+                new Test111OldCommandArguments(),
+                // Registers a block with an old sound group, so before the registries freeze.
+                new Test109OldBlockSoundGroup()));
         try {
             // The server cases wait for the server to start, because they need its worlds.
             ServerLifecycleEvents.SERVER_STARTED.register(server -> TestPhases.run("server-started", List.of(
-                    new Test35ServerRawChannels(server), new Test36ServerTypedPackets(server),
-                    new Test37PacketSenderListeners(), new Test52ContentRegistriesOnHost(server),
+                    new Test35ServerRawChannels(server),
+                    // Typed packets are not bridged on Fabric 1.20.5 to 1.21.11, so these load only when they run.
+                    TestPhases.deferred("old typed packets register, read, answer and unregister on the server",
+                            () -> new Test36ServerTypedPackets(server)),
+                    TestPhases.deferred("old PacketSender sends and listeners reach the host sender",
+                            () -> new Test37PacketSenderListeners()),
+                    new Test107LegacyChannelWire(server), new Test52ContentRegistriesOnHost(server),
                     new Test54TradesAndBrewingOnHost(server), new Test55LegacyExplosionOnHost(server),
                     new Test59SmallVanillaMembersOnServer(server), new Test66SurfaceRulesOnHost(server),
                     new Test68SurfaceRuleAccessorOnHost(server), new Test70RegistryTagPairs(),
                     Test73EarlyItemStacks.checkOnServer(server), new Test75OldEnchantmentRegistry(),
+                    Test108OldCreativeTabs.checkOnServer(server),
                     new Test77OldTextJson(), new Test78OldTextAdapterSubclass(),
                     Test87DeferredRegistryIds.checkOnServer(server),
                     // Players hold an inventory, so a dedicated server applies this mixin too.
-                    new Test88ConstructorInjectFollowsHost())));
+                    new Test88ConstructorInjectFollowsHost(), new Test97GrownShadows(server),
+                    Test100DecocraftShapes.checkOnServer(server), Test100DecocraftShapes.checkSleepOnServer(server),
+                    Test104OldMobBuilder.checkOnServer(server))));
             // Only GeckoLib 4 has the bone API this case turns; without it the case is left out.
             if (Test92GeckoLibBone.applies()) {
                 ServerLifecycleEvents.SERVER_STARTED.register(server -> TestPhases.run("server-started-geckolib",

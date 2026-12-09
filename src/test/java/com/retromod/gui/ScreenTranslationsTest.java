@@ -27,6 +27,7 @@ class ScreenTranslationsTest {
     // other lang file needs that key updated or deleted, so Minecraft falls back to English.
     private static final Map<String, String> CHECKED_ENGLISH = Map.ofEntries(
             entry("retromod.main.title", "Retromod"),
+            entry("retromod.hotwire.offer", "Retromod converted %s mod(s). Load them into this game now with Hotwire, without a restart?"),
             entry("retromod.main.subtitle", "Choose old mod jars to update for this Minecraft version"),
             entry("retromod.main.add_mods", "Choose Mods…"),
             entry("retromod.main.open_folder", "Open retromod-input/"),

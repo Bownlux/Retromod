@@ -439,7 +439,8 @@ public final class LegacyRecipes {
         Class<?> array = gson("JsonArray");
         if (object.isInstance(json)) {
             String id = legacyId(json);
-            return id == null ? json : gson("JsonPrimitive").getConstructor(String.class).newInstance(id);
+            if (id != null) return gson("JsonPrimitive").getConstructor(String.class).newInstance(id);
+            return neoForgeTypedIngredient(json);
         }
         if (!array.isInstance(json)) return json;
         Object ids = array.getConstructor().newInstance();
@@ -449,6 +450,48 @@ public final class LegacyRecipes {
             array.getMethod("add", String.class).invoke(ids, id);
         }
         return ids;
+    }
+
+    private static final String NEOFORGE_INGREDIENT_TYPE = "neoforge:ingredient_type";
+
+    /** Moves an old custom ingredient's "type" to NeoForge's own key when NeoForge registered it as an ingredient type. */
+    private static Object neoForgeTypedIngredient(Object json) throws ReflectiveOperationException {
+        // From 1.21.2 NeoForge reads "type" as a holder set, so a custom ingredient's type has to move.
+        Method get = gson("JsonObject").getMethod("get", String.class);
+        Object type = get.invoke(json, "type");
+        if (!gson("JsonPrimitive").isInstance(type) || get.invoke(json, NEOFORGE_INGREDIENT_TYPE) != null) return json;
+        String name = (String) gson("JsonElement").getMethod("getAsString").invoke(type);
+        if (!neoForgeIngredientType(name)) return json;
+        Object copy = gson("JsonElement").getMethod("deepCopy").invoke(json);
+        gson("JsonObject").getMethod("remove", String.class).invoke(copy, "type");
+        gson("JsonObject").getMethod("addProperty", String.class, String.class).invoke(copy, NEOFORGE_INGREDIENT_TYPE, name);
+        return copy;
+    }
+
+    /** Whether NeoForge 1.21.2 or newer has an ingredient type by this id; false on every other host. */
+    private static boolean neoForgeIngredientType(String name) throws ReflectiveOperationException {
+        Object types;
+        try {
+            // 1.21.1 still had Ingredient.Value and NeoForge read "type" itself.
+            Class.forName("net.minecraft.world.item.crafting.Ingredient$Value", false, loader());
+            return false;
+        } catch (ClassNotFoundException newShape) {
+            try {
+                types = Class.forName("net.neoforged.neoforge.registries.NeoForgeRegistries", true, loader())
+                        .getField("INGREDIENT_TYPES").get(null);
+            } catch (ClassNotFoundException notNeoForge) {
+                return false;
+            }
+        }
+        Object id = idClass().getMethod("tryParse", String.class).invoke(null, name);
+        if (id == null) return false;
+        for (Method method : LegacyPublicMethods.methods(types.getClass())) {
+            if (method.getName().equals("containsKey") && method.getParameterCount() == 1
+                    && method.getParameterTypes()[0].isInstance(id)) {
+                return (Boolean) method.invoke(types, id);
+            }
+        }
+        return false;
     }
 
     /** An old object's item id, or {@code #tag}, when it holds only that; else null. */

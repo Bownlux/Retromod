@@ -12,7 +12,7 @@ import org.objectweb.asm.MethodVisitor;
 
 import static org.objectweb.asm.Opcodes.*;
 
-/** Keeps {@code BlockEntityType.Builder}, which 26.1 removed, building block entity types for Forge and NeoForge mods. */
+/** Keeps {@code BlockEntityType.Builder}, which 1.21.2 removed, building block entity types for Forge and NeoForge mods. */
 public final class LegacyBlockEntityTypeBuilderBridge {
 
     static final String BUILDER = "com/retromod/generated/LegacyVanillaBlockEntityTypeBuilder";
@@ -20,19 +20,30 @@ public final class LegacyBlockEntityTypeBuilderBridge {
     private static final String TYPE = "net/minecraft/world/level/block/entity/BlockEntityType";
     private static final String SUPPLIER = "L" + TYPE + "$BlockEntitySupplier;";
     private static final String BLOCKS = "[Lnet/minecraft/world/level/block/Block;";
-    /** The constructor every 26.x host makes public; only NeoForge adds a Block... form. */
+    /** The constructor 1.21.11 and every 26.x host make public; only NeoForge adds a Block... form. */
     static final String TYPE_CONSTRUCTOR = "(" + SUPPLIER + "Ljava/util/Set;)V";
 
     private LegacyBlockEntityTypeBuilderBridge() {}
 
     /** Registers on a host without the builder. Fabric mods go through Fabric API's builder instead. */
     public static void register(RetromodTransformer t) {
-        boolean removed = ClassResourceInspector.read(TYPE) != null
-                ? !ClassResourceInspector.exists(OLD_BUILDER)
-                : RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "26.1") >= 0;
-        if (!removed) return;
+        if (!hostNeedsBuilder(ClassResourceInspector.read(TYPE), ClassResourceInspector.exists(OLD_BUILDER),
+                RetromodVersion.TARGET_MC_VERSION)) {
+            return;
+        }
+        // The 1.21.2 and 26.1 shims both register it, so the second call finds it there.
+        if (t.getSyntheticClasses().containsKey(BUILDER)) return;
         t.registerSyntheticClass(BUILDER, generate());
         t.registerClassRedirect(OLD_BUILDER, BUILDER);
+    }
+
+    /** A readable host without the builder whose set constructor is public; offline, from 1.21.2. */
+    static boolean hostNeedsBuilder(org.objectweb.asm.tree.ClassNode type, boolean hasBuilder, String hostVersion) {
+        if (type == null) return RetromodVersion.compareMcVersions(hostVersion, "1.21.2") >= 0;
+        // The stand-in calls the set constructor, so a host where it is not public keeps its own path.
+        boolean publicSetConstructor = type.methods.stream().anyMatch(m -> m.name.equals("<init>")
+                && m.desc.equals(TYPE_CONSTRUCTOR) && (m.access & ACC_PUBLIC) != 0);
+        return !hasBuilder && publicSetConstructor;
     }
 
     /** {@code of(supplier, blocks)} keeps both; {@code build(type)} builds the type, which needs no data fixer type now. */

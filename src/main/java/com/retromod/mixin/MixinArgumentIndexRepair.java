@@ -23,7 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Moves the argument indices of a @ModifyArg or @ModifyArgs handler when the call it modifies gained parameters. */
+/** Moves the argument indices of a @ModifyArg or @ModifyArgs handler when the call it modifies gained or lost parameters. */
 final class MixinArgumentIndexRepair {
 
     static final String MODIFY_ARG = "Lorg/spongepowered/asm/mixin/injection/ModifyArg;";
@@ -88,6 +88,7 @@ final class MixinArgumentIndexRepair {
     /** The repair for a call target that went from {@code oldDesc} to {@code newDesc}, or null when it is not proven. */
     static Plan plan(MethodNode handler, AnnotationNode injector, String oldDesc, String newDesc) {
         int[] positions = uniquePositions(oldDesc, newDesc);
+        if (positions == null) positions = keptPositions(oldDesc, newDesc);
         if (positions == null) return null;
         Type[] handlerArgs = Type.getArgumentTypes(handler.desc);
         // The handler takes its one argument, or Args, followed only by MixinExtras sugar.
@@ -111,7 +112,7 @@ final class MixinArgumentIndexRepair {
             }
             if (index < 0) return null;
         }
-        if (index < 0 || index >= oldArgs.length || !oldArgs[index].equals(modified)) return null;
+        if (index < 0 || index >= oldArgs.length || !oldArgs[index].equals(modified) || positions[index] < 0) return null;
         return new Plan(injector, positions[index], Map.of(), Map.of());
     }
 
@@ -137,7 +138,8 @@ final class MixinArgumentIndexRepair {
             if (value.insns.size() != 1) return null;
             AbstractInsnNode source = value.insns.iterator().next();
             Integer old = constantValue(source);
-            if (old == null || old < 0 || old >= positions.length) return null;
+            // An argument the call lost has nothing to read or write any more.
+            if (old == null || old < 0 || old >= positions.length || positions[old] < 0) return null;
             Integer seen = constants.put(source, positions[old]);
             if (seen != null && !seen.equals(positions[old])) return null;
         }
@@ -152,6 +154,28 @@ final class MixinArgumentIndexRepair {
         List<int[]> found = new ArrayList<>(2);
         align(oldArgs, newArgs, 0, 0, new int[oldArgs.length], found);
         return found.size() == 1 ? found.get(0) : null;
+    }
+
+    /**
+     * Where each old argument sits among the new ones when the call only lost arguments, -1 for each lost one, when
+     * the kept ones appear in order in exactly one way.
+     */
+    static int[] keptPositions(String oldDesc, String newDesc) {
+        Type[] oldArgs = Type.getArgumentTypes(oldDesc);
+        Type[] newArgs = Type.getArgumentTypes(newDesc);
+        if (newArgs.length == 0 || newArgs.length >= oldArgs.length
+                || !Type.getReturnType(oldDesc).equals(Type.getReturnType(newDesc))) {
+            return null;
+        }
+        // The new arguments are aligned to the old ones, so each found layout names the old argument of each new one.
+        List<int[]> found = new ArrayList<>(2);
+        align(newArgs, oldArgs, 0, 0, new int[newArgs.length], found);
+        if (found.size() != 1) return null;
+        int[] positions = new int[oldArgs.length];
+        java.util.Arrays.fill(positions, -1);
+        int[] sources = found.get(0);
+        for (int i = 0; i < sources.length; i++) positions[sources[i]] = i;
+        return positions;
     }
 
     private static void align(Type[] oldArgs, Type[] newArgs, int oldAt, int newAt, int[] positions, List<int[]> found) {

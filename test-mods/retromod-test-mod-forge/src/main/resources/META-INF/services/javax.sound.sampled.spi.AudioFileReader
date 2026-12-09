@@ -1,0 +1,2 @@
+# A provider in a package this jar does not ship, as Citadel names a decoder it lacks.
+com.retromod.testmod.forge.missing.MissingAudioReader

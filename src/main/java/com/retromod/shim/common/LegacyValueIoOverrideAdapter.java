@@ -245,6 +245,10 @@ public final class LegacyValueIoOverrideAdapter {
             LOGGER.debug("ValueIO override bridge not needed: the host keeps the CompoundTag save methods");
             return;
         }
+        // On 26.4 the helper reads an input's registries through the rebuilt lookup helper, which ships beside it.
+        if (lookupWidened(RetromodVersion.TARGET_MC_VERSION)) {
+            RebuiltApiClasses.registerTree(transformer, LegacyProviderOverride264Adapter.PROVIDERS);
+        }
         transformer.registerSyntheticClass(names.helper(), generateHelper(names));
         // Calls to the old entry points go to the helper, which keeps each Mojang name. Mods also
         // call them on their own subclasses, and a super call reaches the host through the hierarchy.
@@ -280,6 +284,12 @@ public final class LegacyValueIoOverrideAdapter {
     /** 1.21.6 moved every save method here to ValueOutput and ValueInput. */
     static boolean offlineNeedsBridge(String targetVersion) {
         return targetVersion != null && RetromodVersion.compareMcVersions(targetVersion, "1.21.6") >= 0;
+    }
+
+    /** Whether the target's {@code ValueInput.lookup()} returns the wider getter provider, as from 26.4. */
+    static boolean lookupWidened(String targetVersion) {
+        return targetVersion != null
+                && RetromodVersion.compareMcVersions(targetVersion, LegacyRegistryWorldgen264.FIRST_HOST) >= 0;
     }
 
     /** Entity overrides are bridged for mods built for 1.20.5 or newer, or of unknown version. */
@@ -318,7 +328,11 @@ public final class LegacyValueIoOverrideAdapter {
         boolean changed = false;
         for (Names names : context.namespaces()) {
             for (Shape shape : names.shapes()) {
-                if (shape.entity() && !context.entityShapes()) continue;
+                if (shape.entity() && !context.entityShapes()) {
+                    // An empty old override read or wrote nothing, so its empty twin is safe for a mod of any age.
+                    changed |= addEmptyOverride(node, shape, context);
+                    continue;
+                }
                 // Super calls first, so the old body the new override runs already reaches the host.
                 for (MethodNode method : node.methods) {
                     changed |= repairSuperCalls(method, shape, names, context);
@@ -425,6 +439,29 @@ public final class LegacyValueIoOverrideAdapter {
         node.methods.add(override(node, old, shape, names));
         LOGGER.debug("Routed {}.{} to its pre-1.21.6 override", node.name, shape.newName());
         return true;
+    }
+
+    /** Adds an empty new method beside an empty old override, which the host's abstract method needs. */
+    private static boolean addEmptyOverride(ClassNode node, Shape shape, Context context) {
+        MethodNode old = declared(node, shape.oldName(), shape.oldDesc());
+        if (old == null || !isEmpty(old) || (old.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) != 0 || isMixin(node)
+                || declared(node, shape.newName(), shape.newDesc()) != null
+                || !context.inheritsFrom().test(node.name, shape.base())) {
+            return false;
+        }
+        MethodNode twin = new MethodNode(old.access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED), shape.newName(),
+                shape.newDesc(), null, null);
+        twin.instructions.add(new InsnNode(Opcodes.RETURN));
+        node.methods.add(twin);
+        return true;
+    }
+
+    /** Whether a method's body only returns. */
+    static boolean isEmpty(MethodNode method) {
+        for (AbstractInsnNode insn : method.instructions) {
+            if (insn.getOpcode() >= 0 && insn.getOpcode() != Opcodes.RETURN) return false;
+        }
+        return method.instructions.size() > 0;
     }
 
     /** Whether a mixin, whose methods merge into its targets, may carry the new method. */
@@ -608,7 +645,15 @@ public final class LegacyValueIoOverrideAdapter {
     private static void emitRegistries(ClassWriter cw) {
         MethodVisitor input = begin(cw, "registries", "(" + L_INPUT + ")" + L_PROVIDER);
         input.visitVarInsn(Opcodes.ALOAD, 0);
-        input.visitMethodInsn(Opcodes.INVOKEINTERFACE, INPUT, "lookup", "()" + L_PROVIDER, true);
+        if (lookupWidened(RetromodVersion.TARGET_MC_VERSION)) {
+            // 26.4's call returns the getter provider, which the rebuilt helper turns back into a lookup provider as it
+            // does for a mod's old call. That repair never reaches Retromod's own classes, so this class calls both.
+            input.visitMethodInsn(Opcodes.INVOKEINTERFACE, INPUT, "lookup", "()" + LegacyRegistryWorldgen264.GETTER_PROVIDER, true);
+            input.visitMethodInsn(Opcodes.INVOKESTATIC, LegacyProviderOverride264Adapter.PROVIDERS,
+                    LegacyRegistryWorldgen264.VALUE_INPUT_LOOKUP, LegacyRegistryWorldgen264.VALUE_INPUT_LOOKUP_DESC, false);
+        } else {
+            input.visitMethodInsn(Opcodes.INVOKEINTERFACE, INPUT, "lookup", "()" + L_PROVIDER, true);
+        }
         input.visitInsn(Opcodes.ARETURN);
         end(input);
 

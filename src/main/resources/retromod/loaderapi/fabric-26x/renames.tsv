@@ -17,7 +17,7 @@
 # RenderRows, so jars translated with older rows are translated again. RowsVersionDigestTest
 # fails when what the runtime registers changes and rows_version does not.
 #
-# rows_version	19
+# rows_version	22
 kind	old_owner	old_name	old_desc	new_owner	new_name	new_desc	host_from	host_to	min_fabric_api	call_site_owners	batch	note
 D	net/fabricmc/loader/api/FabricLoader	getModContainer	(Ljava/lang/String;)Ljava/util/Optional;	com/retromod/compat/VersionSpoofer	getModContainer	(Ljava/lang/Object;Ljava/lang/String;)Ljava/util/Optional;	26.1	*	-	-	B0	Pins VersionSpoofShim, so the built-in redirect to a class that was never written cannot replace it
 D	net/fabricmc/loader/api/FabricLoader	isModLoaded	(Ljava/lang/String;)Z	com/retromod/compat/VersionSpoofer	isModLoaded	(Ljava/lang/Object;Ljava/lang/String;)Z	26.1	*	-	-	B0	Fabric API for 26.x no longer provides the fabric id
@@ -302,6 +302,7 @@ D	net/minecraft/client/resources/model/ModelBaker	getModel	(Lnet/minecraft/resou
 D	net/minecraft/client/resources/model/ModelBakery	getModel	(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/client/resources/model/UnbakedModel;	com/retromod/legacyapi/fabric/client/model/LegacyUnbakedModels	getModel	(Lnet/minecraft/client/resources/model/ModelBakery;Lnet/minecraft/resources/Identifier;)Lnet/minecraft/client/resources/model/UnbakedModel;	26.1	*	-	-	D1	The context hands out no bakery, so the receiver is null
 C	net/fabricmc/fabric/api/client/model/ModelLoadingRegistry	-	-	com/retromod/legacyapi/fabric/client/model/LegacyModelLoadingRegistry	-	-	26.1	*	-	-	V0	Served by one 26.x model loading plugin
 C	net/fabricmc/fabric/api/client/model/ExtraModelProvider	-	-	com/retromod/legacyapi/fabric/client/model/LegacyModelProviders$ExtraModelProvider	-	-	26.1	*	-	-	V0	
+C	net/fabricmc/fabric/api/client/model/ModelAppender	-	-	com/retromod/legacyapi/fabric/client/model/LegacyModelProviders$ModelAppender	-	-	26.1	*	-	-	V0	1.16 extra models named by model location
 C	net/fabricmc/fabric/api/client/model/ModelResourceProvider	-	-	com/retromod/legacyapi/fabric/client/model/LegacyModelProviders$ModelResourceProvider	-	-	26.1	*	-	-	V0	
 C	net/fabricmc/fabric/api/client/model/ModelVariantProvider	-	-	com/retromod/legacyapi/fabric/client/model/LegacyModelProviders$ModelVariantProvider	-	-	26.1	*	-	-	V0	
 C	net/fabricmc/fabric/api/client/model/ModelProviderContext	-	-	com/retromod/legacyapi/fabric/client/model/LegacyModelProviders$ModelProviderContext	-	-	26.1	*	-	-	V0	

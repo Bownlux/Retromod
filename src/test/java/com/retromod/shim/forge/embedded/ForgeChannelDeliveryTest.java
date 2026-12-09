@@ -59,6 +59,11 @@ class ForgeChannelDeliveryTest {
     public static final class Channel {
         final Map<Integer, Message> messages = new HashMap<>();
         final List<Object[]> sent = new ArrayList<>();
+        boolean remotePresent = true;
+
+        public boolean isRemotePresent(Object connection) {
+            return remotePresent;
+        }
 
         public Message messageBuilder(Class<?> type, int id) {
             return new Message(this, id);

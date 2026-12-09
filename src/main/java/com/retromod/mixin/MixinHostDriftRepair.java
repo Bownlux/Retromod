@@ -33,6 +33,11 @@ import org.objectweb.asm.tree.VarInsnNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -63,11 +68,25 @@ import java.util.function.Function;
  *       layouts Mixin accepts: every target argument, or the callback alone. MixinExtras sugar
  *       parameters after the callback, such as {@code @Local}, keep their place. A handler that
  *       never touches {@code this} becomes static when its target did.</li>
+ *   <li>A {@code @Shadow} method whose host shape grew, listed in {@code mixin-grown-shadows.tsv}
+ *       with the target's own methods that supply any appended parameters, becomes a mixin-owned
+ *       method that calls the host's method with those values and narrows a widened result back.
+ *       Gravity Changer's {@code Player.isAboveGround()} and {@code ThrowableProjectile.getGravity()}
+ *       shadows are two; each failure stopped a whole mixin.</li>
  *   <li>A {@code @Shadow} method the host replaced, whose old calls Retromod already sends to a
  *       static adapter, becomes a mixin-owned method that calls the same adapter. The 1.20.5
  *       {@code getAttribute(Attribute)} shadow in Porting Lib's {@code LivingEntityMixin} is one;
  *       its failure stopped the whole mixin from applying. Only class mixins qualify, because an
  *       accessor interface is not merged into its target.</li>
+ *   <li>A {@code @Shadow} field the host widened from float to double, or int to long, is retyped,
+ *       with each read narrowed back and each write widened: 26.3's {@code Entity.fallDistance}.</li>
+ *   <li>A {@code @ModifyVariable} at {@code STORE} that picks its local only by type is removed when
+ *       the host method later stores another type, unnamed in its local variable table, into the slot
+ *       that held the handler's type, because Mixin would hand it that value and the target class
+ *       would fail verification.</li>
+ *   <li>An instance {@code @Inject} handler that reads {@code this} is removed when its target became
+ *       static, because Mixin refuses it and with it the whole mixin: Gravity Changer's view vector
+ *       handler on 26.3's static {@code Entity.calculateViewVector}.</li>
  *   <li>A {@code @Shadow} field the mixin never reads or writes is dropped when the host has no
  *       field of that name and type. Such a declaration does nothing but fail validation, which
  *       took Palladium's whole entity selector mixin down when 1.20.5 turned
@@ -184,11 +203,14 @@ public final class MixinHostDriftRepair {
 
         int repairs = retargeted + split + renameShadowMethods(classNode, target)
                 + bridgeAdaptedShadowMethods(classNode, target)
+                + bridgeGrownShadowMethods(classNode, target)
                 + renameInjectorSelectors(classNode, target)
                 + dropRefusedReturnModifiers(classNode, target)
                 + dropCancellingHandlersOnObjectResults(classNode, target)
+                + dropSlotSharingStoreModifiers(classNode, target)
                 + renamePrefixedShadowFields(classNode, target)
                 + widenReadOnlyShadowFields(classNode, target)
+                + widenPrimitiveShadowFields(classNode, target)
                 + dropInheritedShadowMethods(classNode, target)
                 + dropUnreferencedShadowFields(classNode, target)
                 + bridgeSwingDuration(classNode, target)
@@ -203,6 +225,7 @@ public final class MixinHostDriftRepair {
         }
         // After the retype, so only a handler it could not fit is removed.
         repairs += dropRefusedSugarInjects(classNode, target);
+        repairs += dropInstanceHandlersOnStaticTargets(classNode, target);
         if (repairs == 0) return classBytes;
         return write(classNode, classBytes, repairs, target);
     }
@@ -302,6 +325,159 @@ public final class MixinHostDriftRepair {
             bridged++;
         }
         return bridged;
+    }
+
+    // ---- shadows of methods whose host shape grew -------------------------------------------
+
+    private static final String GROWN_SHADOWS = "/retromod/mixin-grown-shadows.tsv";
+    private static final List<GrownShadow> GROWN_SHADOW_ROWS = loadGrownShadows();
+
+    /** A host method that gained parameters, a wider result or a new name, with a supplier per added parameter. */
+    record GrownShadow(String owner, String name, String oldDesc, String newName, String newDesc, List<String> suppliers) {}
+
+    /** Turns a {@code @Shadow} of a method whose host shape grew into a mixin-owned method that calls the new shape. */
+    private int bridgeGrownShadowMethods(ClassNode classNode, String target) {
+        // Only class mixins qualify, because an accessor interface is not merged into its target.
+        if ((classNode.access & Opcodes.ACC_INTERFACE) != 0) return 0;
+        int bridged = 0;
+        for (GrownShadow row : GROWN_SHADOW_ROWS) {
+            if (!row.owner().equals(target)) continue;
+            MethodNode shadow = findMethod(classNode, row.name(), row.oldDesc());
+            if (shadow == null || (shadow.access & Opcodes.ACC_STATIC) != 0
+                    || !hasAnnotation(shadow.visibleAnnotations, shadow.invisibleAnnotations, SHADOW_DESC)) {
+                continue;
+            }
+            // The host must have dropped the old shape and offer the new member and every supplier to the target.
+            if (host.hasMethod(target, row.name(), row.oldDesc())
+                    || !callableOnTarget(target, row.newName() + row.newDesc())
+                    || !row.suppliers().stream().allMatch(supplier -> callableOnTarget(target, supplier))) {
+                continue;
+            }
+            // Mixin finds a shadow only on the target itself; an inherited member is reached through the target.
+            if (declaredOnTarget(target, row.newName(), row.newDesc())
+                    && findMethod(classNode, row.newName(), row.newDesc()) == null) {
+                classNode.methods.add(shadowDeclaration(classNode, row.newName(), row.newDesc()));
+            }
+            removeAnnotation(shadow, SHADOW_DESC);
+            addAnnotation(shadow, UNIQUE_DESC);
+            shadow.access &= ~(Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE);
+            shadow.instructions = grownShadowBody(classNode.name, row);
+            shadow.tryCatchBlocks = new ArrayList<>();
+            shadow.localVariables = null;
+            bridged++;
+        }
+        return bridged;
+    }
+
+    /** Whether {@code member}, written {@code name(desc)}, is an instance method the target can call on itself. */
+    private boolean callableOnTarget(String target, String member) {
+        int paren = member.indexOf('(');
+        String name = member.substring(0, paren);
+        String desc = member.substring(paren);
+        for (FuzzyMethodResolver.MethodInfo method : host.getMethodsInHierarchy(target)) {
+            if (!method.name().equals(name) || !method.descriptor().equals(desc) || method.access() < 0) continue;
+            boolean isStatic = (method.access() & Opcodes.ACC_STATIC) != 0;
+            boolean isPrivate = (method.access() & Opcodes.ACC_PRIVATE) != 0;
+            if (!isStatic && (!isPrivate || method.owner().equals(target))) return true;
+        }
+        return false;
+    }
+
+    private boolean declaredOnTarget(String target, String name, String desc) {
+        for (FuzzyMethodResolver.MethodInfo method : host.getDeclaredMethods(target)) {
+            if (method.name().equals(name) && method.descriptor().equals(desc)) return true;
+        }
+        return false;
+    }
+
+    /** A {@code @Shadow} of a host method; a concrete mixin, which cannot declare it abstract, gets a body Mixin discards. */
+    private static MethodNode shadowDeclaration(ClassNode classNode, String name, String desc) {
+        MethodNode shadow = new MethodNode(Opcodes.ACC_PROTECTED | Opcodes.ACC_ABSTRACT, name, desc, null, null);
+        shadow.visibleAnnotations = new ArrayList<>(List.of(new AnnotationNode(SHADOW_DESC)));
+        if ((classNode.access & Opcodes.ACC_ABSTRACT) != 0) return shadow;
+        shadow.access = Opcodes.ACC_PROTECTED;
+        Type returns = Type.getReturnType(desc);
+        if (returns.getSort() != Type.VOID) {
+            shadow.instructions.add(defaultValue(returns));
+        }
+        shadow.instructions.add(new InsnNode(returns.getOpcode(Opcodes.IRETURN)));
+        return shadow;
+    }
+
+    private static AbstractInsnNode defaultValue(Type type) {
+        return switch (type.getSort()) {
+            case Type.LONG -> new InsnNode(Opcodes.LCONST_0);
+            case Type.FLOAT -> new InsnNode(Opcodes.FCONST_0);
+            case Type.DOUBLE -> new InsnNode(Opcodes.DCONST_0);
+            case Type.OBJECT, Type.ARRAY -> new InsnNode(Opcodes.ACONST_NULL);
+            default -> new InsnNode(Opcodes.ICONST_0);
+        };
+    }
+
+    /** {@code return (old result) this.newName(old arguments..., this.supplier()...);} */
+    private static InsnList grownShadowBody(String mixinName, GrownShadow row) {
+        InsnList body = new InsnList();
+        body.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        int slot = 1;
+        for (Type argument : Type.getArgumentTypes(row.oldDesc())) {
+            body.add(new VarInsnNode(argument.getOpcode(Opcodes.ILOAD), slot));
+            slot += argument.getSize();
+        }
+        // Each added parameter is the value the old method read from the target itself.
+        for (String supplier : row.suppliers()) {
+            int paren = supplier.indexOf('(');
+            body.add(new VarInsnNode(Opcodes.ALOAD, 0));
+            body.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, mixinName, supplier.substring(0, paren),
+                    supplier.substring(paren), false));
+        }
+        body.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, mixinName, row.newName(), row.newDesc(), false));
+        Type oldResult = Type.getReturnType(row.oldDesc());
+        Type newResult = Type.getReturnType(row.newDesc());
+        if (!oldResult.equals(newResult)) {
+            body.add(new InsnNode(newResult.getSort() == Type.DOUBLE ? Opcodes.D2F : Opcodes.L2I));
+        }
+        body.add(new InsnNode(oldResult.getOpcode(Opcodes.IRETURN)));
+        return body;
+    }
+
+    /** The rows of {@code mixin-grown-shadows.tsv} whose shape change this repair can bridge. */
+    static List<GrownShadow> loadGrownShadows() {
+        List<GrownShadow> rows = new ArrayList<>();
+        try (InputStream in = MixinHostDriftRepair.class.getResourceAsStream(GROWN_SHADOWS)) {
+            if (in == null) return List.of();
+            BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.isBlank() || line.startsWith("#")) continue;
+                String[] cells = line.split("\\t");
+                if (cells.length != 6) continue;
+                List<String> suppliers = cells[5].equals("-") ? List.of() : List.of(cells[5].split(","));
+                GrownShadow row = new GrownShadow(cells[0], cells[1], cells[2], cells[3], cells[4], suppliers);
+                if (bridgeable(row)) rows.add(row);
+            }
+        } catch (IOException | RuntimeException unreadable) {
+            LOGGER.debug("Could not read {}: {}", GROWN_SHADOWS, unreadable.toString());
+        }
+        return List.copyOf(rows);
+    }
+
+    /** Whether the new shape is the old parameters plus one of each supplier's type, and the same or a wider result. */
+    private static boolean bridgeable(GrownShadow row) {
+        Type[] before = Type.getArgumentTypes(row.oldDesc());
+        Type[] after = Type.getArgumentTypes(row.newDesc());
+        Type oldResult = Type.getReturnType(row.oldDesc());
+        Type newResult = Type.getReturnType(row.newDesc());
+        boolean widened = (oldResult.getSort() == Type.FLOAT && newResult.getSort() == Type.DOUBLE)
+                || (oldResult.getSort() == Type.INT && newResult.getSort() == Type.LONG);
+        if ((!oldResult.equals(newResult) && !widened) || after.length != before.length + row.suppliers().size()) {
+            return false;
+        }
+        for (int i = 0; i < after.length; i++) {
+            Type expected = i < before.length ? before[i]
+                    : Type.getReturnType(row.suppliers().get(i - before.length));
+            if (!after[i].equals(expected)) return false;
+        }
+        return true;
     }
 
     /** Whether {@code adapterDesc} is {@code (receiver, original arguments...)} with the same return. */
@@ -759,6 +935,43 @@ public final class MixinHostDriftRepair {
                             && read.name.equals(field.name) && read.desc.equals(oldDesc)) {
                         read.desc = widerDesc;
                         method.instructions.insert(read, new TypeInsnNode(Opcodes.CHECKCAST, narrowType));
+                    }
+                }
+            }
+            widened++;
+        }
+        return widened;
+    }
+
+    /** The wider primitive a host field can keep its name under: float to double, int to long. */
+    private static final Map<String, String> PRIMITIVE_WIDENINGS = Map.of("F", "D", "I", "J");
+
+    /** Retypes a {@code @Shadow} field the host widened from float to double or int to long, such as 26.3's fallDistance. */
+    private int widenPrimitiveShadowFields(ClassNode classNode, String target) {
+        int widened = 0;
+        for (FieldNode field : classNode.fields) {
+            String wider = PRIMITIVE_WIDENINGS.get(field.desc);
+            if (wider == null || !hasAnnotation(field.visibleAnnotations, field.invisibleAnnotations, SHADOW_DESC)
+                    || host.hasField(target, field.name, field.desc) || !host.hasField(target, field.name, wider)) {
+                continue;
+            }
+            // Reads narrow the host's value back and writes widen the mixin's, so the mixin's own code keeps its type.
+            String narrow = field.desc;
+            int narrowRead = narrow.equals("F") ? Opcodes.D2F : Opcodes.L2I;
+            int widenWrite = narrow.equals("F") ? Opcodes.F2D : Opcodes.I2L;
+            field.desc = wider;
+            for (MethodNode method : classNode.methods) {
+                for (AbstractInsnNode insn : method.instructions.toArray()) {
+                    if (!(insn instanceof FieldInsnNode access) || !access.owner.equals(classNode.name)
+                            || !access.name.equals(field.name) || !access.desc.equals(narrow)) {
+                        continue;
+                    }
+                    access.desc = wider;
+                    boolean read = access.getOpcode() == Opcodes.GETFIELD || access.getOpcode() == Opcodes.GETSTATIC;
+                    if (read) {
+                        method.instructions.insert(access, new InsnNode(narrowRead));
+                    } else {
+                        method.instructions.insertBefore(access, new InsnNode(widenWrite));
                     }
                 }
             }
@@ -1508,6 +1721,96 @@ public final class MixinHostDriftRepair {
         return dropped;
     }
 
+    private static final String MODIFY_VARIABLE_DESC = "Lorg/spongepowered/asm/mixin/injection/ModifyVariable;";
+
+    /** Removes a {@code @ModifyVariable} at {@code STORE} that picks by type a local whose slot the host reuses unnamed. */
+    private int dropSlotSharingStoreModifiers(ClassNode classNode, String target) {
+        ClassNode hostClass = null;
+        int dropped = 0;
+        for (java.util.Iterator<MethodNode> methods = classNode.methods.iterator(); methods.hasNext(); ) {
+            MethodNode handler = methods.next();
+            AnnotationNode modifier = annotation(handler, MODIFY_VARIABLE_DESC);
+            Type[] args = Type.getArgumentTypes(handler.desc);
+            if (modifier == null || !picksStoreByTypeOnly(modifier) || args.length == 0
+                    || args[0].getSort() != Type.OBJECT || isCalledIn(classNode, handler)) {
+                continue;
+            }
+            FuzzyMethodResolver.MethodInfo live = declaredTarget(soleSelector(modifier), target);
+            if (live == null) continue;
+            if (hostClass == null) hostClass = com.retromod.core.ClassResourceInspector.readWithLocals(target);
+            if (hostClass == null) return dropped;
+            // Mixin takes the type of a store the local variable table does not name from an earlier use of its slot,
+            // hands the handler that value, and the target fails verification (Gravity Changer's FireworkRocketMixin).
+            MethodNode hostMethod = findMethod(hostClass, live.name(), live.descriptor());
+            if (hostMethod == null || !sharesSlotWithAnotherType(hostMethod, args[0].getInternalName())) continue;
+            methods.remove();
+            dropped++;
+            LOGGER.info("Removed the Mixin handler {}.{} because {}.{} keeps another value in the same local as its {}, "
+                    + "and Mixin would hand it that value. The mod no longer changes that local.",
+                    classNode.name.replace('/', '.'), handler.name, target.replace('/', '.'), hostMethod.name,
+                    args[0].getClassName());
+        }
+        return dropped;
+    }
+
+    /** Whether the modifier targets {@code STORE} points and names its local by neither index, name nor argument. */
+    private static boolean picksStoreByTypeOnly(AnnotationNode modifier) {
+        if (value(modifier, "index") != null || value(modifier, "name") != null
+                || Boolean.TRUE.equals(value(modifier, "argsOnly"))) {
+            return false;
+        }
+        Object at = value(modifier, "at");
+        AnnotationNode point = at instanceof AnnotationNode single ? single
+                : at instanceof List<?> list && list.size() == 1 && list.get(0) instanceof AnnotationNode only ? only : null;
+        return point != null && "STORE".equals(value(point, "value"));
+    }
+
+    /** Whether a slot that received a {@code type} value later receives, unnamed, a reference of an unrelated type. */
+    private boolean sharesSlotWithAnotherType(MethodNode method, String type) {
+        // Mixin types an unnamed store from the slot's earlier entry, so only a store after one of the handler's type misleads it.
+        Set<Integer> heldType = new java.util.HashSet<>();
+        for (AbstractInsnNode insn : method.instructions) {
+            if (insn.getOpcode() != Opcodes.ASTORE) continue;
+            String storedType = producedType(insn.getPrevious());
+            if (storedType == null) continue;
+            int slot = ((VarInsnNode) insn).var;
+            if (storedType.equals(type)) {
+                heldType.add(slot);
+            } else if (heldType.contains(slot) && !namedAfter(method, insn, slot) && !host.isSubtypeOf(storedType, type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether the local variable table names {@code slot} at the instruction that follows {@code store}. */
+    private static boolean namedAfter(MethodNode method, AbstractInsnNode store, int slot) {
+        if (method.localVariables == null) return false;
+        AbstractInsnNode next = store.getNext();
+        while (next != null && next.getOpcode() < 0) next = next.getNext();
+        if (next == null) return false;
+        int at = method.instructions.indexOf(next);
+        for (LocalVariableNode local : method.localVariables) {
+            if (local.index == slot && method.instructions.indexOf(local.start) <= at
+                    && at < method.instructions.indexOf(local.end)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The reference type the instruction leaves on the stack when that is plain from the instruction itself. */
+    private static String producedType(AbstractInsnNode insn) {
+        Type produced = null;
+        if (insn instanceof MethodInsnNode call) produced = Type.getReturnType(call.desc);
+        else if (insn instanceof FieldInsnNode field && (insn.getOpcode() == Opcodes.GETFIELD
+                || insn.getOpcode() == Opcodes.GETSTATIC)) produced = Type.getType(field.desc);
+        else if (insn instanceof TypeInsnNode cast && insn.getOpcode() == Opcodes.CHECKCAST) {
+            produced = Type.getObjectType(cast.desc);
+        }
+        return produced != null && produced.getSort() == Type.OBJECT ? produced.getInternalName() : null;
+    }
+
     /**
      * Removes each {@code @Inject} handler written for a void target that may cancel, when its only
      * target now returns an object. Mixin refuses its {@code CallbackInfo}, and that refusal can drop
@@ -1539,6 +1842,43 @@ public final class MixinHostDriftRepair {
                     liveReturn.getClassName());
         }
         return dropped;
+    }
+
+    /** Removes an instance {@code @Inject} handler that reads {@code this} when its target became static. */
+    private int dropInstanceHandlersOnStaticTargets(ClassNode classNode, String target) {
+        int dropped = 0;
+        for (java.util.Iterator<MethodNode> methods = classNode.methods.iterator(); methods.hasNext(); ) {
+            MethodNode handler = methods.next();
+            AnnotationNode inject = annotation(handler, INJECT_DESC);
+            if (inject == null || (handler.access & Opcodes.ACC_STATIC) != 0 || isCalledIn(classNode, handler)) continue;
+            // Mixin refuses the handler and with it the whole mixin; one that never reads this was made static above.
+            FuzzyMethodResolver.MethodInfo live = declaredTarget(soleSelector(inject), target);
+            if (live == null || (live.access() & Opcodes.ACC_STATIC) == 0 || !readsSlot(handler, 0)) continue;
+            methods.remove();
+            dropped++;
+            LOGGER.info("Removed the Mixin handler {}.{} because its target {}.{} is now static and the handler reads "
+                    + "the instance, which Mixin refuses. The mod no longer runs that handler.",
+                    classNode.name.replace('/', '.'), handler.name, target.replace('/', '.'), live.name());
+        }
+        return dropped;
+    }
+
+    /** The one method of the target a selector, bare or qualified by the target, names; null for none or several. */
+    private FuzzyMethodResolver.MethodInfo declaredTarget(String selector, String target) {
+        if (selector == null) return null;
+        String qualifier = "L" + target + ";";
+        String member = selector.startsWith(qualifier) ? selector.substring(qualifier.length()) : selector;
+        int paren = member.indexOf('(');
+        String name = paren < 0 ? member : member.substring(0, paren);
+        String desc = paren < 0 ? null : member.substring(paren);
+        if (name.isEmpty() || name.contains(";") || name.contains("*") || name.startsWith("<")) return null;
+        FuzzyMethodResolver.MethodInfo found = null;
+        for (FuzzyMethodResolver.MethodInfo method : host.getDeclaredMethods(target)) {
+            if (!method.name().equals(name) || (desc != null && !method.descriptor().equals(desc))) continue;
+            if (found != null) return null;
+            found = method;
+        }
+        return found;
     }
 
     /** Whether {@code @Coerce} on the handler or a parameter lets Mixin accept a related type. */
@@ -2094,7 +2434,7 @@ public final class MixinHostDriftRepair {
         if (name.isEmpty() || name.contains(";") || name.contains("*") || (name.startsWith("<") && !constructor)) {
             return null;
         }
-        if (paren >= 0 && !namesOnlyHostTypes(selector.substring(paren))) return null;
+        if (paren >= 0 && !namesOnlyHostTypes(selector.substring(paren), constructor)) return null;
         List<FuzzyMethodResolver.MethodInfo> matches = new ArrayList<>();
         // The host index keeps constructors apart from methods.
         for (FuzzyMethodResolver.MethodInfo method : constructor ? host.getConstructors(target) : host.getDeclaredMethods(target)) {
@@ -2110,6 +2450,16 @@ public final class MixinHostDriftRepair {
      * name, so a same-named host method proves nothing and the selector is left alone.
      */
     private boolean namesOnlyHostTypes(String descriptor) {
+        return namesOnlyHostTypes(descriptor, false);
+    }
+
+    /**
+     * As above; a constructor selector may also name a class the host removed, when Minecraft's
+     * own mappings name it, so it is no Yarn text. A class has one constructor to match, and the
+     * handler must still never read what changed, as with a ServerLevel constructor hook that names
+     * the ChunkProgressListener 26.x dropped.
+     */
+    private boolean namesOnlyHostTypes(String descriptor, boolean constructor) {
         Type[] types;
         try {
             Type method = Type.getMethodType(descriptor);
@@ -2122,9 +2472,25 @@ public final class MixinHostDriftRepair {
             Type element = type.getSort() == Type.ARRAY ? type.getElementType() : type;
             if (element.getSort() != Type.OBJECT) continue;
             String internal = element.getInternalName();
-            if (internal.startsWith("net/minecraft/") && !hostHasClassOrMove(internal)) return false;
+            if (internal.startsWith("net/minecraft/") && !hostHasClassOrMove(internal)
+                    && !(constructor && mojangClassNames().contains(internal))) {
+                return false;
+            }
         }
         return true;
+    }
+
+    private static volatile Set<String> mojangClassNames;
+
+    /** Every Mojang class name the intermediary table maps to, removed ones included. */
+    private static Set<String> mojangClassNames() {
+        Set<String> names = mojangClassNames;
+        if (names == null) {
+            names = new java.util.HashSet<>(
+                    com.retromod.mapping.IntermediaryToMojangMapper.getInstance().getClassMap().values());
+            mojangClassNames = names;
+        }
+        return names;
     }
 
     /** A class the host has, directly or through the registered class moves. */

@@ -70,9 +70,21 @@ public final class LegacyToolRules {
             for (Object block : list) holders.add(wrap.invoke(registry, block));
             return holderSet.getMethod("direct", List.class).invoke(null, holders);
         }
-        Object lookup = builtIn.getMethod("acquireBootstrapRegistrationLookup", registryClass).invoke(null, registry);
+        Object lookup = registrationLookup(builtIn, registryClass, registry);
         return Class.forName("net.minecraft.core.HolderGetter", true, loader)
                 .getMethod("getOrThrow", Class.forName("net.minecraft.tags.TagKey", true, loader)).invoke(lookup, blocks);
+    }
+
+    /** The block registry's registration lookup, through the bootstrap call where the host still has it. */
+    private static Object registrationLookup(Class<?> builtIn, Class<?> registryClass, Object registry)
+            throws ReflectiveOperationException {
+        try {
+            return builtIn.getMethod("acquireBootstrapRegistrationLookup", registryClass).invoke(null, registry);
+        } catch (NoSuchMethodException removed) {
+            // 26.4 removed the bootstrap call; it only asked the writable registry, which still answers.
+            return Class.forName("net.minecraft.core.WritableRegistry", true, loader())
+                    .getMethod("createRegistrationLookup").invoke(registry);
+        }
     }
 
     private static ClassLoader loader() {

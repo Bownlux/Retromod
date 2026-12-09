@@ -185,7 +185,9 @@ public final class LegacyChannels {
             Object registry = HostNet.registry(phase, flow);
             Object type = HostNet.payloadType(id);
             try {
-                HostNet.register(registry, type);
+                // A serverbound payload keeps the same size limit as before 1.20.5.
+                HostNet.register(registry, type,
+                        flow == Flow.SERVERBOUND ? RawChannelPayloads.SERVERBOUND_LIMIT : Integer.MAX_VALUE);
                 if (duringPlay) reportLateRegistration(id);
                 return Owner.RETROMOD;
             } catch (IllegalArgumentException alreadyRegistered) {

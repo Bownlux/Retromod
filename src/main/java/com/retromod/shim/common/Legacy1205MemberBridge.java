@@ -99,6 +99,13 @@ public final class Legacy1205MemberBridge {
                     "()Lnet/minecraft/network/syncher/EntityDataSerializer;", "serializer"},
     };
 
+    /** Fields 1.20.5 made private when it made their class a record: owner, field, and its accessor's descriptor. */
+    static final String[][] RECORD_FIELDS = {
+            {"net/minecraft/world/entity/EntityDimensions", "width", "()F"},
+            {"net/minecraft/world/entity/EntityDimensions", "height", "()F"},
+            {"net/minecraft/world/entity/EntityDimensions", "fixed", "()Z"},
+    };
+
     /** A removed member, its old descriptor, and the helper that answers for it. */
     record Member(String owner, String name, String desc) {
         String helperDesc() {
@@ -194,6 +201,9 @@ public final class Legacy1205MemberBridge {
         boolean scute = fieldRenamedOnHost(ITEMS, "SCUTE", "TURTLE_SCUTE");
         registerRedirects(transformer, members, renames, scute, shape);
         registerRecordAccessors(transformer);
+        registerRecordFields(transformer);
+        // The potion registry became a plain Registry, so calls through DefaultedRegistry go to Registry.
+        LegacyDefaultedRegistryCalls.register(transformer, LegacyDefaultedRegistryCalls.MOJANG);
         registerStaticEquipmentSlot(transformer);
         if (temptGoalTakesPredicate()) registerTemptGoalWidening(transformer);
         if (propertiesLostStackSize()) registerPropertiesStackSize(transformer);
@@ -393,6 +403,24 @@ public final class Legacy1205MemberBridge {
             if (owner != null && (hasMethod(owner, accessor[1], accessor[2]) || !hasMethod(owner, accessor[3], accessor[2]))) continue;
             transformer.registerMethodRedirect(accessor[0], accessor[1], accessor[2], accessor[0], accessor[3], accessor[2]);
         }
+    }
+
+    /** Reads of a record's now private fields go through its accessors, which share the field names. */
+    static void registerRecordFields(RetromodTransformer transformer) {
+        for (String[] field : RECORD_FIELDS) {
+            ClassNode owner = ClassResourceInspector.read(field[0]);
+            // Offline the host version decides, which this bridge already checked.
+            if (owner != null && (!isPrivateField(owner, field[1]) || !hasMethod(owner, field[1], field[2]))) continue;
+            // Read only: a record cannot be written, and no old mod wrote these final fields.
+            transformer.registerFieldAccessorRedirect(field[0], field[1], field[1], field[2], null, null);
+        }
+    }
+
+    private static boolean isPrivateField(ClassNode owner, String name) {
+        for (FieldNode field : owner.fields) {
+            if (field.name.equals(name)) return (field.access & Opcodes.ACC_PRIVATE) != 0;
+        }
+        return false;
     }
 
     static final String EQUIPMENT_SLOTS = "com/retromod/generated/LegacyEquipmentSlots";

@@ -38,6 +38,7 @@
   "retromod.settings.status.unknown": "\u00a77Authenticit\u00e9 inconnue\u00a7r",
 
   "retromod.restart.converted": "Mods transform\u00e9s pour cette version de Minecraft : %s\nRed\u00e9marrez Minecraft pour charger les mods transform\u00e9s.\n\nCliquez sur Oui pour fermer Minecraft, puis relancez-le depuis votre launcher.",
+  "retromod.hotwire.offer": "Retromod a converti %s mod(s). Les charger maintenant dans ce jeu avec Hotwire, sans redémarrer ?",
   "retromod.restart.cache": "Mods traduits pour cette version de Minecraft : %s\nRed\u00e9marrez Minecraft pour charger les mods traduits. Vos fichiers dans mods/ n'ont pas \u00e9t\u00e9 modifi\u00e9s.\n\nCliquez sur Oui pour fermer Minecraft, puis relancez-le depuis votre launcher.",
   "retromod.huge_jar.title": "Gros fichier de mod",
   "retromod.huge_jar.unverified_title": "Fichier de mod non vérifié",

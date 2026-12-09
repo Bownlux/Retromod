@@ -103,6 +103,20 @@ public final class LegacyRecipeIntrospection {
         return call(call(holder, "id"), "identifier");
     }
 
+    /** A mod recipe's own 1.21.1 getResultItem, which the game no longer asks for; null for a game recipe. */
+    private static Method ownResultItem(Object recipe, ClassLoader loader) throws ClassNotFoundException {
+        Class<?> provider = Class.forName("net.minecraft.core.HolderLookup$Provider", true, loader);
+        for (Class<?> type = recipe.getClass(); type != null && !type.getName().startsWith("net.minecraft."); type = type.getSuperclass()) {
+            try {
+                Method method = type.getDeclaredMethod("getResultItem", provider);
+                if (!java.lang.reflect.Modifier.isAbstract(method.getModifiers())) return method;
+            } catch (NoSuchMethodException notHere) {
+                // The next class up may declare it.
+            }
+        }
+        return null;
+    }
+
     /**
      * {@code recipe.getIngredients()}: a shaped recipe's grid with its empty slots, as 1.21.1 listed it, else the
      * ingredients its placement info lists, none for a special recipe.
@@ -202,10 +216,12 @@ public final class LegacyRecipeIntrospection {
         }
     }
 
-    /** {@code recipe.getResultItem(registries)}: what its first display shows as the result. */
+    /** {@code recipe.getResultItem(registries)}: an old recipe's own answer, else what its first display shows as the result. */
     public static Object resultItem(Object recipe, Object registries) {
         try {
             ClassLoader loader = loader();
+            Method own = ownResultItem(recipe, loader);
+            if (own != null) return invoke(own, recipe, registries);
             Class<?> stack = Class.forName("net.minecraft.world.item.ItemStack", true, loader);
             List<?> displays = (List<?>) call(recipe, "display");
             if (displays.isEmpty()) return stack.getField("EMPTY").get(null);

@@ -9,10 +9,13 @@ import com.retromod.core.RetromodTransformer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.FieldVisitor;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
@@ -132,6 +135,15 @@ class MixinHostDriftRepairTest {
     private static final String EQUIPMENT = "Lnet/minecraft/world/entity/EntityEquipment;";
     private static final String INVENTORY_CTOR = "(" + PLAYER + EQUIPMENT + ")V";
 
+    // 1.21.1 and 26.3 pass the step height into Player.isAboveGround, which read it itself in 1.20.4 (#443).
+    private static final String MOJANG_PLAYER = "net/minecraft/world/entity/player/Player";
+    private static final String MOJANG_ENTITY = "net/minecraft/world/entity/Entity";
+    private static final String INTERMEDIARY_PLAYER = "net/minecraft/class_1657";
+    private static final String INTERMEDIARY_ENTITY = "net/minecraft/class_1297";
+    private static final String INTERMEDIARY_THROWABLE = "net/minecraft/class_1682";
+    private static final String FIREWORK = "net/minecraft/world/entity/projectile/FireworkRocketEntity";
+    private static final String VEC3 = "Lnet/minecraft/world/phys/Vec3;";
+
     @TempDir
     Path tempDir;
 
@@ -188,6 +200,18 @@ class MixinHostDriftRepairTest {
             put(out, hostClass(CHUNK_GENERATOR, "java/lang/Object", c -> method(c, 0, "getMobsAt", GET_MOBS_AT)));
             put(out, hostClass(VILLAGER_TYPE, "java/lang/Object",
                     c -> method(c, Opcodes.ACC_STATIC, "byBiome", "(" + HOLDER + ")" + RESOURCE_KEY)));
+            put(out, hostClass(MOJANG_ENTITY, "java/lang/Object", c -> {
+                method(c, 0, "maxUpStep", "()F");
+                method(c, Opcodes.ACC_STATIC, "calculateViewVector", "(FF)" + VEC3);
+                c.visitField(Opcodes.ACC_PUBLIC, "fallDistance", "D", null, null).visitEnd();
+            }));
+            put(out, fireworkRocket());
+            put(out, hostClass(MOJANG_PLAYER, MOJANG_ENTITY,
+                    c -> method(c, Opcodes.ACC_PRIVATE, "isAboveGround", "(F)Z")));
+            put(out, hostClass(INTERMEDIARY_ENTITY, "java/lang/Object", c -> method(c, 0, "method_49476", "()F")));
+            put(out, hostClass(INTERMEDIARY_PLAYER, INTERMEDIARY_ENTITY,
+                    c -> method(c, Opcodes.ACC_PRIVATE, "method_30263", "(F)Z")));
+            put(out, hostClass(INTERMEDIARY_THROWABLE, INTERMEDIARY_ENTITY, c -> method(c, 0, "method_7490", "()D")));
         }
         host = new FuzzyMethodResolver();
         host.indexJar(jar);
@@ -574,6 +598,239 @@ class MixinHostDriftRepairTest {
                 "the bridge must read the running swing and fall back to the modified duration");
         assertNotNull(method(repaired, "getModifiedSwingDuration"),
                 "the private host method needs a shadow so the bridge can call it");
+    }
+
+    @ParameterizedTest(name = "{0}.{1}")
+    @CsvSource({"net/minecraft/world/entity/player/Player, isAboveGround, maxUpStep",
+            "net/minecraft/class_1657, method_30263, method_49476"})
+    void bridgesAShadowWhoseHostMethodTookWhatItUsedToReadItself(String player, String name, String supplier) {
+        byte[] mixin = mixin("PlayerMixin", player, c -> {
+            MethodVisitor shadow = c.visitMethod(Opcodes.ACC_PROTECTED | Opcodes.ACC_ABSTRACT, name, "()Z", null, null);
+            shadow.visitAnnotation(SHADOW, true).visitEnd();
+            shadow.visitEnd();
+            MethodVisitor caller = c.visitMethod(Opcodes.ACC_PRIVATE, "backOff", "()Z", null, null);
+            caller.visitCode();
+            caller.visitVarInsn(Opcodes.ALOAD, 0);
+            caller.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "test/mixin/PlayerMixin", name, "()Z", false);
+            caller.visitInsn(Opcodes.IRETURN);
+            caller.visitMaxs(1, 1);
+            caller.visitEnd();
+        }, true);
+
+        ClassNode repaired = read(repair.apply(mixin));
+        MethodNode bridge = repaired.methods.stream()
+                .filter(m -> m.name.equals(name) && m.desc.equals("()Z")).findFirst().orElseThrow();
+        MethodNode grown = repaired.methods.stream()
+                .filter(m -> m.name.equals(name) && m.desc.equals("(F)Z")).findFirst().orElse(null);
+
+        assertTrue(hasAnnotation(bridge, UNIQUE) && !hasAnnotation(bridge, SHADOW),
+                "the old shadow becomes mixin-owned, so the whole mixin no longer fails to apply");
+        assertTrue(calls(bridge, supplier), "the step height comes from the target, as the old method read it");
+        MethodInsnNode call = java.util.Arrays.stream(bridge.instructions.toArray())
+                .filter(insn -> insn instanceof MethodInsnNode m && m.name.equals(name))
+                .map(MethodInsnNode.class::cast).findFirst().orElseThrow();
+        assertEquals("(F)Z", call.desc, "the bridge calls the host's current shape");
+        assertNotNull(grown, "the private host method needs a shadow so the bridge can call it");
+        assertTrue(hasAnnotation(grown, SHADOW));
+        assertTrue(calls(method(repaired, "backOff"), name), "the mixin's own call keeps reaching the bridge");
+    }
+
+    @Test
+    void aConcreteMixinGetsAGrownShadowWithABodyMixinDiscards() {
+        byte[] mixin = mixin("PlayerMixin", MOJANG_PLAYER, c -> {
+            MethodVisitor shadow = c.visitMethod(Opcodes.ACC_PROTECTED, "isAboveGround", "()Z", null, null);
+            shadow.visitAnnotation(SHADOW, true).visitEnd();
+            shadow.visitCode();
+            shadow.visitInsn(Opcodes.ICONST_0);
+            shadow.visitInsn(Opcodes.IRETURN);
+            shadow.visitMaxs(1, 1);
+            shadow.visitEnd();
+        });
+
+        ClassNode repaired = read(repair.apply(mixin));
+        MethodNode grown = repaired.methods.stream()
+                .filter(m -> m.name.equals("isAboveGround") && m.desc.equals("(F)Z")).findFirst().orElseThrow();
+
+        assertEquals(0, grown.access & Opcodes.ACC_ABSTRACT, "a concrete class cannot declare an abstract method");
+        assertTrue(grown.instructions.size() > 0);
+    }
+
+    @Test
+    void leavesAShadowAloneWhileTheHostKeepsTheOldShape() throws IOException {
+        Path jar = tempDir.resolve("old-host.jar");
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+            put(out, hostClass(MOJANG_ENTITY, "java/lang/Object", c -> method(c, 0, "maxUpStep", "()F")));
+            put(out, hostClass(MOJANG_PLAYER, MOJANG_ENTITY,
+                    c -> method(c, Opcodes.ACC_PRIVATE, "isAboveGround", "()Z")));
+        }
+        FuzzyMethodResolver oldHost = new FuzzyMethodResolver();
+        oldHost.indexJar(jar);
+        byte[] mixin = mixin("PlayerMixin", MOJANG_PLAYER, c -> {
+            MethodVisitor shadow = c.visitMethod(Opcodes.ACC_PROTECTED | Opcodes.ACC_ABSTRACT, "isAboveGround", "()Z",
+                    null, null);
+            shadow.visitAnnotation(SHADOW, true).visitEnd();
+            shadow.visitEnd();
+        }, true);
+
+        assertSame(mixin, new MixinHostDriftRepair(oldHost, Map.of(), Map.of()).apply(mixin),
+                "a 1.20.4 host still has isAboveGround(), so the mod's shadow already resolves");
+    }
+
+    @Test
+    void bridgesAShadowWhoseHostResultWidenedAndNarrowsItBack() {
+        byte[] mixin = mixin("ThrowableProjectileMixin", INTERMEDIARY_THROWABLE, c -> {
+            MethodVisitor shadow = c.visitMethod(Opcodes.ACC_PROTECTED | Opcodes.ACC_ABSTRACT, "method_7490", "()F",
+                    null, null);
+            shadow.visitAnnotation(SHADOW, true).visitEnd();
+            shadow.visitEnd();
+        }, true);
+
+        ClassNode repaired = read(repair.apply(mixin));
+        MethodNode bridge = repaired.methods.stream()
+                .filter(m -> m.name.equals("method_7490") && m.desc.equals("()F")).findFirst().orElseThrow();
+
+        assertTrue(hasAnnotation(bridge, UNIQUE) && !hasAnnotation(bridge, SHADOW));
+        assertTrue(java.util.Arrays.stream(bridge.instructions.toArray()).anyMatch(i -> i.getOpcode() == Opcodes.D2F),
+                "the host's double gravity is narrowed to the float the mixin reads");
+        assertTrue(repaired.methods.stream().anyMatch(m -> m.name.equals("method_7490") && m.desc.equals("()D")
+                && hasAnnotation(m, SHADOW)), "ThrowableProjectile declares the double form, so it gets a shadow");
+    }
+
+    @Test
+    void retypesAShadowFieldTheHostWidenedToDouble() throws Exception {
+        byte[] mixin = mixin("EntityMixin", MOJANG_ENTITY, c -> {
+            c.visitField(Opcodes.ACC_PUBLIC, "fallDistance", "F", null, null)
+                    .visitAnnotation(SHADOW, true).visitEnd();
+            MethodVisitor halve = c.visitMethod(Opcodes.ACC_PUBLIC, "halve", "()V", null, null);
+            halve.visitCode();
+            halve.visitVarInsn(Opcodes.ALOAD, 0);
+            halve.visitVarInsn(Opcodes.ALOAD, 0);
+            halve.visitFieldInsn(Opcodes.GETFIELD, "test/mixin/EntityMixin", "fallDistance", "F");
+            halve.visitLdcInsn(2f);
+            halve.visitInsn(Opcodes.FDIV);
+            halve.visitFieldInsn(Opcodes.PUTFIELD, "test/mixin/EntityMixin", "fallDistance", "F");
+            halve.visitInsn(Opcodes.RETURN);
+            halve.visitMaxs(3, 1);
+            halve.visitEnd();
+        }, true);
+
+        ClassNode repaired = read(repair.apply(mixin));
+        FieldNode field = repaired.fields.stream().filter(f -> f.name.equals("fallDistance")).findFirst().orElseThrow();
+        assertEquals("D", field.desc, "26.3 keeps the fall distance as a double");
+        MethodNode halve = method(repaired, "halve");
+        assertTrue(java.util.Arrays.stream(halve.instructions.toArray()).anyMatch(i -> i.getOpcode() == Opcodes.D2F),
+                "a read narrows the host's double back to the float the mixin computes with");
+        assertTrue(java.util.Arrays.stream(halve.instructions.toArray()).anyMatch(i -> i.getOpcode() == Opcodes.F2D),
+                "a write widens the mixin's float to the host's double");
+        new Analyzer<>(new BasicVerifier()).analyze(repaired.name, halve);
+    }
+
+    @Test
+    void dropsAStoreModifierWhoseLocalSlotTheHostSharesWithAnotherType() throws Exception {
+        try (java.net.URLClassLoader hostClasses = new java.net.URLClassLoader(
+                new java.net.URL[] {tempDir.resolve("host.jar").toUri().toURL()}, null)) {
+            com.retromod.core.ClassResourceInspector.setOfflineHost(hostClasses);
+            byte[] shared = repair.apply(storeModifier("tick"));
+            byte[] own = repair.apply(storeModifier("tickAlone"));
+            byte[] unnamedLevel = repair.apply(storeModifier("tickNamedVec"));
+            byte[] bothNamed = repair.apply(storeModifier("tickBothNamed"));
+            byte[] levelFirst = repair.apply(storeModifier("tickLevelFirst"));
+            assertNull(method(shared, "modifyLook"),
+                    "a tick() without a local table keeps a Level where it kept the Vec3, and Mixin hands the handler that Level");
+            assertNotNull(method(own, "modifyLook"), "a slot that only ever holds the Vec3 keeps the handler");
+            assertNull(method(unnamedLevel, "modifyLook"),
+                    "26.3's tick() names the Vec3 but not the Level stored later in its slot, so Mixin still guesses the Vec3");
+            assertNotNull(method(bothNamed, "modifyLook"), "a table that names both stores lets Mixin tell them apart");
+            assertNotNull(method(levelFirst, "modifyLook"),
+                    "an unnamed Level stored before any Vec3 has no earlier Vec3 entry for Mixin to mistake it for");
+        } finally {
+            com.retromod.core.ClassResourceInspector.setOfflineHost(null);
+        }
+    }
+
+    /** Gravity Changer's FireworkRocketMixin: a type-only {@code @ModifyVariable} on the first Vec3 a method stores. */
+    private static byte[] storeModifier(String targetMethod) {
+        return mixin("FireworkMixin", FIREWORK, c -> {
+            MethodVisitor handler = c.visitMethod(Opcodes.ACC_PUBLIC, "modifyLook", "(" + VEC3 + ")" + VEC3, null, null);
+            AnnotationVisitor modify = handler.visitAnnotation("Lorg/spongepowered/asm/mixin/injection/ModifyVariable;", true);
+            AnnotationVisitor methods = modify.visitArray("method");
+            methods.visit(null, "L" + FIREWORK + ";" + targetMethod + "()V");
+            methods.visitEnd();
+            AnnotationVisitor at = modify.visitAnnotation("at", AT);
+            at.visit("value", "STORE");
+            at.visitEnd();
+            modify.visit("ordinal", 0);
+            modify.visitEnd();
+            handler.visitCode();
+            handler.visitVarInsn(Opcodes.ALOAD, 1);
+            handler.visitInsn(Opcodes.ARETURN);
+            handler.visitMaxs(1, 2);
+            handler.visitEnd();
+        });
+    }
+
+    /** A host class whose tick methods store a Vec3 and then a Level in one slot, naming none, one or both of them. */
+    private static byte[] fireworkRocket() {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, FIREWORK, null, "java/lang/Object", null);
+        for (String name : new String[] {"tick", "tickAlone", "tickNamedVec", "tickBothNamed", "tickLevelFirst"}) {
+            MethodVisitor tick = writer.visitMethod(Opcodes.ACC_PUBLIC, name, "()V", null, null);
+            Label vecStart = new Label();
+            Label vecEnd = new Label();
+            Label levelStart = new Label();
+            Label end = new Label();
+            tick.visitCode();
+            if (name.equals("tickLevelFirst")) {
+                tick.visitFieldInsn(Opcodes.GETSTATIC, FIREWORK, "LEVEL", LEVEL);
+                tick.visitVarInsn(Opcodes.ASTORE, 1);
+            }
+            tick.visitFieldInsn(Opcodes.GETSTATIC, "net/minecraft/world/phys/Vec3", "ZERO", VEC3);
+            tick.visitVarInsn(Opcodes.ASTORE, 1);
+            tick.visitLabel(vecStart);
+            tick.visitLabel(vecEnd);
+            if (!name.equals("tickAlone") && !name.equals("tickLevelFirst")) {
+                tick.visitFieldInsn(Opcodes.GETSTATIC, FIREWORK, "LEVEL", LEVEL);
+                tick.visitVarInsn(Opcodes.ASTORE, 1);
+            }
+            tick.visitLabel(levelStart);
+            tick.visitInsn(Opcodes.RETURN);
+            tick.visitLabel(end);
+            if (name.equals("tickNamedVec") || name.equals("tickBothNamed")) {
+                tick.visitLocalVariable("lookAngle", VEC3, null, vecStart, vecEnd, 1);
+            }
+            if (name.equals("tickBothNamed")) tick.visitLocalVariable("level", LEVEL, null, levelStart, end, 1);
+            tick.visitMaxs(1, 2);
+            tick.visitEnd();
+        }
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    @Test
+    void dropsAnInstanceHandlerThatReadsThisWhenItsTargetBecameStatic() {
+        byte[] mixin = mixin("ViewVectorMixin", MOJANG_ENTITY, c -> {
+            for (String selector : new String[] {"L" + MOJANG_ENTITY + ";calculateViewVector(FF)" + VEC3, "maxUpStep"}) {
+                String name = selector.startsWith("L") ? "rotateView" : "readStep";
+                MethodVisitor handler = inject(c, name, "(" + CIR + ")V", selector, "RETURN", 0);
+                handler.visitVarInsn(Opcodes.ALOAD, 0);
+                handler.visitInsn(Opcodes.POP);
+                handler.visitInsn(Opcodes.RETURN);
+                handler.visitMaxs(1, 2);
+                handler.visitEnd();
+            }
+        });
+
+        ClassNode repaired = read(repair.apply(mixin));
+
+        assertNull(method(repaired, "rotateView"),
+                "26.3 made calculateViewVector static, and a handler that reads the entity cannot follow it");
+        assertNotNull(method(repaired, "readStep"), "a handler on an instance target stays");
+    }
+
+    @Test
+    void everyGrownShadowRowIsBridgeable() {
+        assertEquals(5, MixinHostDriftRepair.loadGrownShadows().size(),
+                "a row whose new shape is not the old one plus its suppliers, or a widened result, is never applied");
     }
 
     @Test
@@ -1057,6 +1314,47 @@ class MixinHostDriftRepairTest {
                 "the read Player stays first and the host's EntityEquipment joins after it");
         assertMixinAccepts(handler, INVENTORY_CTOR);
         assertEquals(List.of(1), varSlots(handler), "the Player keeps its slot");
+    }
+
+    @Test
+    void dropsCapturesOfRemovedMinecraftClassesFromAConstructorInject() throws IOException {
+        // #440: Envelope builds its mail service from ServerLevel's constructor, whose 1.21.1 selector names
+        // ChunkProgressListener and RandomSequences, two classes 26.x no longer has.
+        String level = "net/minecraft/server/level/ServerLevel";
+        String server = "Lnet/minecraft/server/MinecraftServer;";
+        String progress = "Lnet/minecraft/server/level/progress/ChunkProgressListener;";
+        String sequences = "Lnet/minecraft/world/RandomSequences;";
+        String liveCtor = "(" + server + "ZJ)V";
+        MixinHostDriftRepair levelHost = hostOf("level.jar", constructors(level, liveCtor),
+                constructors("net/minecraft/server/MinecraftServer", "()V"));
+        byte[] mixin = mixin("ServerLevelMixin", level, c -> {
+            MethodVisitor handler = inject(c, "onInit", "(" + server + progress + "ZJ" + sequences + CI + ")V",
+                    "<init>(" + server + progress + "ZJ" + sequences + ")V", "RETURN", 0);
+            handler.visitInsn(Opcodes.RETURN);
+            handler.visitMaxs(0, 8);
+            handler.visitEnd();
+        });
+
+        MethodNode handler = method(levelHost.apply(mixin), "onInit");
+
+        assertEquals("(" + CI + ")V", handler.desc, "the handler reads none of the constructor's arguments");
+        assertMixinAccepts(handler, liveCtor);
+    }
+
+    @Test
+    void leavesAMethodSelectorThatNamesAClassTheHostLacksAlone() throws IOException {
+        // Outside constructors such a selector may be Yarn text its refmap resolves, so it proves nothing.
+        String level = "net/minecraft/server/level/ServerLevel";
+        String progress = "Lnet/minecraft/server/level/progress/ChunkProgressListener;";
+        MixinHostDriftRepair levelHost = hostOf("level.jar", hostClass(level, "java/lang/Object", c -> method(c, 0, "tick", "(Z)V")));
+        byte[] mixin = mixin("ServerLevelMixin", level, c -> {
+            MethodVisitor handler = inject(c, "onTick", "(" + progress + CI + ")V", "tick(" + progress + ")V", "HEAD", 0);
+            handler.visitInsn(Opcodes.RETURN);
+            handler.visitMaxs(0, 3);
+            handler.visitEnd();
+        });
+
+        assertArrayEquals(mixin, levelHost.apply(mixin));
     }
 
     @Test

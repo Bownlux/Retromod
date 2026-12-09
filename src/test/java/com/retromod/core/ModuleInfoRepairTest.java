@@ -75,6 +75,52 @@ class ModuleInfoRepairTest {
         assertFalse(ModuleInfoRepair.dropInvalid(jar), "a jar without a descriptor is left alone");
     }
 
+    @Test
+    @DisplayName("a Forge jar's service file loses a provider the jar lacks, as Citadel's AAC reader, and keeps its own")
+    void dropsAServiceProviderTheJarLacks() throws Exception {
+        Path jar = directory.resolve("citadel-2.6.3-1.20.1.jar");
+        String readers = "META-INF/services/javax.sound.sampled.spi.AudioFileReader";
+        String own = "META-INF/services/com.github.alexthe666.citadel.Hook";
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+            put(out, "META-INF/mods.toml", "modLoader=\"javafml\"\n".getBytes(StandardCharsets.UTF_8));
+            put(out, readers, "net.sourceforge.jaad.spi.javasound.AACAudioFileReader\n".getBytes(StandardCharsets.UTF_8));
+            put(out, own, "# the mod's own\ncom.github.alexthe666.citadel.CitadelHook\nnet.example.Missing\n".getBytes(StandardCharsets.UTF_8));
+            put(out, "com/github/alexthe666/citadel/CitadelHook.class", new byte[] {1});
+        }
+
+        assertFalse(ModuleInfoRepair.dropInvalid(jar), "no module descriptor was removed");
+        assertFalse(entries(jar).contains(readers), "a service file with no provider left goes");
+        try (ZipFile zip = new ZipFile(jar.toFile())) {
+            String kept = new String(zip.getInputStream(zip.getEntry(own)).readAllBytes(), StandardCharsets.UTF_8);
+            assertEquals("# the mod's own\ncom.github.alexthe666.citadel.CitadelHook\n", kept);
+        }
+    }
+
+    @Test
+    @DisplayName("an extracted tree gets the same repair, and a Fabric jar, which loads on the class path, keeps its file")
+    void repairsATreeAndLeavesFabricAlone() throws Exception {
+        Path tree = Files.createDirectories(directory.resolve("forge"));
+        Files.createDirectories(tree.resolve("META-INF/services"));
+        Files.writeString(tree.resolve("META-INF/neoforge.mods.toml"), "modLoader=\"javafml\"\n");
+        Files.writeString(tree.resolve("META-INF/services/a.Service"), "missing.Provider\n");
+        ModuleInfoRepair.dropInvalid(tree, "forge.jar");
+        assertFalse(Files.exists(tree.resolve("META-INF/services/a.Service")));
+
+        // A Latin-1 comment decodes leniently, as the loader reads it, and the provider the jar has stays.
+        Files.createDirectories(tree.resolve("com/example"));
+        Files.write(tree.resolve("com/example/Impl.class"), new byte[] {1});
+        Files.write(tree.resolve("META-INF/services/b.Service"),
+                "# Andr\u00e9\ncom.example.Impl\n".getBytes(StandardCharsets.ISO_8859_1));
+        assertDoesNotThrow(() -> ModuleInfoRepair.dropInvalid(tree, "forge.jar"));
+        assertTrue(Files.exists(tree.resolve("META-INF/services/b.Service")));
+
+        Path fabric = Files.createDirectories(directory.resolve("fabric"));
+        Files.createDirectories(fabric.resolve("META-INF/services"));
+        Files.writeString(fabric.resolve("META-INF/services/a.Service"), "nested.Provider\n");
+        ModuleInfoRepair.dropInvalid(fabric, "fabric.jar");
+        assertTrue(Files.exists(fabric.resolve("META-INF/services/a.Service")), "a nested jar may hold the provider");
+    }
+
     /** A module-info exporting one package. */
     private static byte[] descriptor(String module, String exportedPackage) {
         ClassWriter writer = new ClassWriter(0);

@@ -109305,7 +109305,7 @@ FIELD	field_15917	SPONGE
 FIELD	field_15918	BUILDABLE_GLASS
 FIELD	field_15919	PORTAL
 FIELD	field_15920	WATER
-FIELD	field_15921	CORAL
+FIELD	field_15921	MOSS
 FIELD	field_15922	LAVA
 FIELD	field_15923	LEAVES
 FIELD	field_15924	DECORATION
@@ -123429,3 +123429,12 @@ FIELD	field_63111	effectiveRespawnData
 FIELD	field_63648	serverActivityMonitor
 FIELD	field_63649	stopwatches
 FIELD	field_63650	SERVER_ACTIVITY_MONITOR_SECONDS_BETWEEN_NOTIFICATIONS
+# Material constants 1.17 to 1.19.4 added before 1.20 removed the class, which Retromod rebuilds under the last
+# names it had (field_15921 above was CORAL in 1.16.5 and MOSS from 1.17). Composed from Fabric intermediary 1.19.4
+# (CC0-1.0) and Mojang 1.19.4 ProGuard mappings.
+FIELD	field_27340	AMETHYST
+FIELD	field_27890	POWDER_SNOW
+FIELD	field_28242	SCULK
+FIELD	field_37828	FROGSPAWN
+FIELD	field_38977	FROGLIGHT
+FIELD	field_42857	DECORATED_POT

@@ -108,6 +108,11 @@ public final class LegacyRegistryAccess {
         return ((Iterable<?>) registry).iterator();
     }
 
+    /** {@code ForgeRegistry.addAlias(from, to)}: NeoForge's own alias, which resolves the old name to the new entry. */
+    public static void addAlias(Object registry, Object from, Object to) {
+        call(registry, "addAlias", from, to);
+    }
+
     /**
      * {@code FriendlyByteBuf.writeRegistryId(registry, value)}: the registry name, then the value's
      * numeric id, read back by {@link #readRegistryId}. Both sides run the same translated mod, so

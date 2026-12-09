@@ -76,7 +76,10 @@ public final class LegacyMissingMemberGuard {
         Resolver resolver = new Resolver(lookup);
         boolean clientClass = resolver.clientClass(node);
         boolean changed = false;
+        // A method the pose stack GUI bridge calls already falls back to the host's own when it fails.
+        java.util.Set<String> bridged = com.retromod.shim.forge.LegacyPoseGraphicsAdapter.bridgedOldMethods(node);
         for (MethodNode method : node.methods) {
+            if (bridged.contains(method.name + method.desc)) continue;
             if (!candidate(method) || !(clientClass || takesClientType(method)) || !resolver.namesMissing(method)) continue;
             LegacyDrawGuard.wrap(node, method);
             changed = true;

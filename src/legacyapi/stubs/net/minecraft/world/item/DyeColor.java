@@ -4,4 +4,5 @@ package net.minecraft.world.item;
 // An enum on the host; only its type matters to rebuilt code.
 public final class DyeColor {
     private DyeColor() {}
+    public static DyeColor[] values() { throw new UnsupportedOperationException(); }
 }

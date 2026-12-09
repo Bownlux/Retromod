@@ -72,9 +72,9 @@ public final class Legacy1201ClientMembers {
         part.render(pose, consumer, light, overlay, argb(alpha, red, green, blue));
     }
 
-    /** {@code screen.renderBackground(graphics)} from 1.20.1: the background, which no longer needs the mouse. */
+    /** {@code screen.renderBackground(graphics)} from 1.20.1: the host draws a screen's background before the screen, so this draws nothing more. */
     public static void renderBackground(Screen screen, GuiGraphicsExtractor graphics) {
-        screen.extractBackground(graphics, 0, 0, 0.0F);
+        // A second draw blurs twice, which the host refuses with "Can only blur once per frame".
     }
 
     /**

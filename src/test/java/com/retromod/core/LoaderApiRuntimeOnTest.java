@@ -84,9 +84,11 @@ class LoaderApiRuntimeOnTest {
         LoaderApiRuntime.ledgers(transformer).forEach(ledger -> declared.addAll(ledger.declared()));
         for (String line : changed) {
             // The embedded shim table names classes in dotted form.
+            // A constructor key shows in its table as the owner and the descriptor, without <init>.
             boolean owned = declared.stream().anyMatch(key -> (line.contains(key.owner())
                     || line.contains(key.owner().replace('/', '.')))
-                    && (key.name() == null || line.contains(key.name())));
+                    && (key.name() == null || line.contains(key.name())
+                            || "<init>".equals(key.name()) && line.contains(key.owner() + ", " + key.desc())));
             assertTrue(owned, "the runtime changed a key it did not declare: " + line);
         }
     }

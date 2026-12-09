@@ -6,9 +6,15 @@ package com.retromod.core;
 
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.lang.reflect.Method;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -72,6 +78,49 @@ class FabricLoaderFloorTest {
             assertEquals(">=0.19", loader(json.getBytes(StandardCharsets.UTF_8)), "the game's own translation");
         } finally {
             RetromodVersion.TARGET_MC_VERSION = saved;
+        }
+    }
+
+    @Test
+    void readsTheRunningLoaderThroughItsPublicTypes(@TempDir Path dir) throws Exception {
+        // Fabric Loader's own metadata class, V1ModMetadata, is package-private, so a lookup on it cannot be invoked. On a
+        // Fabric 1.21.11 server that left the offline cap of 0.17.3 in place, and Farmer's Delight lost its enum extensions.
+        Map<String, String> sources = Map.of(
+                "net/fabricmc/loader/api/FabricLoader.java", "package net.fabricmc.loader.api;\n"
+                        + "public interface FabricLoader {\n"
+                        + "    static FabricLoader getInstance() { return new net.fabricmc.loader.impl.Loader(); }\n"
+                        + "    java.util.Optional<ModContainer> getModContainer(String id);\n}",
+                "net/fabricmc/loader/api/ModContainer.java",
+                "package net.fabricmc.loader.api;\npublic interface ModContainer { net.fabricmc.loader.api.metadata.ModMetadata getMetadata(); }",
+                "net/fabricmc/loader/api/metadata/ModMetadata.java",
+                "package net.fabricmc.loader.api.metadata;\npublic interface ModMetadata { net.fabricmc.loader.api.Version getVersion(); }",
+                "net/fabricmc/loader/api/Version.java",
+                "package net.fabricmc.loader.api;\npublic interface Version { String getFriendlyString(); }",
+                "net/fabricmc/loader/impl/Loader.java", "package net.fabricmc.loader.impl;\n"
+                        + "import net.fabricmc.loader.api.*;\n"
+                        + "public final class Loader implements FabricLoader {\n"
+                        + "    public java.util.Optional<ModContainer> getModContainer(String id) {\n"
+                        + "        return id.equals(\"fabricloader\") ? java.util.Optional.of(new Container()) : java.util.Optional.empty();\n    }\n}\n"
+                        + "final class Container implements ModContainer {\n"
+                        + "    public net.fabricmc.loader.api.metadata.ModMetadata getMetadata() { return new V1Metadata(); }\n}\n"
+                        + "final class V1Metadata implements net.fabricmc.loader.api.metadata.ModMetadata {\n"
+                        + "    public Version getVersion() { return new LoaderVersion(); }\n}\n"
+                        + "final class LoaderVersion implements Version {\n"
+                        + "    public String getFriendlyString() { return \"0.19.5\"; }\n}");
+        Path src = Files.createDirectories(dir.resolve("src"));
+        for (Map.Entry<String, String> source : sources.entrySet()) {
+            Path file = src.resolve(source.getKey());
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, source.getValue());
+        }
+        Path classes = Files.createDirectories(dir.resolve("classes"));
+        List<String> args = new java.util.ArrayList<>(List.of("-d", classes.toString()));
+        for (String name : sources.keySet()) args.add(src.resolve(name).toString());
+        assertEquals(0, javax.tools.ToolProvider.getSystemJavaCompiler().run(null, null, null, args.toArray(String[]::new)));
+
+        try (URLClassLoader loader = new URLClassLoader(new java.net.URL[]{classes.toUri().toURL()},
+                ClassLoader.getPlatformClassLoader())) {
+            assertEquals("0.19.5", FabricMetadataCompat.runningFabricLoader(loader));
         }
     }
 

@@ -1,8 +1,8 @@
 # Retromod
 
-[![Minecraft 1.20-26.3](https://img.shields.io/badge/Minecraft-1.20--26.3-green.svg)](https://minecraft.net/)
+[![Minecraft 1.20-26.4](https://img.shields.io/badge/Minecraft-1.20--26.4-green.svg)](https://minecraft.net/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-1.4.0--snapshot.6-blueviolet.svg)](https://github.com/Bownlux/Retromod/releases)
+[![Version](https://img.shields.io/badge/Version-1.4.0--snapshot.7-blueviolet.svg)](https://github.com/Bownlux/Retromod/releases)
 [![Modrinth](https://img.shields.io/badge/Download-Modrinth-00AF5C.svg)](https://modrinth.com/mod/retromod)
 [![CurseForge](https://img.shields.io/badge/Download-CurseForge-F16436.svg)](https://www.curseforge.com/minecraft/mc-mods/retromod)
 
@@ -12,7 +12,7 @@ So I have adopted a new way to contribute to Retromod and it is where Retromod u
   goes to a pr to the snapshot branch is what I am calling it but it is a collection of these updates grouped in with each other and this is where it gets thoroughly checked and fixed by translating more test mods with it.
   After that a pr goes to the main branch with all these updates and hashed and a new version of Retromod gets released. Also from modrinth I have adopted their [contributing guidelines](https://github.com/Bownlux/Retromod/blob/main/docs/contributing.md) , please check it out! I hope this is not to confusing and if it is I will revert to the old way but I think this is a cleaner more professional way to use GitHub so for contributors, please do your pr's to the dev branch and not the main branch. This spoiler will be moved to the contributing guide soon.
   </details>
-Retromod runs older Minecraft mods on newer versions of the game, without waiting for the mod's author to update it. It works on Fabric, Quilt, and Forge for Minecraft 1.20 through 26.3, and on NeoForge 1.20.1 through 26.3. Mods built around their own renderer or deep loader internals, such as Create or OptiFine, still need a real port.
+Retromod runs older Minecraft mods on newer versions of the game, without waiting for the mod's author to update it. It works on Fabric and Quilt for Minecraft 1.20 through 26.4, on Forge 1.20 through 26.3, and on NeoForge 1.20.1 through 26.4. Mods built around their own renderer or deep loader internals, such as Create or OptiFine, still need a real port.
 
 Retromod translates with fixed rules and mapping tables, not AI. It updates a mod's names, mixins, and metadata for your Minecraft version, fills in removed APIs where it can, and reports anything it could not resolve. Everything runs on your computer with no network requests. AI tools helped build Retromod, but no AI runs when a mod is translated.
 
@@ -51,10 +51,10 @@ Retromod ships one jar per loader and Minecraft version.
 
 | Loader | Host Minecraft | Mods built for |
 |---|---|---|
-| Fabric | 1.20 through 26.3 | 1.14.4 and newer |
-| Quilt | 1.20 through 26.3, using the Fabric jar | 1.18.2 and newer |
+| Fabric | 1.20 through 26.4 | 1.14.4 and newer |
+| Quilt | 1.20 through 26.4, using the Fabric jar | 1.18.2 and newer |
 | Forge | 1.20 through 26.3 | 1.12.2 and newer |
-| NeoForge | 1.20.1 through 26.3 | 1.20.1 and newer |
+| NeoForge | 1.20.1 through 26.4 | 1.20.1 and newer |
 
 Content mods, libraries, and quality-of-life mods work best. Test each mod in game: the [compatibility database](https://bownlux.dev/retromod/compatdb/) lists reported results, and [Mods That Can't Be Translated](https://bownlux.dev/retromod/incompatible-mods) lists the known gaps.
 
@@ -63,7 +63,7 @@ Content mods, libraries, and quality-of-life mods work best. Test each mod in ga
 The standalone CLI runs the same transform core without launching Minecraft. Use it for servers, modpacks, CI, and compatibility checks.
 
 ```bash
-java -jar retromod-1.4.0-snapshot.6-cli.jar batch path/to/mods \
+java -jar retromod-1.4.0-snapshot.7-cli.jar batch path/to/mods \
   --aot --mc-jar path/to/minecraft-26.3-client.jar --verify
 ```
 
@@ -87,7 +87,7 @@ To build the jars you install in a game, run the release script. It also needs P
 bash build-all.sh
 ```
 
-It writes 71 loader jars to `dist/{Fabric,Forge,NeoForge}/<mc>/retromod-<version>+<mc>.jar` and the CLI to `dist/CLI/retromod-<version>-cli.jar`. A complete build also writes `dist/SHA256SUMS.txt` for all 72 artifacts. Test in game with these jars, not the raw `-all.jar`. That jar bundles its own ASM, which conflicts with the copy every loader already provides. See [Contributing](https://bownlux.dev/retromod/contributing) for tests and release steps.
+It writes 73 loader jars to `dist/{Fabric,Forge,NeoForge}/<mc>/retromod-<version>+<mc>.jar` and the CLI to `dist/CLI/retromod-<version>-cli.jar`. A complete build also writes `dist/SHA256SUMS.txt` for all 74 artifacts. Test in game with these jars, not the raw `-all.jar`. That jar bundles its own ASM, which conflicts with the copy every loader already provides. See [Contributing](https://bownlux.dev/retromod/contributing) for tests and release steps.
 
 ## 📜 License
 
@@ -105,5 +105,9 @@ Retromod builds on open-source work, and thanks the people who keep it open:
 - [SpongePowered Mixin](https://github.com/SpongePowered/Mixin) and [MixinExtras](https://github.com/LlamaLad7/MixinExtras)
 - [Sinytra Connector](https://github.com/Sinytra/Connector), parts of which Retromod adapts under the MIT License
 - [Gson](https://github.com/google/gson), [Guava](https://github.com/google/guava), and [SLF4J](https://www.slf4j.org/)
+
+## ⚡ Better With
+
+- [Hotwire](https://modrinth.com/mod/irenehotwire) on Fabric: after Retromod translates a mod, it offers to load it into the running game instead of restarting. Without Hotwire, translated mods load after one restart.
 
 [![wakatime](https://wakatime.com/badge/github/Bownlux/Retromod.svg)](https://wakatime.com/badge/github/Bownlux/Retromod)

@@ -8,6 +8,7 @@ import com.retromod.core.ClassResourceInspector;
 import com.retromod.core.RetromodTransformer;
 import com.retromod.core.RetromodVersion;
 import com.retromod.util.HostLibraryNames;
+import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
 import org.slf4j.Logger;
@@ -64,6 +65,9 @@ public final class LegacyVanillaGapsOlderHosts {
         registerData(m);
         registerClient(m);
         m.helpers().register(t);
+        // The gameplay, level, file and client call bridges 26.x registers from its class moves.
+        LegacyCarriedCallsOlderHosts.register(t, host);
+        LegacyLinkGapsBridge.register(t, host);
         // 1.21.2 dropped the carving step; the stand-in and the carver calls need the 26.x helpers this host keeps.
         String byKey = "(L" + GEN_BUILDER + ";Ljava/lang/Object;Lnet/minecraft/resources/ResourceKey;)L" + GEN_BUILDER + ";";
         String byHolder = "(L" + PLAIN_BUILDER + ";Ljava/lang/Object;Lnet/minecraft/core/Holder;)L" + PLAIN_BUILDER + ";";
@@ -332,6 +336,17 @@ public final class LegacyVanillaGapsOlderHosts {
             return false;
         }
 
+        /** Whether the helper keeps the method here, also in the copy the transformer holds when another pass registered it first. */
+        boolean keeps(String helper, String name, String desc) {
+            if (!helpers.has(helper, name, desc)) return false;
+            // The first registration of a class name ships, and another pass may have cut it for different names.
+            byte[] registered = t.getSyntheticClasses().get(helper);
+            if (registered == null) return true;
+            ClassNode shipped = new ClassNode();
+            new ClassReader(registered).accept(shipped, ClassReader.SKIP_CODE);
+            return shipped.methods.stream().anyMatch(m -> m.name.equals(name) && m.desc.equals(desc));
+        }
+
         /** Sends an instance call to the first helper that keeps a method for it, which takes the receiver first. */
         boolean receiver(String owner, String name, String desc, String firstWithout, String... helpers) {
             return redirect(owner, name, desc, "(L" + owner + ";" + desc.substring(1), firstWithout, false, helpers);
@@ -346,7 +361,7 @@ public final class LegacyVanillaGapsOlderHosts {
             redirect(owner, name, desc, desc, firstWithout, false, helpers);
         }
 
-        /** Sends the call to the first helper that keeps {@code name + helperDesc}, for mods built before {@code firstWithout}. */
+        /** Sends the call to the first helper that keeps {@code name + helperDesc}, for mods built before {@code firstWithout} when set. */
         boolean redirect(String owner, String name, String desc, String helperDesc, String firstWithout, boolean inherited,
                 String... helpers) {
             String helper = firstKeeping(owner, name, desc, helperDesc, helpers);
@@ -358,7 +373,8 @@ public final class LegacyVanillaGapsOlderHosts {
             } else {
                 t.registerMethodRedirect(owner, name, desc, helper, name, helperDesc, true);
             }
-            t.limitRedirectToModsBefore(owner, name, desc, firstWithout);
+            // A null version leaves the call to every mod, for a member only a sibling loader still has.
+            if (firstWithout != null) t.limitRedirectToModsBefore(owner, name, desc, firstWithout);
             return true;
         }
 
@@ -372,7 +388,7 @@ public final class LegacyVanillaGapsOlderHosts {
         private String firstKeeping(String owner, String name, String desc, String helperDesc, String... helpers) {
             if (!lacks(owner, name, desc)) return null;
             for (String helper : helpers) {
-                if (helpers().has(helper, name, helperDesc)) return helper;
+                if (keeps(helper, name, helperDesc)) return helper;
             }
             return null;
         }

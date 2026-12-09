@@ -8,4 +8,8 @@ public class DebugScreenEntryList {
     public boolean toggleStatus(Identifier id) { throw new UnsupportedOperationException(); }
     public void setOverlayVisible(boolean visible) { throw new UnsupportedOperationException(); }
     public boolean isOverlayVisible() { throw new UnsupportedOperationException(); }
+    // 26.4
+    public boolean isCurrentlyEnabled(net.minecraft.resources.ResourceKey<DebugScreenEntry> key) { throw new UnsupportedOperationException(); }
+    public boolean toggleStatus(net.minecraft.resources.ResourceKey<DebugScreenEntry> key) { throw new UnsupportedOperationException(); }
+    public void setStatus(net.minecraft.resources.ResourceKey<DebugScreenEntry> key, DebugScreenEntryStatus status) { throw new UnsupportedOperationException(); }
 }

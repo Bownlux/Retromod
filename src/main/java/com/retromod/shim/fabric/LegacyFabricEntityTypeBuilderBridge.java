@@ -11,10 +11,7 @@ import org.objectweb.asm.MethodVisitor;
 
 import static org.objectweb.asm.Opcodes.*;
 
-/**
- * Gives Fabric API's removed FabricEntityTypeBuilder calls their vanilla EntityType.Builder form, which the class
- * itself already becomes where Fabric API dropped it.
- */
+/** Keeps old FabricEntityTypeBuilder calls working: on Fabric API 26.1's own class, or on the vanilla builder where it is gone. */
 public final class LegacyFabricEntityTypeBuilderBridge {
 
     static final String OLD = "net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityTypeBuilder";
@@ -24,12 +21,33 @@ public final class LegacyFabricEntityTypeBuilderBridge {
     private static final String CATEGORY = "Lnet/minecraft/world/entity/MobCategory;";
     private static final String FACTORY = "Lnet/minecraft/world/entity/EntityType$EntityFactory;";
     private static final String DIMENSIONS = "net/minecraft/world/entity/EntityDimensions";
+    private static final String BUILD_BRIDGE = "com/retromod/polyfill/minecraft/RetroEntityTypeBuild";
+    /** The builder and its living and mob forms, which old calls may name as the owner. */
+    private static final String[] HOST_BUILDERS = {OLD, OLD + "$Living", OLD + "$Mob"};
+    /** The same owners and the vanilla builder they all become on the vanilla route. */
+    private static final String[] HOST_BUILDERS_AND_VANILLA = {OLD, OLD + "$Living", OLD + "$Mob", BUILDER};
+    static final String MOB_BUILDER = "com/retromod/polyfill/minecraft/RetroFabricMobBuilder";
+
+    /** How old builder calls reach the host. */
+    public enum Route {
+        /** The host's builder takes them as they are. */
+        KEEP,
+        /** Fabric API 26.1's own builder, which lost only the nameless build() and the spawnGroup name. */
+        HOST_CLASS,
+        /** Fabric API dropped the builder, so the class becomes the vanilla builder. */
+        VANILLA
+    }
 
     private LegacyFabricEntityTypeBuilderBridge() {}
 
-    /** Registers where the host's Fabric API no longer has the old builder, as the polyfill's redirect does. */
+    /** Registers the calls the host's route needs; the polyfill redirects the class only on the vanilla route. */
     public static void register(RetromodTransformer t) {
-        if (ClassResourceInspector.exists(OLD)) return;
+        Route route = route();
+        if (route == Route.KEEP) return;
+        if (route == Route.HOST_CLASS) {
+            registerHostClassRoute(t);
+            return;
+        }
         t.registerSyntheticClass(HELPER, generateHelper());
         String builder = "L" + BUILDER + ";";
         // The class redirect may reach a call before or after this lookup, so both owners are keyed.
@@ -38,6 +56,14 @@ public final class LegacyFabricEntityTypeBuilderBridge {
             t.registerMethodRedirect(owner, "create", "(" + CATEGORY + FACTORY + ")" + self, HELPER, "create", "(" + CATEGORY + FACTORY + ")" + builder);
             t.registerMethodRedirect(owner, "create", "(" + CATEGORY + ")" + self, HELPER, "create", "(" + CATEGORY + ")" + builder);
             t.registerMethodRedirect(owner, "create", "()" + self, HELPER, "create", "()" + builder);
+            // The living and mob builders start as a plain builder; what makes them living or mob is recorded until the build.
+            String living = owner.equals(OLD) ? "L" + OLD + "$Living;" : builder;
+            String mob = owner.equals(OLD) ? "L" + OLD + "$Mob;" : builder;
+            t.registerMethodRedirect(owner, "createLiving", "()" + living, HELPER, "create", "()" + builder);
+            t.registerMethodRedirect(owner, "createMob", "()" + mob, HELPER, "create", "()" + builder);
+        }
+        registerLivingAndMob(t);
+        for (String owner : HOST_BUILDERS_AND_VANILLA) {
             instance(t, owner, "dimensions", "(L" + DIMENSIONS + ";)");
             instance(t, owner, "trackRangeBlocks", "(I)");
             instance(t, owner, "trackable", "(II)");
@@ -50,6 +76,78 @@ public final class LegacyFabricEntityTypeBuilderBridge {
             rename(t, owner, "disableSaving", "noSave", "()");
             rename(t, owner, "spawnableFarFromPlayer", "canSpawnFarFromPlayer", "()");
             rename(t, owner, "requires", "requiredFeatures", "([Lnet/minecraft/world/flag/FeatureFlag;)");
+        }
+    }
+
+    /** The route for this host: Fabric API 26.1 kept the builder but not the nameless build() old mods call, and 26.2 dropped it. */
+    public static Route route() {
+        var builder = ClassResourceInspector.read(OLD);
+        if (builder == null) return Route.VANILLA;
+        // A host before 26.1 runs intermediary names, which neither bridge uses, so it keeps the class as it is.
+        if (com.retromod.core.RetromodVersion.compareMcVersions(com.retromod.core.RetromodVersion.TARGET_MC_VERSION, "26.1") < 0) {
+            return Route.KEEP;
+        }
+        boolean namelessBuild = builder.methods.stream().anyMatch(m -> m.name.equals("build") && m.desc.startsWith("()"));
+        return namelessBuild ? Route.KEEP : Route.HOST_CLASS;
+    }
+
+    /** The living and mob builders' own calls on the vanilla route. */
+    private static void registerLivingAndMob(RetromodTransformer t) {
+        com.retromod.shim.common.Common_1_21_11_to_26_1_ClassMoves.ensureSyntheticRegistered(t, MOB_BUILDER);
+        com.retromod.shim.common.Common_1_21_11_to_26_1_ClassMoves.ensureSyntheticRegistered(t, BUILD_BRIDGE);
+        // The vanilla builder takes its category and factory when created, so these calls are recorded with the
+        // default attributes and spawn placement, and the build bridge uses them all, as Fabric API's build did.
+        String bridge = "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
+        String predicate = "Lnet/minecraft/world/entity/SpawnPlacements$SpawnPredicate;";
+        String heightmap = "Lnet/minecraft/world/level/levelgen/Heightmap$Types;";
+        for (String owner : HOST_BUILDERS_AND_VANILLA) {
+            String self = "L" + owner + ";";
+            // 26.1 named the category setter mobCategory, which a mod built for 26.1 calls.
+            for (String name : new String[] {"spawnGroup", "mobCategory"}) {
+                t.registerMethodRedirect(owner, name, "(" + CATEGORY + ")" + self, MOB_BUILDER, "spawnGroup", bridge, true);
+            }
+            t.registerMethodRedirect(owner, "entityFactory", "(" + FACTORY + ")" + self, MOB_BUILDER, "entityFactory", bridge, true);
+            t.registerMethodRedirect(owner, "defaultAttributes", "(Ljava/util/function/Supplier;)" + self, MOB_BUILDER,
+                    "defaultAttributes", "(Ljava/lang/Object;Ljava/util/function/Supplier;)Ljava/lang/Object;", true);
+            // 1.20.4 and older named the placement type SpawnPlacements.Type, 1.20.5 SpawnPlacementType; 26.1 renamed the call.
+            for (String type : new String[] {"Lnet/minecraft/world/entity/SpawnPlacements$Type;",
+                    "Lnet/minecraft/world/entity/SpawnPlacementType;"}) {
+                for (String name : new String[] {"spawnRestriction", "spawnPlacement"}) {
+                    t.registerMethodRedirect(owner, name, "(" + type + heightmap + predicate + ")" + self, MOB_BUILDER,
+                            "spawnRestriction", "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", true);
+                }
+            }
+            // Both builds go to the bridge, the nameless one under the registered id. A mod built for 1.21.2 to 26.1 has
+            // only the keyed one. The class redirect gives the keyed one an alias on the vanilla owner too, which the
+            // bridge builds as it is when the builder recorded nothing.
+            if (!owner.equals(BUILDER)) {
+                t.registerMethodRedirect(owner, "build", "()Lnet/minecraft/world/entity/EntityType;", BUILD_BRIDGE, "buildOfficial",
+                        "(Ljava/lang/Object;)Ljava/lang/Object;");
+                t.registerMethodRedirect(owner, "build", "(Lnet/minecraft/resources/ResourceKey;)Lnet/minecraft/world/entity/EntityType;",
+                        BUILD_BRIDGE, "buildKeyed", "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;");
+            }
+        }
+    }
+
+    /** On Fabric API 26.1 the old builder, its living and mob forms included, stays; only two calls change. */
+    private static void registerHostClassRoute(RetromodTransformer t) {
+        com.retromod.shim.common.Common_1_21_11_to_26_1_ClassMoves.ensureSyntheticRegistered(t, BUILD_BRIDGE);
+        for (String owner : HOST_BUILDERS) {
+            // The nameless build() goes to the bridge, which builds under the id the type is registered under.
+            t.registerMethodRedirect(owner, "build", "()Lnet/minecraft/world/entity/EntityType;", BUILD_BRIDGE, "buildOfficial",
+                    "(Ljava/lang/Object;)Ljava/lang/Object;");
+            // 26.1 renamed spawnGroup to mobCategory.
+            String self = "L" + owner + ";";
+            t.registerMethodRedirect(owner, "spawnGroup", "(" + CATEGORY + ")" + self, owner, "mobCategory", "(" + CATEGORY + ")" + self);
+        }
+        // It also renamed the mob builder's spawnRestriction to spawnPlacement. 1.20.4 and older named the placement type
+        // SpawnPlacements.Type, which the class redirect may not have reached yet.
+        String mob = OLD + "$Mob";
+        String tail = "Lnet/minecraft/world/level/levelgen/Heightmap$Types;Lnet/minecraft/world/entity/SpawnPlacements$SpawnPredicate;)L"
+                + mob + ";";
+        String placement = "(Lnet/minecraft/world/entity/SpawnPlacementType;" + tail;
+        for (String type : new String[] {"Lnet/minecraft/world/entity/SpawnPlacements$Type;", "Lnet/minecraft/world/entity/SpawnPlacementType;"}) {
+            t.registerMethodRedirect(mob, "spawnRestriction", "(" + type + tail, mob, "spawnPlacement", placement);
         }
     }
 

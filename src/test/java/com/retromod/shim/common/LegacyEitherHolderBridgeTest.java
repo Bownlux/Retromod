@@ -41,6 +41,8 @@ import static org.objectweb.asm.Opcodes.*;
  * #271: Minepathy 1.1.1 gives its syringe a damage type with
  * {@code component(DataComponents.DAMAGE_TYPE, new EitherHolder<>(key))}, and 26.1 removed
  * {@code EitherHolder}, so the item class failed with {@code NoClassDefFoundError} on 26.2.
+ * #440: Envelope 0.8.2 builds its own seal components with {@code EitherHolder.codec} and
+ * {@code streamCodec}, which threw on 26.3, and gives its stamps a key-only default.
  */
 class LegacyEitherHolderBridgeTest {
 
@@ -50,6 +52,10 @@ class LegacyEitherHolderBridgeTest {
     private static final String HOLDER = "net/minecraft/core/Holder";
     private static final String KEY = "net/minecraft/resources/ResourceKey";
     private static final String JUKEBOX = "net/minecraft/world/item/JukeboxPlayable";
+    private static final String DATA_COMPONENTS = "net/minecraft/core/component/DataComponents";
+    private static final String CODEC = "com/mojang/serialization/Codec";
+    private static final String STREAM_CODEC = "net/minecraft/network/codec/StreamCodec";
+    private static final String EITHER = "com/mojang/datafixers/util/Either";
     private static final String MOD_ITEMS = "test/ModItems";
     private static final String PLAIN_ITEMS = "test/PlainItems";
 
@@ -87,7 +93,7 @@ class LegacyEitherHolderBridgeTest {
     void keyBecomesDelayedHolderComponent() throws Exception {
         Fixture fixture = fixture();
         Object properties = fixture.newInstance(PROPERTIES);
-        Object type = fixture.newInstance(COMPONENT_TYPE);
+        Object type = fixture.damageType();
         Object key = fixture.newKey("minepathy:syringe");
 
         Object returned = fixture.call("byKey", properties, type, key);
@@ -105,11 +111,89 @@ class LegacyEitherHolderBridgeTest {
         Object properties = fixture.newInstance(PROPERTIES);
         Object holder = fixture.newHolder("minecraft:generic");
 
-        fixture.call("byHolder", properties, fixture.newInstance(COMPONENT_TYPE), holder);
+        fixture.call("byHolder", properties, fixture.damageType(), holder);
 
         assertEquals(List.of("component"), fixture.calls(properties));
         assertSame(holder, fixture.field(properties, "lastValue"),
                 "26.1 types DAMAGE_TYPE as a plain Holder, so the wrapper must not reach it");
+    }
+
+    @Test
+    @DisplayName("A mod's own EitherHolder component keeps the stand-in, key or holder")
+    void modComponentKeepsTheStandIn() throws Exception {
+        Fixture fixture = fixture();
+        Object sealMaterial = fixture.newInstance(COMPONENT_TYPE);
+        Object key = fixture.newKey("envelope:wax");
+        Object properties = fixture.newInstance(PROPERTIES);
+
+        fixture.call("byKey", properties, sealMaterial, key);
+
+        assertEquals(List.of("component"), fixture.calls(properties),
+                "the mod's component reads and writes EitherHolder values, so it must get one");
+        Object stored = fixture.field(properties, "lastValue");
+        assertEquals(LegacyEitherHolderBridge.STAND_IN, stored.getClass().getName().replace('.', '/'));
+        assertSame(key, fixture.call("keyOf", stored), "the stand-in still names the key");
+    }
+
+    @Test
+    @DisplayName("EitherHolder.codec reads a holder, refuses a bare key as 1.21.x did, and writes back either side")
+    void codecIsRebuiltFromTheHostCodecs() throws Exception {
+        Fixture fixture = fixture();
+        Object registry = fixture.newKey("envelope:seal_material");
+        Object holders = fixture.type(CODEC).getMethod("named", String.class).invoke(null, "seal material holders");
+
+        Object codec = fixture.call("codecOf", registry, holders);
+
+        Object either = fixture.field(codec, "base");
+        assertSame(holders, fixture.field(either, "first"), "the mod's holder codec reads first");
+        Object keys = fixture.field(either, "second");
+        assertEquals("key codec of ResourceKey[envelope:seal_material]", fixture.field(keys, "base").toString());
+        Object readKey = fixture.mapping(keys, "to").apply(fixture.newKey("envelope:missing"));
+        assertNull(fixture.field(readKey, "value"), "1.21.x never read a bare key, so an unresolved id is an error");
+        assertTrue(fixture.field(readKey, "error").toString().contains("envelope:missing"), "the error names the id");
+        Object writtenKey = fixture.mapping(keys, "from").apply(fixture.newKey("envelope:wax"));
+        assertEquals("envelope:wax", fixture.field(fixture.field(writtenKey, "value"), "id"), "a key-only value still writes");
+        Object holder = fixture.newHolder("envelope:gold");
+        Object fromHolder = fixture.mapping(codec, "to").apply(fixture.either("left", holder));
+        Object fromKey = fixture.mapping(codec, "to").apply(fixture.either("right", fixture.newKey("envelope:wax")));
+        assertEquals(Optional.of(holder), fixture.call("holderOf", fromHolder));
+        assertEquals("envelope:wax", fixture.field(fixture.call("keyOf", fromKey), "id"));
+        Object written = fixture.mapping(codec, "from").apply(fromKey);
+        assertEquals(Optional.empty(), fixture.eitherSide(written, "left"), "a key-only value writes its key");
+    }
+
+    @Test
+    @DisplayName("EitherHolder.streamCodec sends either side through the host's either stream codec")
+    void streamCodecIsRebuiltFromTheHostCodecs() throws Exception {
+        Fixture fixture = fixture();
+        Object registry = fixture.newKey("envelope:seal_symbol");
+        Object holders = fixture.type(STREAM_CODEC).getMethod("named", String.class).invoke(null, "seal symbol holders");
+
+        Object codec = fixture.call("streamCodecOf", registry, holders);
+
+        Object either = fixture.field(codec, "base");
+        assertSame(holders, fixture.field(either, "first"));
+        assertEquals("key stream codec of ResourceKey[envelope:seal_symbol]", fixture.field(either, "second").toString());
+        Object holder = fixture.newHolder("envelope:anchor");
+        Object value = fixture.mapping(codec, "to").apply(fixture.either("left", holder));
+        assertEquals(Optional.of(holder), fixture.eitherSide(fixture.mapping(codec, "from").apply(value), "left"));
+    }
+
+    @Test
+    @DisplayName("The bridge adds the rebuilt codecs wherever it adds the stand-in")
+    void rebuiltCodecsTravelWithTheStandIn() {
+        LegacyEitherHolderBridge.register(transformer);
+        assertTrue(transformer.getSyntheticClasses().containsKey(LegacyEitherHolderBridge.CODECS),
+                "the stand-in's codec and streamCodec call the rebuilt class");
+        ClassNode standIn = new ClassNode();
+        new ClassReader(LegacyEitherHolderBridge.generateStandIn()).accept(standIn, 0);
+        for (MethodNode method : standIn.methods) {
+            for (AbstractInsnNode insn : method.instructions) {
+                assertFalse(insn instanceof org.objectweb.asm.tree.TypeInsnNode type
+                                && type.desc.equals("java/lang/UnsupportedOperationException"),
+                        method.name + " still throws instead of answering");
+            }
+        }
     }
 
     @Test
@@ -224,6 +308,8 @@ class LegacyEitherHolderBridgeTest {
         classes.put(MOD_ITEMS, transformer.transformClass(modItems(), MOD_ITEMS));
         classes.put(LegacyEitherHolderBridge.STAND_IN,
                 transformer.getSyntheticClasses().get(LegacyEitherHolderBridge.STAND_IN));
+        classes.put(LegacyEitherHolderBridge.CODECS,
+                transformer.getSyntheticClasses().get(LegacyEitherHolderBridge.CODECS));
         return new Fixture(new DefiningLoader(classes));
     }
 
@@ -261,6 +347,27 @@ class LegacyEitherHolderBridgeTest {
             method(cw, "oldJukeboxFromHolder", "(L" + HOLDER + ";)Ljava/lang/Object;", m -> oldJukebox(m, HOLDER));
             method(cw, "bareKeyOfKey", "(L" + KEY + ";)Ljava/lang/Object;", m -> bareKey(m, KEY));
             method(cw, "bareKeyOfHolder", "(L" + HOLDER + ";)Ljava/lang/Object;", m -> bareKey(m, HOLDER));
+            method(cw, "keyOf", "(Ljava/lang/Object;)Ljava/lang/Object;", m -> {
+                m.visitVarInsn(ALOAD, 0);
+                m.visitTypeInsn(CHECKCAST, EITHER_HOLDER);
+                m.visitMethodInsn(INVOKEVIRTUAL, EITHER_HOLDER, "key", "()L" + KEY + ";", false);
+            });
+            method(cw, "holderOf", "(Ljava/lang/Object;)Ljava/lang/Object;", m -> {
+                m.visitVarInsn(ALOAD, 0);
+                m.visitTypeInsn(CHECKCAST, EITHER_HOLDER);
+                m.visitMethodInsn(INVOKEVIRTUAL, EITHER_HOLDER, "holder", "()Ljava/util/Optional;", false);
+            });
+            method(cw, "codecOf", "(L" + KEY + ";L" + CODEC + ";)Ljava/lang/Object;", m -> {
+                m.visitVarInsn(ALOAD, 0);
+                m.visitVarInsn(ALOAD, 1);
+                m.visitMethodInsn(INVOKESTATIC, EITHER_HOLDER, "codec", "(L" + KEY + ";L" + CODEC + ";)L" + CODEC + ";", false);
+            });
+            method(cw, "streamCodecOf", "(L" + KEY + ";L" + STREAM_CODEC + ";)Ljava/lang/Object;", m -> {
+                m.visitVarInsn(ALOAD, 0);
+                m.visitVarInsn(ALOAD, 1);
+                m.visitMethodInsn(INVOKESTATIC, EITHER_HOLDER, "streamCodec",
+                        "(L" + KEY + ";L" + STREAM_CODEC + ";)L" + STREAM_CODEC + ";", false);
+            });
             method(cw, "songKey", "(L" + JUKEBOX + ";)Ljava/lang/Object;", m -> {
                 m.visitVarInsn(ALOAD, 0);
                 m.visitMethodInsn(INVOKEVIRTUAL, JUKEBOX, "song", "()" + eitherHolder, false);
@@ -342,13 +449,25 @@ class LegacyEitherHolderBridgeTest {
 
     /** The test's fake host classes, renamed into the Minecraft packages the bridge names. */
     private Map<String, byte[]> fakeHost() throws IOException {
-        Map<String, String> renames = Map.of(
-                internal(FakeKey.class), KEY,
-                internal(FakeHolder.class), HOLDER,
-                internal(FakeDirectHolder.class), "test/DirectHolder",
-                internal(FakeComponentType.class), COMPONENT_TYPE,
-                internal(FakeProperties.class), PROPERTIES,
-                internal(FakeJukeboxPlayable.class), JUKEBOX);
+        Map<String, String> renames = Map.ofEntries(
+                Map.entry(internal(FakeKey.class), KEY),
+                Map.entry(internal(FakeHolder.class), HOLDER),
+                Map.entry(internal(FakeDirectHolder.class), "test/DirectHolder"),
+                Map.entry(internal(FakeComponentType.class), COMPONENT_TYPE),
+                Map.entry(internal(FakeDataComponents.class), DATA_COMPONENTS),
+                Map.entry(internal(FakeProperties.class), PROPERTIES),
+                Map.entry(internal(FakeJukeboxPlayable.class), JUKEBOX),
+                Map.entry(internal(FakeEither.class), EITHER),
+                Map.entry(internal(FakeEither.Left.class), EITHER + "$Left"),
+                Map.entry(internal(FakeEither.Right.class), EITHER + "$Right"),
+                Map.entry(internal(FakeCodec.class), CODEC),
+                Map.entry(internal(FakeStreamCodec.class), STREAM_CODEC),
+                Map.entry(internal(FakeByteBufCodecs.class), "net/minecraft/network/codec/ByteBufCodecs"),
+                Map.entry(internal(Named.class), "test/Named"),
+                Map.entry(internal(Paired.class), "test/Paired"),
+                Map.entry(internal(Mapped.class), "test/Mapped"),
+                Map.entry(internal(FakeDataResult.class), "com/mojang/serialization/DataResult"),
+                Map.entry(internal(Result.class), "test/Result"));
         Map<String, byte[]> classes = new HashMap<>();
         for (Map.Entry<String, String> rename : renames.entrySet()) {
             try (InputStream in = getClass().getClassLoader().getResourceAsStream(rename.getKey() + ".class")) {
@@ -371,6 +490,14 @@ class LegacyEitherHolderBridgeTest {
 
         public FakeKey(String id) {
             this.id = id;
+        }
+
+        public static FakeCodec codec(FakeKey registry) {
+            return FakeCodec.named("key codec of " + registry);
+        }
+
+        public static FakeStreamCodec streamCodec(FakeKey registry) {
+            return FakeStreamCodec.named("key stream codec of " + registry);
         }
 
         @Override
@@ -400,6 +527,161 @@ class LegacyEitherHolderBridgeTest {
 
     /** Becomes {@code DataComponentType}. */
     public static final class FakeComponentType {
+    }
+
+    /** Becomes {@code DataComponents}, with the three components 26.1 typed as a plain {@code Holder}. */
+    public static final class FakeDataComponents {
+        public static final FakeComponentType DAMAGE_TYPE = new FakeComponentType();
+        public static final FakeComponentType CHICKEN_VARIANT = new FakeComponentType();
+        public static final FakeComponentType ZOMBIE_NAUTILUS_VARIANT = new FakeComponentType();
+    }
+
+    /** Becomes DataFixerUpper's {@code Either}, with the members the stand-in calls. */
+    public abstract static class FakeEither {
+        public abstract Optional<Object> left();
+
+        public abstract Optional<Object> right();
+
+        public static FakeEither left(Object value) {
+            return new Left(value);
+        }
+
+        public static FakeEither right(Object value) {
+            return new Right(value);
+        }
+
+        public static final class Left extends FakeEither {
+            private final Object value;
+
+            public Left(Object value) {
+                this.value = value;
+            }
+
+            @Override
+            public Optional<Object> left() {
+                return Optional.of(value);
+            }
+
+            @Override
+            public Optional<Object> right() {
+                return Optional.empty();
+            }
+        }
+
+        public static final class Right extends FakeEither {
+            private final Object value;
+
+            public Right(Object value) {
+                this.value = value;
+            }
+
+            @Override
+            public Optional<Object> left() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<Object> right() {
+                return Optional.of(value);
+            }
+        }
+    }
+
+    /** Becomes {@code Codec}: either and xmap record what they were built from. */
+    public interface FakeCodec {
+        static FakeCodec named(String name) {
+            return new Named(name);
+        }
+
+        static FakeCodec either(FakeCodec first, FakeCodec second) {
+            return new Paired(first, second);
+        }
+
+        default FakeCodec xmap(java.util.function.Function<Object, Object> to, java.util.function.Function<Object, Object> from) {
+            return new Mapped(this, to, from);
+        }
+
+        default FakeCodec flatXmap(java.util.function.Function<Object, Object> to, java.util.function.Function<Object, Object> from) {
+            return new Mapped(this, to, from);
+        }
+    }
+
+    /** Becomes {@code DataResult}: a value or an error message. */
+    public interface FakeDataResult {
+        static FakeDataResult success(Object value) {
+            return new Result(value, null);
+        }
+
+        static FakeDataResult error(java.util.function.Supplier<String> message) {
+            return new Result(null, message.get());
+        }
+    }
+
+    /** A read or write result. */
+    public static final class Result implements FakeDataResult {
+        public final Object value;
+        public final String error;
+
+        public Result(Object value, String error) {
+            this.value = value;
+            this.error = error;
+        }
+    }
+
+    /** Becomes {@code StreamCodec}, shaped like the fake {@code Codec}. */
+    public interface FakeStreamCodec {
+        static FakeStreamCodec named(String name) {
+            return new Named(name);
+        }
+
+        default FakeStreamCodec map(java.util.function.Function<Object, Object> to, java.util.function.Function<Object, Object> from) {
+            return new Mapped(this, to, from);
+        }
+    }
+
+    /** Becomes {@code ByteBufCodecs}. */
+    public interface FakeByteBufCodecs {
+        static FakeStreamCodec either(FakeStreamCodec first, FakeStreamCodec second) {
+            return new Paired(first, second);
+        }
+    }
+
+    /** A codec that only has a name. */
+    public static final class Named implements FakeCodec, FakeStreamCodec {
+        private final String name;
+
+        public Named(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
+    /** An either codec of two sides. */
+    public static final class Paired implements FakeCodec, FakeStreamCodec {
+        public final Object first;
+        public final Object second;
+
+        public Paired(Object first, Object second) {
+            this.first = first;
+            this.second = second;
+        }
+    }
+
+    /** A codec mapped onto another type. */
+    public static final class Mapped implements FakeCodec, FakeStreamCodec {
+        public final Object base;
+        public final java.util.function.Function<Object, Object> to;
+        public final java.util.function.Function<Object, Object> from;
+
+        public Mapped(Object base, java.util.function.Function<Object, Object> to, java.util.function.Function<Object, Object> from) {
+            this.base = base;
+            this.to = to;
+            this.from = from;
+        }
     }
 
     /** Becomes {@code Item.Properties}, recording which builder method received the value. */
@@ -484,6 +766,23 @@ class LegacyEitherHolderBridgeTest {
 
         Object field(Object owner, String name) throws Exception {
             return owner.getClass().getField(name).get(owner);
+        }
+
+        Object damageType() throws Exception {
+            return type(DATA_COMPONENTS).getField("DAMAGE_TYPE").get(null);
+        }
+
+        Object either(String side, Object value) throws Exception {
+            return type(EITHER).getMethod(side, Object.class).invoke(null, value);
+        }
+
+        Object eitherSide(Object either, String side) throws Exception {
+            return type(EITHER).getMethod(side).invoke(either);
+        }
+
+        @SuppressWarnings("unchecked")
+        java.util.function.Function<Object, Object> mapping(Object mapped, String direction) throws Exception {
+            return (java.util.function.Function<Object, Object>) field(mapped, direction);
         }
 
         @SuppressWarnings("unchecked")

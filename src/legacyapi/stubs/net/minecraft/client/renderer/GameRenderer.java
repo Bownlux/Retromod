@@ -11,4 +11,7 @@ public class GameRenderer {
     public Camera mainCamera() { throw new UnsupportedOperationException(); }
 
     public GameRenderState gameRenderState() { throw new UnsupportedOperationException(); }
+    public com.mojang.blaze3d.platform.Lighting lighting() { throw new UnsupportedOperationException(); }
+    // 1.21.11 and 26.1 name it this way.
+    public com.mojang.blaze3d.platform.Lighting getLighting() { throw new UnsupportedOperationException(); }
 }

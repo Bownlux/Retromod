@@ -104,9 +104,12 @@ public final class LegacySynchedDataBridge {
         new ClassReader(classBytes).accept(node, 0);
         boolean changed = false;
         List<MethodNode> bridges = new ArrayList<>();
+        // A class that already overrides the builder form keeps it; a second copy would be a duplicate method.
+        boolean hasBuilderOverride = node.methods.stream()
+                .anyMatch(m -> m.name.equals(DEFINE) && m.desc.equals("(" + L_BUILDER + ")V"));
         for (MethodNode method : node.methods) {
             changed |= retargetSuperCalls(method);
-            if (isLegacyOverride(node, method)) {
+            if (!hasBuilderOverride && isLegacyOverride(node, method)) {
                 method.name = LEGACY_BODY;
                 method.access = (method.access & ~(Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED))
                         | Opcodes.ACC_PRIVATE;
@@ -131,6 +134,8 @@ public final class LegacySynchedDataBridge {
                 || owner.superName == null || owner.superName.equals("java/lang/Object")) {
             return false;
         }
+        // An empty override of Entity's own abstract method defined nothing, so the builder overload does nothing too.
+        if (owner.superName.equals(ENTITY) && LegacyValueIoOverrideAdapter.isEmpty(method)) return true;
         for (AbstractInsnNode insn : method.instructions.toArray()) {
             if (insn instanceof MethodInsnNode call && ((call.name.equals("define")
                     && call.owner.equals(HELPER)) || (call.name.equals(DEFINE)

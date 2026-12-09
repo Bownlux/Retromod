@@ -27,13 +27,21 @@ public final class Test92GeckoLibBone implements Test {
 
     @Override
     public TestResult run() {
-        // A 1.20.1 model calls setRotX on the interface; on GeckoLib 4.5 and newer that is a class call.
         try {
+            return Bone.turn();
+        } catch (Throwable t) {
+            return TestResult.fail(t.getClass().getSimpleName() + ": " + t.getMessage());
+        }
+    }
+
+    // The GeckoLib types live here, so loading this case to ask applies() never needs GeckoLib: the verifier
+    // loads CoreGeoBone to check the bone's type, and without GeckoLib that failed before applies() could answer.
+    private static final class Bone {
+        static TestResult turn() {
+            // A 1.20.1 model calls setRotX on the interface; on GeckoLib 4.5 and newer that is a class call.
             CoreGeoBone bone = new GeoBone(null, "head", false, 0.0, false, false);
             bone.setRotX(0.5F);
             return bone.getRotX() == 0.5F ? TestResult.success() : TestResult.fail("the bone turned to " + bone.getRotX());
-        } catch (Throwable t) {
-            return TestResult.fail(t.getClass().getSimpleName() + ": " + t.getMessage());
         }
     }
 }

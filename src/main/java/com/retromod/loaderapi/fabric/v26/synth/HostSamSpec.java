@@ -34,12 +34,20 @@ import java.util.Set;
  * @param bridgeName  internal name of the per-mod bridge interface
  * @param typedCall   the static helper a call to the old method goes to, receiver first, or null
  *                    when the host method takes the old arguments in order
+ * @param result      the static method that turns the old result into the host's, or null when it is the same type
  */
 public record HostSamSpec(List<String> oldNames, String hostName, String oldSam, String oldDesc,
-        String hostSam, String hostDesc, List<Arg> args, String bridgeName, Target typedCall) {
+        String hostSam, String hostDesc, List<Arg> args, String bridgeName, Target typedCall,
+        SamBridgeSpec.Converter result) {
 
     /** A static method, as {@code owner.name(desc)}. */
     public record Target(String owner, String name, String desc) {}
+
+    /** A spec whose old result is the host's. */
+    public HostSamSpec(List<String> oldNames, String hostName, String oldSam, String oldDesc, String hostSam,
+            String hostDesc, List<Arg> args, String bridgeName, Target typedCall) {
+        this(oldNames, hostName, oldSam, oldDesc, hostSam, hostDesc, args, bridgeName, typedCall, null);
+    }
 
     public HostSamSpec {
         oldNames = List.copyOf(oldNames);
@@ -69,7 +77,7 @@ public record HostSamSpec(List<String> oldNames, String hostName, String oldSam,
     /** The per-mod bridge interface: the old method stays abstract and the host method calls it. */
     public byte[] generateBridge() {
         return new SamBridgeSpec(bridgeName, List.of(hostName), oldSam, oldDesc, hostSam, hostDesc,
-                args, SamBridgeSpec.Result.SAME).generate();
+                args, result == null ? SamBridgeSpec.Result.SAME : SamBridgeSpec.Result.CONVERTED, result).generate();
     }
 
     /**
@@ -141,9 +149,12 @@ public record HostSamSpec(List<String> oldNames, String hostName, String oldSam,
             }
         }
 
-        // Each class gets its own host method, which wins over two jars' bridge defaults.
-        transformer.registerImplementedMethodBridge(bridgeName, hostSam, hostDesc, oldSam, oldDesc,
-                sameShape() ? null : sources());
+        // Each class gets its own host method, which wins over two jars' bridge defaults. A converted result has
+        // no such method yet, so its classes take the bridge's default.
+        if (result == null) {
+            transformer.registerImplementedMethodBridge(bridgeName, hostSam, hostDesc, oldSam, oldDesc,
+                    sameShape() ? null : sources());
+        }
     }
 
     /** For each old parameter, the index of the host parameter passed to it. */

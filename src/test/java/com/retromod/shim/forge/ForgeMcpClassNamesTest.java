@@ -22,14 +22,18 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
@@ -41,7 +45,8 @@ import org.objectweb.asm.tree.MethodInsnNode;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Forge mods for 1.14 to 1.16.5 name Minecraft classes by MCP names, which 26.x hosts know under Mojang's. */
+/** Forge mods for 1.14 to 1.16.5 name Minecraft classes by MCP names, which hosts from 1.17 know under Mojang's. */
+@Timeout(60)
 class ForgeMcpClassNamesTest {
 
     private static final String ZOMBIE = "net/minecraft/entity/monster/ZombieEntity";
@@ -52,6 +57,10 @@ class ForgeMcpClassNamesTest {
     private static final String HOST_NAME_OF_ANOTHER_CLASS = "net/minecraft/client/particle/RisingParticle";
     // MultiBufferSource is a host class on 26.1 only; later hosts send it to Retromod's own rebuild.
     private static final String UNTIL_26_2 = "net/minecraft/client/renderer/IRenderTypeBuffer";
+    // An MCP class Mojang renamed twice between 1.17 and 1.21, and moved once more.
+    private static final String KEY_LIST = "net/minecraft/client/gui/widget/list/KeyBindingList";
+    private static final String SCREENS = "net/minecraft/client/gui/screens/";
+    private static final String TEXT = "net/minecraft/util/text/";
     // A 1.14 to 1.16.5 interface whose name 1.12.2 also used; 26.x has it as the abstract class RenderLayer.
     private static final String LAYER_RENDERER = "net/minecraft/client/renderer/entity/layers/LayerRenderer";
 
@@ -70,20 +79,40 @@ class ForgeMcpClassNamesTest {
         transformer.clearRedirectsForTesting();
     }
 
+    // Cow and AbstractCow, HorseModel and AbstractEquineModel: the chain and the intermediary id disagree.
+    private static final List<String> SPLITS = List.of("net/minecraft/entity/passive/CowEntity",
+            "net/minecraft/client/renderer/entity/model/HorseModel", "net/minecraft/data/loot/BlockLootTables",
+            "net/minecraft/data/loot/EntityLootTables", "net/minecraft/util/text/filter/ChatFilterClient",
+            "net/minecraft/world/gen/feature/structure/StructureFeatures");
+    private static final Path SKIP = Path.of("scripts", "mcp-class-names-hosts-skip.tsv");
+    private static final Path CARRIED = Path.of("scripts", "mcp-class-names-hosts-carried.tsv");
+
     @Test
     @DisplayName("names Mojang split in two are left out, while a text component follows the chain's bridge")
     void splitsAreLeftOut() {
         Set<String> names = new HashSet<>();
         for (McpClassName row : Forge_1_16_5_to_1_17.mcpClassNames()) names.add(row.mcpName());
-        // Cow and AbstractCow, HorseModel and AbstractEquineModel: the chain and the intermediary id disagree.
-        for (String split : List.of("net/minecraft/entity/passive/CowEntity",
-                "net/minecraft/client/renderer/entity/model/HorseModel", "net/minecraft/data/loot/BlockLootTables",
-                "net/minecraft/data/loot/EntityLootTables", "net/minecraft/util/text/filter/ChatFilterClient",
-                "net/minecraft/world/gen/feature/structure/StructureFeatures")) {
+        for (String split : SPLITS) {
             assertFalse(names.contains(split), split + " is a split, not a rename");
         }
         assertTrue(names.contains("net/minecraft/util/text/StringTextComponent"),
                 "the id's contents record left the Component hierarchy, so the chain's bridge wins");
+    }
+
+    @Test
+    @DisplayName("the skip list holds no name the 26.x table maps, and every split that table leaves out")
+    void skipListMatchesThe26xTable() throws Exception {
+        Set<String> skip = new HashSet<>();
+        for (String line : Files.readAllLines(SKIP)) {
+            if (!line.isBlank() && !line.startsWith("#")) skip.add(line.trim());
+        }
+        List<String> mapped = new ArrayList<>();
+        for (McpClassName row : Forge_1_16_5_to_1_17.mcpClassNames()) {
+            if (skip.contains(row.mcpName())) mapped.add(row.mcpName());
+        }
+        assertEquals(List.of(), mapped, "the 26.x table maps these, so they are not names it left out as more than one "
+                + "class: remove them from " + SKIP + " and regenerate forge-mcp-class-names-hosts.tsv");
+        for (String split : SPLITS) assertTrue(skip.contains(split), SKIP + " should list the split " + split);
     }
 
     @Test
@@ -151,9 +180,9 @@ class ForgeMcpClassNamesTest {
     }
 
     @ParameterizedTest(name = "host {0}: MCP names {1}, IRenderTypeBuffer {2}")
-    @CsvSource({"1.20.1, false, false", "1.21.11, false, false", "26.1.2, true, true", "26.2, true, false",
-            "26.3, true, false"})
-    @DisplayName("the table loads on 26.x hosts, and a row stops at the first host its class is gone from")
+    @CsvSource({"1.16.5, false, false", "1.17, true, true", "1.20.1, true, true", "1.21.11, true, true",
+            "26.1.2, true, true", "26.2, true, false", "26.3, true, false"})
+    @DisplayName("the table loads on hosts from 1.17, and a 26.x row stops at the first host its class is gone from")
     void hostGates(String host, boolean loads, boolean bufferRow) {
         onHost(host);
         int registered = Forge_1_16_5_to_1_17.loadMcpClassNames(transformer);
@@ -175,26 +204,243 @@ class ForgeMcpClassNamesTest {
                 "the 1.14 limit belongs to the table's rows, not to another shim's redirect");
     }
 
-    @ParameterizedTest(name = "{0} {1}")
-    @CsvSource({"neoforge, 26.3", "forge, 26.3", "forge, 26.2", "neoforge, 26.1.2", "forge, 26.1.2"})
-    @DisplayName("in the game every row keeps the table's target, so no later shim inherits its limits")
-    void gameRegistrationKeepsEveryRow(String loader, String host) throws Exception {
+    @ParameterizedTest(name = "{0} {1}: {2} -> {3}")
+    @CsvSource({
+            // Forge 1.17 to 1.20.4 and NeoForge 1.20.1 run SRG member names; class names are Mojang's on all of them.
+            "forge, 1.17.1, " + KEY_LIST + ", " + SCREENS + "controls/ControlList",
+            "forge, 1.18.2, " + KEY_LIST + ", " + SCREENS + "controls/KeyBindsList",
+            "forge, 1.19.2, " + ZOMBIE + ", net/minecraft/world/entity/monster/Zombie",
+            "forge, 1.20.1, " + TEXT + "TranslationTextComponent, net/minecraft/network/chat/TranslatableComponent",
+            "neoforge, 1.20.1, " + LIVE_NAME + ", " + LIVE_NAME,
+            "neoforge, 1.20.2, " + LIVE_NAME + ", net/minecraft/advancements/AdvancementTree",
+            "forge, 1.21.1, " + KEY_LIST + ", " + SCREENS + "options/controls/KeyBindsList",
+            "neoforge, 1.21.11, " + ZOMBIE + ", " + HOST_ZOMBIE,
+            "neoforge, 26.3, " + ZOMBIE + ", " + HOST_ZOMBIE})
+    @DisplayName("each host from 1.17 takes the name the class has there, and keeps a name it has itself")
+    void olderHostsTakeTheirOwnNames(String loader, String host, String mcpName, String expected) {
         onHost(host);
         McReflect.setForceForge(loader.equals("forge"));
         McReflect.setForceNeoForge(loader.equals("neoforge"));
-        String entryPoint = loader.equals("forge") ? "RetromodForge" : "RetromodNeoForge";
-        Method register = Class.forName("com.retromod.core." + entryPoint)
-                .getDeclaredMethod("registerTransformRedirects", RetromodTransformer.class);
-        register.setAccessible(true);
-        register.invoke(null, transformer);
+        Forge_1_16_5_to_1_17.loadMcpClassNames(transformer);
 
+        transformer.setModSourceVersion("1.16.5");
+        assertEquals(expected, transformer.classRedirectForCurrentMod(mcpName));
+    }
+
+    private static final String POTION = "net/minecraft/potion/Potion";
+    private static final String EFFECT = "net/minecraft/world/effect/MobEffect";
+    private static final String HOST_POTION = "net/minecraft/world/item/alchemy/Potion";
+    private static final String BIT_ARRAY = "net/minecraft/util/BitArray";
+    private static final String BIT_STORAGE = "net/minecraft/util/SimpleBitStorage";
+
+    // What MCP's Potion becomes for a mod of each version ('' is unknown), on the hosts that check it.
+    private static final Map<String, List<String>> POTION_CASES = Map.of(
+            // 1.13.2's MCP still named the effect Potion; 1.14 gave the name to the potion. An unknown version gets
+            // the 1.12.2 meaning, as with every other name of the 1.12.2 tables.
+            "forge 1.20.1", List.of("1.12.2=" + EFFECT, "1.13.2=" + EFFECT, "1.14.4=" + HOST_POTION,
+                    "1.16.5=" + HOST_POTION, "=" + EFFECT),
+            "neoforge 1.21.1", List.of("1.12.2=" + EFFECT, "1.16.5=" + HOST_POTION),
+            // No 1.12.2 table loads on 1.21.2 to 1.21.11, so only the host table's row for mods from 1.14 applies.
+            "forge 1.21.4", List.of("1.16.5=" + HOST_POTION),
+            "neoforge 1.21.11", List.of("1.16.5=" + HOST_POTION, "1.12.2=" + POTION),
+            "forge 26.2", List.of("1.16.5=" + HOST_POTION),
+            "neoforge 26.3", List.of("1.12.2=" + EFFECT, "1.15.2=" + HOST_POTION, "=" + EFFECT));
+
+    // Registering every shim as the game does is the slow part, so each host and loader does it once for all checks.
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({"neoforge, 26.3", "forge, 26.3", "forge, 26.2", "neoforge, 26.1.2", "forge, 26.1.2",
+            "forge, 1.20.1", "neoforge, 1.20.1", "neoforge, 1.21.1", "forge, 1.21.4", "forge, 1.21.11",
+            "neoforge, 1.21.11"})
+    @DisplayName("in the game every row keeps its target, Block moves, Potion follows the mod version, BitArray is one class")
+    void gameRegistration(String loader, String host) throws Exception {
+        onHost(host);
+        McReflect.setForceForge(loader.equals("forge"));
+        McReflect.setForceNeoForge(loader.equals("neoforge"));
+        registerAsTheGame(loader);
+
+        assertAll(() -> everyRowKeepsItsTarget(loader, host), this::namesSharedWith1122Move,
+                () -> potionFollowsTheModVersion(loader, host), () -> bitArrayIsOneClass(host));
+    }
+
+    /** No later shim replaced or took a row first, so none inherits its limits. */
+    private void everyRowKeepsItsTarget(String loader, String host) {
+        boolean newHost = RetromodVersion.isUnobfuscatedTarget(host);
         List<String> changed = new ArrayList<>();
         for (McpClassName row : Forge_1_16_5_to_1_17.mcpClassNames()) {
-            if (!row.untilHost().equals("*") && !RetromodVersion.mcVersionExceeds(row.untilHost(), host)) continue;
+            boolean pastLastHost = !row.untilHost().equals("*")
+                    && !RetromodVersion.mcVersionExceeds(row.untilHost(), host);
+            if (newHost && pastLastHost) continue;
+            String expected = newHost ? row.target() : Forge_1_16_5_to_1_17.olderHostTarget(row.mcpName(), host);
+            if (expected == null) continue;
             String registered = transformer.getClassRedirects().get(row.mcpName());
-            if (!row.target().equals(registered)) changed.add(row.mcpName() + " -> " + registered);
+            if (!expected.equals(registered)) changed.add(row.mcpName() + " -> " + registered);
+        }
+        // The rows the 26.x table leaves out, such as names MCP kept from 1.12.2, which the 1.12.2 table maps up to 1.21.1.
+        if (!newHost) {
+            for (Forge_1_16_5_to_1_17.HostRow row : Forge_1_16_5_to_1_17.rowsOutside26xTable()) {
+                String expected = row.target(host, loader);
+                if (expected == null) continue;
+                String registered = transformer.getClassRedirects().get(row.mcpName());
+                if (!expected.equals(registered)) changed.add(row.mcpName() + " -> " + registered);
+            }
         }
         assertEquals(List.of(), changed, "rows another registration replaced or took first");
+    }
+
+    /** A 1.16.5 mod's Block and PlayerEntity, names MCP kept from 1.12.2, move on every host. */
+    private void namesSharedWith1122Move() {
+        // The 1.12.2 table maps them on hosts up to 1.21.1 and on 26.x, and the host table's rows on 1.21.2 to 1.21.11.
+        transformer.setModSourceVersion("1.16.5");
+        assertEquals("net/minecraft/world/level/block/Block", transformer.classRedirectForCurrentMod("net/minecraft/block/Block"));
+        assertEquals("net/minecraft/world/entity/player/Player",
+                transformer.classRedirectForCurrentMod("net/minecraft/entity/player/PlayerEntity"));
+    }
+
+    /** MCP's Potion is the effect in a mod before 1.14 and the potion in one from 1.14. */
+    private void potionFollowsTheModVersion(String loader, String host) {
+        for (String check : POTION_CASES.getOrDefault(loader + " " + host, List.of())) {
+            String source = check.substring(0, check.indexOf('='));
+            String expected = check.substring(check.indexOf('=') + 1);
+            transformer.setModSourceVersion(source.isEmpty() ? null : source);
+            assertEquals(expected, transformer.classRedirectForCurrentMod(POTION), "a mod for '" + source + "'");
+            assertEquals(expected, transformer.getClassRedirectsForCurrentMod().getOrDefault(POTION, POTION),
+                    "passes that read redirects outside the remapper agree, for a mod for '" + source + "'");
+        }
+    }
+
+    /** BitArray, which mods construct, becomes SimpleBitStorage for 1.12.2 and 1.16.5 mods alike. */
+    private void bitArrayIsOneClass(String host) {
+        transformer.setModSourceVersion("1.16.5");
+        assertEquals(BIT_STORAGE, transformer.classRedirectForCurrentMod(BIT_ARRAY));
+        // 1.21.2 to 1.21.11 load no 1.12.2 table, so a 1.12.2 mod keeps the name there.
+        boolean table1122 = !RetromodVersion.mcVersionExceeds(host, "1.21.1") || RetromodVersion.isUnobfuscatedTarget(host);
+        transformer.setModSourceVersion("1.12.2");
+        assertEquals(table1122 ? BIT_STORAGE : BIT_ARRAY, transformer.classRedirectForCurrentMod(BIT_ARRAY), "a 1.12.2 mod");
+    }
+
+    @ParameterizedTest(name = "a mod for {0}")
+    @CsvSource({"1.12.2, " + EFFECT, "1.16.5, " + HOST_POTION})
+    @DisplayName("a 1.16.5 mod's potion calls and descriptors land on the potion class, a 1.12.2 mod's on the effect")
+    void potionDescriptorsFollowTheModVersion(String source, String expected) {
+        onHost("26.3");
+        new Forge_1_12_2_to_1_13_2().loadDirectClassMoves(transformer);
+
+        transformer.setModSourceVersion(source);
+        ClassNode out = new ClassNode();
+        new ClassReader(transformer.transformClass(takesPotion(), "fixture/Brewer")).accept(out, 0);
+        assertEquals("(L" + expected + ";)V", out.methods.get(0).desc);
+        List<String> owners = new ArrayList<>();
+        for (AbstractInsnNode insn : out.methods.get(0).instructions) {
+            if (insn instanceof MethodInsnNode call) owners.add(call.owner);
+        }
+        assertEquals(List.of(expected), owners);
+    }
+
+    @ParameterizedTest(name = "{0} {1}: {2} -> {3}")
+    @CsvSource({
+            // 26.1 moved Util into net/minecraft/util, where MCP had it, so the 26.x table has no row for it.
+            "forge, 1.20.1, net/minecraft/util/Util, net/minecraft/Util",
+            "neoforge, 1.21.1, net/minecraft/util/Util$OS, net/minecraft/Util$OS",
+            "forge, 1.20.1, net/minecraft/advancements/criterion/ItemPredicate, "
+                    + "net/minecraft/advancements/critereon/ItemPredicate",
+            // 26.x has no PotionUtils; hosts up to 1.20.4 do.
+            "forge, 1.20.1, net/minecraft/potion/PotionUtils, net/minecraft/world/item/alchemy/PotionUtils",
+            "neoforge, 1.20.4, net/minecraft/potion/PotionUtils, net/minecraft/world/item/alchemy/PotionUtils",
+            // 1.21.11 has Util under the MCP name itself, so the name stays.
+            "neoforge, 1.21.11, net/minecraft/util/Util, net/minecraft/util/Util",
+            // The 26.x hosts never read the host table.
+            "neoforge, 26.3, net/minecraft/potion/PotionUtils, net/minecraft/potion/PotionUtils"})
+    @DisplayName("names the 26.x table leaves out move on older hosts that name their class otherwise")
+    void namesThe26xTableLeavesOutMove(String loader, String host, String mcpName, String expected) {
+        onHost(host);
+        McReflect.setForceForge(loader.equals("forge"));
+        McReflect.setForceNeoForge(loader.equals("neoforge"));
+        Forge_1_16_5_to_1_17.loadMcpClassNames(transformer);
+
+        transformer.setModSourceVersion("1.16.5");
+        assertEquals(expected, transformer.classRedirectForCurrentMod(mcpName));
+    }
+
+    @ParameterizedTest(name = "{0} {1}: {2} -> {3}")
+    @CsvSource({
+            // 1.19.3 removed WoodButtonBlock; the chain carries its last name to Retromod's rebuilt class from 1.19.4.
+            "forge, 1.20.1, net/minecraft/block/WoodButtonBlock, net/minecraft/world/level/block/WoodButtonBlock",
+            // Biome categories went in 1.19; only Forge has a bridge for them.
+            "forge, 1.21.1, net/minecraft/world/biome/Biome$Category, net/minecraft/world/level/biome/Biome$BiomeCategory",
+            "neoforge, 1.21.1, net/minecraft/world/biome/Biome$Category, net/minecraft/world/biome/Biome$Category",
+            // 1.20.5 gave PotionUtils' id to PotionContents, a rebuilt class. The PotionUtils bridge takes the last name
+            // on NeoForge from 1.20.5 and on Forge from 1.21, so Forge 1.20.5 and 1.20.6 leave the MCP name alone.
+            "neoforge, 1.21.1, net/minecraft/potion/PotionUtils, net/minecraft/world/item/alchemy/PotionUtils",
+            "forge, 1.20.5, net/minecraft/potion/PotionUtils, net/minecraft/potion/PotionUtils",
+            // BlockLootTables meant two classes from 1.19.3, so it has no row at all.
+            "forge, 1.18.2, net/minecraft/data/loot/BlockLootTables, net/minecraft/data/loot/BlockLootTables"})
+    @DisplayName("a removed or rebuilt class keeps its last name only where the shim chain carries it on")
+    void removedClassesKeepTheirLastNameWhereCarried(String loader, String host, String mcpName, String expected) {
+        onHost(host);
+        McReflect.setForceForge(loader.equals("forge"));
+        McReflect.setForceNeoForge(loader.equals("neoforge"));
+        Forge_1_16_5_to_1_17.loadMcpClassNames(transformer);
+
+        transformer.setModSourceVersion("1.16.5");
+        assertEquals(expected, transformer.classRedirectForCurrentMod(mcpName));
+    }
+
+    // Every host the host table covers, oldest first.
+    private static final List<String> OLDER_HOSTS = List.of("1.17", "1.17.1", "1.18", "1.18.1", "1.18.2", "1.19",
+            "1.19.1", "1.19.2", "1.19.3", "1.19.4", "1.20", "1.20.1", "1.20.2", "1.20.3", "1.20.4", "1.20.5", "1.20.6",
+            "1.21", "1.21.1", "1.21.2", "1.21.3", "1.21.4", "1.21.5", "1.21.6", "1.21.7", "1.21.8", "1.21.9", "1.21.10",
+            "1.21.11");
+    private static final Path TAKEN = Path.of("scripts", "mcp-class-names-hosts-taken.tsv");
+
+    static Stream<Arguments> olderHostsAndLoaders() {
+        return OLDER_HOSTS.stream().flatMap(host -> Stream.of(Arguments.of("forge", host), Arguments.of("neoforge", host)));
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @MethodSource("olderHostsAndLoaders")
+    @DisplayName("a name another registration maps has no host table target, and the taken list names only such names")
+    void takenListMatchesTheGame(String loader, String host) throws Exception {
+        onHost(host);
+        McReflect.setForceForge(loader.equals("forge"));
+        McReflect.setForceNeoForge(loader.equals("neoforge"));
+        // A row registered before another redirect of its name would bind its version limits to that redirect.
+        Set<String> mappedElsewhere;
+        Forge_1_16_5_to_1_17.mcpClassNamesOffForTesting = true;
+        try {
+            registerAsTheGame(loader);
+            mappedElsewhere = new HashSet<>(transformer.getClassRedirects().keySet());
+        } finally {
+            Forge_1_16_5_to_1_17.mcpClassNamesOffForTesting = false;
+        }
+
+        List<String> unlisted = new ArrayList<>();
+        for (Forge_1_16_5_to_1_17.HostRow row : Forge_1_16_5_to_1_17.hostRows()) {
+            if (mappedElsewhere.contains(row.mcpName()) && row.target(host, loader) != null) unlisted.add(row.mcpName());
+        }
+        assertEquals(List.of(), unlisted.stream().sorted().toList(), "another registration maps these names on " + host
+                + ": add them to " + TAKEN + " and regenerate forge-mcp-class-names-hosts.tsv");
+        List<String> stale = new ArrayList<>();
+        for (String line : Files.readAllLines(TAKEN)) {
+            String[] entry = line.split("\t");
+            if (line.startsWith("#") || entry.length < 3 || !entry[1].equals(host) || !entry[2].equals(loader)) continue;
+            if (!mappedElsewhere.contains(entry[0])) stale.add(entry[0]);
+        }
+        assertEquals(List.of(), stale, "no other registration maps these names on " + host + " any more: remove them from "
+                + TAKEN + " and regenerate forge-mcp-class-names-hosts.tsv");
+        // A carried row's last name must still be one a registration takes on, or the name lands on no class.
+        List<String> uncarried = new ArrayList<>();
+        for (String line : Files.readAllLines(CARRIED)) {
+            String[] entry = line.split("\t");
+            if (line.startsWith("#") || entry.length < 3 || !entry[1].equals(host) || !entry[2].equals(loader)) continue;
+            // An entry whose bridge registers only after reading the host's classes, which a test has not.
+            if (entry.length > 3 && entry[3].equals("host")) continue;
+            // NeoForge starts at 1.20.1; before that the probe took Forge's result for both loaders.
+            if (loader.equals("neoforge") && RetromodVersion.mcVersionExceeds("1.20.1", host)) continue;
+            String lastName = Forge_1_16_5_to_1_17.olderHostTarget(entry[0], host);
+            if (lastName == null || !mappedElsewhere.contains(lastName)) uncarried.add(entry[0] + " -> " + lastName);
+        }
+        assertEquals(List.of(), uncarried, "no registration carries these last names on " + host + " any more: remove them "
+                + "from " + CARRIED + " and regenerate forge-mcp-class-names-hosts.tsv");
     }
 
     @ParameterizedTest(name = "a mod for {0}: bridged {1}")
@@ -357,6 +603,23 @@ class ForgeMcpClassNamesTest {
         return cw.toByteArray();
     }
 
+    /** A class with {@code brew(Potion)} that calls a method of its argument. */
+    private static byte[] takesPotion() {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/Brewer", null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "brew", "(L" + POTION + ";)V", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitLdcInsn("prefix.");
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, POTION, "brewName", "(Ljava/lang/String;)Ljava/lang/String;", false);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
     /** A class that reads the 1.16.5 MCP field {@code MovementInput.jumping}. */
     private static byte[] readsJumping() {
         ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
@@ -376,6 +639,15 @@ class ForgeMcpClassNamesTest {
     private void onHost(String host) {
         RetromodVersion.TARGET_MC_VERSION = host;
         transformer.clearRedirectsForTesting();
+    }
+
+    /** Registers every shim and bridge as the loader's entry point does in the game. */
+    private void registerAsTheGame(String loader) throws Exception {
+        String entryPoint = loader.equals("forge") ? "RetromodForge" : "RetromodNeoForge";
+        Method register = Class.forName("com.retromod.core." + entryPoint)
+                .getDeclaredMethod("registerTransformRedirects", RetromodTransformer.class);
+        register.setAccessible(true);
+        register.invoke(null, transformer);
     }
 
     private static Set<String> keysOf(String resource) throws Exception {

@@ -260,6 +260,39 @@ class LegacyRegistryNbtBridgeTest {
     }
 
     @Test
+    void aTagOnlyFactoryOf1_20_4BuildsThe1_20_5Factory() throws Exception {
+        RetromodTransformer transformer = RetromodTransformer.getInstance();
+        transformer.clearRedirectsForTesting();
+        registerSavedDataRedirects(transformer);
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/WorldStateType", null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "type", "()Ljava/lang/Object;", null, null);
+        mv.visitCode();
+        mv.visitTypeInsn(Opcodes.NEW, FACTORY);
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, FACTORY, "<init>", TAG_ONLY_INIT, false);
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+
+        ClassNode node = node(transformer.transformClass(cw.toByteArray(), "test/WorldStateType.class"));
+
+        List<String> calls = calls(method(node, "type", "()Ljava/lang/Object;"));
+        assertTrue(calls.contains(TAG_ONLY_FACTORY + ".type" + TAG_ONLY_INIT.replace(")V", ")L" + FACTORY + ";")),
+                "1.20.5 dropped the Function loader constructor: " + calls);
+        ClassNode factory = node(transformer.getSyntheticClasses().get(TAG_ONLY_FACTORY));
+        assertTrue(calls(method(factory, "type", TAG_ONLY_INIT.replace(")V", ")L" + FACTORY + ";")))
+                .contains(FACTORY + ".<init>(Ljava/util/function/Supplier;Ljava/util/function/BiFunction;L" + FIX_TYPES + ";)V"),
+                "the stand-in builds the host's factory with the loader wrapped");
+        verify(factory);
+        verify(node(transformer.getSyntheticClasses().get(TAG_ONLY_LOADER)));
+    }
+
+    @Test
     void theHelperAndTheBridgedClassVerify() throws Exception {
         verify(node(generateHelper(true)));
         verify(node(generateHelper(false)));

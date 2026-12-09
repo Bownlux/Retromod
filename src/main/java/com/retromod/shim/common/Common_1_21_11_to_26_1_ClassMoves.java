@@ -18,7 +18,7 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
 
     private Common_1_21_11_to_26_1_ClassMoves() {}
 
-    /** Moves the sprite particle factory from {@code ParticleEngine} to {@code ParticleResources}. */
+    /** Moves the sprite particle factory from {@code ParticleEngine} to {@code ParticleResources}, as 1.21.9 did. */
     public static void registerParticleRegistrationMove(RetromodTransformer transformer) {
         transformer.registerClassRedirect("net/minecraft/client/particle/ParticleEngine$SpriteParticleRegistration",
                 "net/minecraft/client/particle/ParticleResources$SpriteParticleRegistration");
@@ -117,6 +117,10 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
         LegacyComponentContentsBridge.register(transformer);
         // Ingredient's old list codecs are gone; an old recipe serializer reads them from the ingredient codec.
         LegacyIngredientCodecsBridge.register(transformer);
+        // ItemStack.LIST_STREAM_CODEC and the profile codec without properties are gone; rebuilt from the host's codecs.
+        LegacyRemovedCodecsBridge.register(transformer);
+        // SimpleContainer lost its listeners; an old mod's containers get them back.
+        LegacyContainerListenerBridge.register(transformer);
         // RandomPatchConfiguration is gone; a mod's own patch feature keeps a rebuilt configuration.
         LegacyRandomPatchBridge.register(transformer);
         // 26.1 moved the firework recipes' ingredient constants and shape table into recipe data.
@@ -188,10 +192,14 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
         LegacyRenderStageBridge.registerDimensionEffects(transformer);
         // BufferUploader, whose meshes are closed and not drawn, and the matrix projection calls, kept as stored values.
         LegacyBufferUploaderBridge.register(transformer);
+        // The 1.20.1 tesselator flow, which only the NeoForge and Forge chains reached; 26.1 still has the tesselator.
+        LegacyImmediateBuilderBridge.register(transformer);
         // ModelManager.getAtlas, answered by the client's atlas manager.
         LegacyModelAtlasBridge.register(transformer);
         // Sprite constructors, the missing texture, and sprite baking, each checked against the host.
         LegacySpriteBridge.register(transformer);
+        // 1.21.5 to 1.21.11 block model particles, parts, sprite getters and texture slots, each checked against the host.
+        LegacyBlockModelsBridge.register(transformer);
         // Single removed members that kept otherwise clean mods from linking.
         LegacySmallCallsBridge.register(transformer);
         LegacyOldModelsBridge.register(transformer);
@@ -223,6 +231,8 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
         LegacyContentCallsBridge.register(transformer);
         // Single members that kept otherwise clean mods from linking: reach, food, packs, attacks, toasts and screens.
         LegacyVanillaGapsBridge.register(transformer);
+        // More single members old mods call, each answered where its helper links on the host.
+        LegacyLinkGapsBridge.register(transformer);
         LegacyDepthBlendBridge.registerDepthState(transformer);
         // 26.1 also replaced the pipeline builder's blend shortcut, which 26.2's bridge already adapted.
         LegacyRenderPipelineBuilderBridge.registerBlend(transformer);
@@ -799,40 +809,11 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
     }
 
 
-    /**
-     * {@code TextureSheetParticle} -> {@code SingleQuadParticle} rebase (6 corpus mods; the 26.1
-     * particle rework deleted the old base; the successor exists identically on both 26.x jars with
-     * matching fields/protected helpers and a non-abstract {@code getGroup()}, so simple content-mod
-     * particles inherit everything). Its constructors gained a trailing {@code TextureAtlasSprite}:
-     * the insert-defaults super-ctor redirect appends null (the sprite is set post-construction via
-     * {@code setSprite}/{@code SpriteSet}, exactly like the old flow). {@code pickSprite(SpriteSet)}
-     * did not survive: bridged receiver-as-arg0 to the reflective
-     * {@link com.retromod.polyfill.minecraft.RetroParticleCompat}. A subclass that overrode the old
-     * {@code render(VertexConsumer,...)} keeps loading but its override is never called (the render
-     * contract became {@code extract(QuadParticleRenderState,...)}): such a particle is invisible,
-     * not a crash. Registered on BOTH owner spellings (pre/post rebase).
-     */
+    /** The 1.21.9 particle rework on 26.1 and newer hosts. */
     public static void registerParticleBridge26x(RetromodTransformer t) {
-        String oldBase = "net/minecraft/client/particle/TextureSheetParticle";
-        String newBase = "net/minecraft/client/particle/SingleQuadParticle";
-        String poly = "com/retromod/polyfill/minecraft/RetroParticleCompat";
-        ensureSyntheticRegistered(t, poly);
-        t.registerSuperclassRebase(oldBase, newBase);
-        LegacyParticleRenderTypeAdapter.register(t);
-        // Non-extends references (instanceof, method descs, provider generics).
-        t.registerClassRedirect(oldBase, newBase);
-        String level = "Lnet/minecraft/client/multiplayer/ClientLevel;";
-        String sprite = "Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;";
-        for (String owner : new String[]{oldBase, newBase}) {
-            t.registerSuperConstructorRedirect(owner,
-                    "(" + level + "DDD)V", "(" + level + "DDD" + sprite + ")V");
-            t.registerSuperConstructorRedirect(owner,
-                    "(" + level + "DDDDDD)V", "(" + level + "DDDDDD" + sprite + ")V");
-            // A particle's own constructor or provider names its class as the owner, as Lootr's chest particles do.
-            t.registerInheritedMethodRedirect(owner, "pickSprite",
-                    "(Lnet/minecraft/client/particle/SpriteSet;)V",
-                    poly, "pickSprite", "(Ljava/lang/Object;Ljava/lang/Object;)V");
-        }
+        // A subclass that overrode the old render(VertexConsumer, ...) keeps loading, but its override is never
+        // called, because the render contract became extract(QuadParticleRenderState, ...).
+        LegacyParticleRenderTypeAdapter.registerRework(t, LegacyParticleRenderTypeAdapter.Host.MOJANG_26_1);
     }
 
     /**
@@ -872,6 +853,8 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
             t.registerMethodRedirect(owner, "result", "()L" + newOwner + ";",
                     poly, "result", "(Ljava/lang/Object;)Ljava/lang/Object;");
         }
+        // InteractionResult's own SUCCESS_NO_ITEM_USED went in 1.21.2; a success without an item replaces it.
+        t.registerFieldRedirect(newOwner, "SUCCESS_NO_ITEM_USED", "L" + newOwner + ";", poly, "successNoItemUsed", "()Ljava/lang/Object;");
     }
 
     /**
@@ -919,6 +902,8 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
             t.registerMethodRedirect(owner, "method_55645", "()L" + newOwner + ";",
                     poly, "result", "(Ljava/lang/Object;)Ljava/lang/Object;");
         }
+        // InteractionResult's own SUCCESS_NO_ITEM_USED (field_51370) went in 1.21.2, so the 26.x table has no name for it.
+        t.registerFieldRedirect(newOwner, "field_51370", "L" + newOwner + ";", poly, "successNoItemUsed", "()Ljava/lang/Object;");
     }
 
     /**
@@ -1215,7 +1200,7 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
     }
 
     /** Register a Retromod class as an embeddable synthetic (idempotent and best-effort). */
-    static void ensureSyntheticRegistered(RetromodTransformer t, String internalName) {
+    public static void ensureSyntheticRegistered(RetromodTransformer t, String internalName) {
         if (t == null || t.getSyntheticClasses().containsKey(internalName)) return;
         try (java.io.InputStream in = Common_1_21_11_to_26_1_ClassMoves.class.getClassLoader()
                 .getResourceAsStream(internalName + ".class")) {
@@ -1292,9 +1277,10 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
     /** The 1.21.5 NBT read refactor, checked against the 1.21.4, 1.21.5 and 1.21.11 Mojang mappings. */
     public static void registerNbtReadRefactor1215(RetromodTransformer t) {
         // Each redirect is owner and descriptor scoped, so a newer mod's Optional getters are untouched.
-        // CompoundTag.contains(String,int) -> contains(String): drop the tag-type-hint int.
-        t.registerArgDropMethodRedirect("net/minecraft/nbt/CompoundTag", "contains",
-                "(Ljava/lang/String;I)Z", "net/minecraft/nbt/CompoundTag", "contains", "(Ljava/lang/String;)Z");
+        // CompoundTag.contains(String,int) checked the tag's type, which a mod reading two formats relies on.
+        ensureSyntheticRegistered(t, NBT_LOOKUP);
+        t.registerMethodRedirect("net/minecraft/nbt/CompoundTag", "contains", "(Ljava/lang/String;I)Z",
+                NBT_LOOKUP, "compoundContains", CONTAINS_TYPE_DESC, true);
         // CompoundTag.getList(String,int) -> getListOrEmpty(String): drop the type-hint int.
         t.registerArgDropMethodRedirect(
                 "net/minecraft/nbt/CompoundTag", "getList",
@@ -1327,10 +1313,11 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
         String listTag = "net/minecraft/class_2499";
         String lCompound = "Lnet/minecraft/class_2487;";
         String lList = "Lnet/minecraft/class_2499;";
-        // contains(String,int) and getList(String,int) lose the type hint. getAllKeys and keySet
-        // share method_10541, so that rename needs no rule here.
-        t.registerArgDropMethodRedirect(compoundTag, "method_10573", "(Ljava/lang/String;I)Z",
-                compoundTag, "method_10545", "(Ljava/lang/String;)Z");
+        // contains(String,int) keeps its type check; getList(String,int) loses the type hint. getAllKeys
+        // and keySet share method_10541, so that rename needs no rule here.
+        ensureSyntheticRegistered(t, NBT_LOOKUP);
+        t.registerMethodRedirect(compoundTag, "method_10573", "(Ljava/lang/String;I)Z",
+                NBT_LOOKUP, "compoundContains", CONTAINS_TYPE_DESC, true);
         t.registerArgDropMethodRedirect(compoundTag, "method_10554", "(Ljava/lang/String;I)" + lList,
                 compoundTag, "method_68569", "(Ljava/lang/String;)" + lList);
         // The compound getters moved to getCompoundOrEmpty, and parseTag to parseCompoundFully.
@@ -1361,6 +1348,8 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
     }
 
     static final String NBT_LOOKUP = "com/retromod/polyfill/registry/NbtCompatLookup";
+    /** {@code NbtCompatLookup.compoundContains(compound, key, type)}. */
+    static final String CONTAINS_TYPE_DESC = "(Ljava/lang/Object;Ljava/lang/String;I)Z";
 
     /** One old NBT call NbtCompatLookup answers: its Mojang and intermediary names, its old return, and the helper. */
     record NbtLookupCall(String name, String intermediary, String returnDesc, String helper) {}

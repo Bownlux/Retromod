@@ -16,4 +16,5 @@ public class Ingredient implements Predicate<ItemStack> {
     public static Ingredient of(HolderSet<Item> values) { throw new UnsupportedOperationException(); }
     public Stream<Holder<Item>> items() { throw new UnsupportedOperationException(); }
     @Override public boolean test(ItemStack stack) { throw new UnsupportedOperationException(); }
+    public boolean isEmpty() { throw new UnsupportedOperationException(); }
 }

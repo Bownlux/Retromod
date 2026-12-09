@@ -11,6 +11,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Method;
+import java.nio.file.Path;
+import java.util.List;
 
 /** Shows the in-game "mods converted, restart to apply" prompt on the title screen (#33). */
 public final class RestartPrompt {
@@ -24,6 +26,8 @@ public final class RestartPrompt {
     // Forge and NeoForge in-place mode translates into Retromod's cache and leaves mods/ untouched.
     private static volatile boolean translatedIntoCache = false;
     private static volatile boolean shownThisSession = false;
+    // The jars Fabric's pre-launch put in mods/ this launch, which Hotwire can load without a restart.
+    private static volatile List<Path> convertedJars = List.of();
 
     // On intermediary hosts (Fabric before 26.1) close() keeps its plain name, because
     // AutoCloseable declares it. It tears the game down mid-frame, so stop()'s id comes first.
@@ -33,9 +37,15 @@ public final class RestartPrompt {
 
     /** Record that {@code count} mods were converted this launch and need a restart. */
     public static void markPending(int count) {
+        markPending(count, List.of());
+    }
+
+    /** Like {@link #markPending(int)}, with the converted jars the running game could load now. */
+    public static void markPending(int count, List<Path> jars) {
         if (count > 0) {
             pendingCount = count;
             translatedIntoCache = false;
+            convertedJars = List.copyOf(jars);
         }
     }
 
@@ -63,6 +73,15 @@ public final class RestartPrompt {
         // Once per session, even when it fails: a resize re-inits the title screen every time.
         shownThisSession = true;
         int n = pendingCount;
+        // With Hotwire installed, the player may load the converted jars into this game instead.
+        if (!translatedIntoCache && HotwireLoad.offer(titleScreen, convertedJars, () -> showRestart(titleScreen, n))) {
+            return true;
+        }
+        return showRestart(titleScreen, n);
+    }
+
+    /** Shows the restart question for {@code n} mods over {@code titleScreen}; true when it opened. */
+    static boolean showRestart(Object titleScreen, int n) {
         boolean shown;
         try {
             // The text comes from the player's language, with the count in its %s slot.
@@ -80,6 +99,12 @@ public final class RestartPrompt {
                     + "the {} mod(s) it prepared.", n);
         }
         return shown;
+    }
+
+    /** Hotwire loaded the converted mods into this game, so no restart waits for them. */
+    static void loadedWithoutRestart() {
+        pendingCount = 0;
+        convertedJars = List.of();
     }
 
     /** The lang key of the prompt text; the cache text says mods/ was not changed. */

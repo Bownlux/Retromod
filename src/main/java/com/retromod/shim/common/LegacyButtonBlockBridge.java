@@ -34,7 +34,7 @@ public final class LegacyButtonBlockBridge {
     public static void register(RetromodTransformer transformer) {
         boolean propertiesLast = RetromodVersion.compareMcVersions(
                 RetromodVersion.TARGET_MC_VERSION, "1.20.5") >= 0;
-        registerButton(transformer, "WoodButtonBlock", "OAK", 30, true, propertiesLast);
+        registerButton(transformer, "WoodButtonBlock", LegacyBlockSetTypeBridge.woodenSetType(), 30, true, propertiesLast);
         registerButton(transformer, "StoneButtonBlock", "STONE", 20, false, propertiesLast);
     }
 
