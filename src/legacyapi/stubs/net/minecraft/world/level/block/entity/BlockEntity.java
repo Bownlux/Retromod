@@ -15,4 +15,5 @@ public class BlockEntity {
     public void saveCustomOnly(ValueOutput output) { throw new UnsupportedOperationException(); }
     public void removeComponentsFromTag(ValueOutput output) { throw new UnsupportedOperationException(); }
     public final net.minecraft.core.component.DataComponentMap collectComponents() { throw new UnsupportedOperationException(); }
+    public net.minecraft.core.BlockPos getBlockPos() { throw new UnsupportedOperationException(); }
 }

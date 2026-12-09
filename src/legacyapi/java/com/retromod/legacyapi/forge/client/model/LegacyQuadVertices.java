@@ -65,6 +65,16 @@ public final class LegacyQuadVertices {
         return quad;
     }
 
+    /** 1.21.11's {@code new BakedQuad(positions, packed uvs, tintIndex, direction, sprite, shade, lightEmission)}. */
+    public static BakedQuad create(Vector3fc position0, Vector3fc position1, Vector3fc position2, Vector3fc position3,
+            long packedUV0, long packedUV1, long packedUV2, long packedUV3, int tintIndex, Direction direction,
+            TextureAtlasSprite sprite, boolean shade, int lightEmission) {
+        // 26.1 kept the positions and packed uvs and moved the rest into the quad's material.
+        MaterialInfo info = LegacyQuadMaterials.create(sprite, tintIndex, shade, lightEmission);
+        return new BakedQuad(position0, position1, position2, position3, packedUV0, packedUV1, packedUV2, packedUV3,
+                direction, info);
+    }
+
     /** The quad as its array reads now: the same quad when nothing it can hold changed, else a new quad. */
     public static BakedQuad sync(BakedQuad quad) {
         Entry entry = entry(quad);

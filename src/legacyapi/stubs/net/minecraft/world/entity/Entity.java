@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 
 public class Entity {
+    public double distanceToSqr(double x, double y, double z) { throw new UnsupportedOperationException(); }
     public double xOld;
     public double yOld;
     public double zOld;

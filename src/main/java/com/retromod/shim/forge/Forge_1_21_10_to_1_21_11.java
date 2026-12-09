@@ -51,6 +51,8 @@ public class Forge_1_21_10_to_1_21_11 implements VersionShim {
         com.retromod.shim.common.LegacyComponentContentsBridge.register(transformer);
         // Ingredient's old list codecs are gone; an old recipe serializer reads them from the ingredient codec.
         com.retromod.shim.common.LegacyIngredientCodecsBridge.register(transformer);
+        // ItemStack.LIST_STREAM_CODEC and the profile codec without properties are gone; rebuilt from the host's codecs.
+        com.retromod.shim.common.LegacyRemovedCodecsBridge.register(transformer);
         // SimpleCraftingRecipeSerializer became CustomRecipe.Serializer.
         com.retromod.shim.common.LegacyRecipeSerializerShim.registerCustomRecipeRename(transformer);
         // CompoundTag.remove(String) returns the removed tag from 1.21.11.

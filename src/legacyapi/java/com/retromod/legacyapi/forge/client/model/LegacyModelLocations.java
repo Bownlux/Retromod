@@ -116,6 +116,13 @@ public final class LegacyModelLocations {
         return hasVariant(location) ? Identifier.fromNamespaceAndPath(location.getNamespace(), path(location)) : location;
     }
 
+    /** The model file the old model loader read for a location: an inventory variant is its item model, other variants the id. */
+    public static Identifier modelFile(Identifier location) {
+        if (!hasVariant(location)) return location;
+        String path = path(location);
+        return Identifier.fromNamespaceAndPath(location.getNamespace(), INVENTORY.equals(getVariant(location)) ? "item/" + path : path);
+    }
+
     /** Whether the identifier is a model location with a variant, not a plain identifier. */
     public static boolean hasVariant(Identifier location) {
         String path = location.getPath();

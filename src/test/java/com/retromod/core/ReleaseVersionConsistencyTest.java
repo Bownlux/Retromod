@@ -119,12 +119,14 @@ class ReleaseVersionConsistencyTest {
         // Both builders must demand the same complete matrix. The Windows counts once lagged a
         // release behind (23/23/22, total 69), so a correct 26.3 build would have failed there.
         int versions = shellArray(unixBuilder, "MC_VERSIONS").size();
+        // Forge can lag a release; build-all.sh names the versions it has no build for yet.
+        int forgeVersions = versions - forgeSkippedVersions(unixBuilder);
         for (String[] expected : new String[][]{
                 {"FABRIC", String.valueOf(versions)},
-                {"FORGE", String.valueOf(versions)},
+                {"FORGE", String.valueOf(forgeVersions)},
                 {"NEOFORGE", String.valueOf(versions - 1)},
                 {"CLI", "1"},
-                {"TOTAL", String.valueOf(3 * versions)}}) {
+                {"TOTAL", String.valueOf(2 * versions + forgeVersions)}}) {
             assertTrue(unixBuilder.contains("EXPECTED_" + expected[0] + "=" + expected[1]),
                     "build-all.sh must expect " + expected[1] + " for " + expected[0]);
             assertTrue(windowsBuilder.contains("EXPECTED_" + expected[0] + "=" + expected[1]),
@@ -343,5 +345,23 @@ class ReleaseVersionConsistencyTest {
         assertTrue(assignment.find(), "missing batch value " + name);
         String value = assignment.group(1).trim();
         return value.isEmpty() ? List.of() : Arrays.asList(value.split("\\s+"));
+    }
+
+    /** How many MC_VERSIONS entries the forge branch of build-all.sh's loader_supports_version turns away. */
+    private static int forgeSkippedVersions(String unixBuilder) {
+        Matcher block = Pattern.compile("\\n\\s*forge\\)\\n(.*?)\\n\\s*;;", Pattern.DOTALL).matcher(unixBuilder);
+        assertTrue(block.find(), "build-all.sh must keep a forge branch in loader_supports_version");
+        List<Pattern> skipped = new java.util.ArrayList<>();
+        Matcher skip = Pattern.compile("([0-9][0-9.*|]*)\\)\\s*return 1").matcher(block.group(1));
+        while (skip.find()) {
+            for (String glob : skip.group(1).split("\\|")) {
+                skipped.add(Pattern.compile(glob.replace(".", "\\.").replace("*", ".*")));
+            }
+        }
+        int count = 0;
+        for (String version : shellArray(unixBuilder, "MC_VERSIONS")) {
+            if (skipped.stream().anyMatch(p -> p.matcher(version).matches())) count++;
+        }
+        return count;
     }
 }

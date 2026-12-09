@@ -28,6 +28,9 @@ public abstract class BlockBehaviour {
         public Properties liquid() { throw new UnsupportedOperationException(); }
         public Properties replaceable() { throw new UnsupportedOperationException(); }
         public Properties forceSolidOff() { throw new UnsupportedOperationException(); }
+        // 26.4 and newer.
+        public Properties sound(net.minecraft.resources.ResourceKey<net.minecraft.world.level.block.sounds.BlockSoundSet> sounds) { throw new UnsupportedOperationException(); }
+        public Properties noSound() { throw new UnsupportedOperationException(); }
     }
 
     public interface StatePredicate {

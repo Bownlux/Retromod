@@ -5,14 +5,14 @@ REM Builds Fabric, Forge, NeoForge, and the standalone CLI.
 setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
 
-set "VERSION=1.4.0-snapshot.6"
-set "MC_VERSIONS=1.20 1.20.1 1.20.2 1.20.3 1.20.4 1.20.5 1.20.6 1.21 1.21.1 1.21.2 1.21.3 1.21.4 1.21.5 1.21.6 1.21.7 1.21.8 1.21.9 1.21.10 1.21.11 26.1 26.1.1 26.1.2 26.2 26.3"
+set "VERSION=1.4.0-snapshot.7"
+set "MC_VERSIONS=1.20 1.20.1 1.20.2 1.20.3 1.20.4 1.20.5 1.20.6 1.21 1.21.1 1.21.2 1.21.3 1.21.4 1.21.5 1.21.6 1.21.7 1.21.8 1.21.9 1.21.10 1.21.11 26.1 26.1.1 26.1.2 26.2 26.3 26.4"
 set "LOADERS=fabric forge neoforge"
-set "EXPECTED_FABRIC=24"
+set "EXPECTED_FABRIC=25"
 set "EXPECTED_FORGE=24"
-set "EXPECTED_NEOFORGE=23"
+set "EXPECTED_NEOFORGE=24"
 set "EXPECTED_CLI=1"
-set "EXPECTED_TOTAL=72"
+set "EXPECTED_TOTAL=74"
 
 set "SKIP_BUILD=0"
 set "REQUIRE_SELF_HASH=0"
@@ -275,6 +275,8 @@ set "LOADER=%~1"
 set "MC_VERSION=%~2"
 
 if /I "%LOADER%"=="neoforge" if "%MC_VERSION%"=="1.20" exit /b 0
+REM Forge has no 26.4 build yet.
+if /I "%LOADER%"=="forge" if "%MC_VERSION%"=="26.4" exit /b 0
 
 set "LOADER_DIR="
 if /I "%LOADER%"=="fabric" set "LOADER_DIR=Fabric"
@@ -571,6 +573,7 @@ if "%MC_VERSION%"=="26.1.1" set "NEOFORGE_LV=26.1"
 if "%MC_VERSION%"=="26.1.2" set "NEOFORGE_LV=26.1"
 if "%MC_VERSION%"=="26.2" set "NEOFORGE_LV=26.2.0.0-beta"
 if "%MC_VERSION%"=="26.3" set "NEOFORGE_LV=26.3.0.0-beta"
+if "%MC_VERSION%"=="26.4" set "NEOFORGE_LV=26.4.0.0-beta"
 exit /b 0
 
 :write_forge_toml

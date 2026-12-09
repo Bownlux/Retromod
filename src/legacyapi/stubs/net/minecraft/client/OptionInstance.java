@@ -45,4 +45,5 @@ public final class OptionInstance<T> {
     public static final class Enum<T> implements ValueSet<T> {
         public Enum(List<T> values, Codec<T> codec) { throw new UnsupportedOperationException(); }
     }
+    public net.minecraft.client.gui.components.AbstractWidget createButton(Options options, int x, int y, int width, ValueUpdateListener<T> onChange) { throw new UnsupportedOperationException(); }
 }

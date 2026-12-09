@@ -9,7 +9,7 @@ Retromod installs like a normal mod. There is no separate installer.
 
 ## Requirements
 
-- A supported host build: Fabric or Quilt on Minecraft 1.20 through 26.3, Forge on 1.20 through 26.3, or NeoForge on 1.20.1 through 26.3
+- A supported host build: Fabric or Quilt on Minecraft 1.20 through 26.4, Forge on 1.20 through 26.3, or NeoForge on 1.20.1 through 26.4
 - The Java version required by Minecraft: Java 17 for 1.20-1.20.4, Java 21 for 1.20.5-1.21.x, and Java 25 for 26.x
 - Fabric API on Fabric
 - The matching Fabric API on Quilt. On older hosts where Quilted Fabric API is available, it is also supported.
@@ -18,7 +18,7 @@ Download the jar that matches both your loader and Minecraft version from [Modri
 
 Every build is also on [GitHub Releases](https://github.com/Bownlux/Retromod/releases) if you prefer to grab it directly.
 
-Choose a jar from the matching loader and Minecraft folder. Quilt uses the Fabric jar for the same Minecraft version. That artifact carries both `fabric.mod.json` and `quilt.mod.json`. There is no separate Quilt jar. The release matrix contains 24 shared Fabric and Quilt jars, 24 Forge jars, and 23 NeoForge jars. The separate `retromod-1.4.0-snapshot.6-cli.jar` is a command-line tool, not a mod, and does not belong in `mods/`. That is 71 loader jars and 1 CLI artifact, or 72 artifacts total.
+Choose a jar from the matching loader and Minecraft folder. Quilt uses the Fabric jar for the same Minecraft version. That artifact carries both `fabric.mod.json` and `quilt.mod.json`. There is no separate Quilt jar. The release matrix contains 24 shared Fabric and Quilt jars, 24 Forge jars, and 23 NeoForge jars. The separate `retromod-1.4.0-snapshot.7-cli.jar` is a command-line tool, not a mod, and does not belong in `mods/`. That is 73 loader jars and 1 CLI artifact, or 74 artifacts total.
 
 Before testing a translated mod, copy the instance or back up every world you care about. Retromod keeps your original mod jars, not Minecraft saves. Start with a new test world when the mod changes world generation, registries, inventories, entities, or save data.
 
@@ -30,6 +30,8 @@ Before testing a translated mod, copy the instance or back up every world you ca
 4. Launch again and restart when prompted.
 
 Fabric and Quilt check mod versions before Retromod runs. Old mods placed directly in `mods/` may stop the game before they can be transformed. Retromod moves each translated jar to `mods/` and keeps the original in `retromod-input/processed/`. The `write_translated_jars` setting has no effect on Fabric and Quilt.
+
+With [Hotwire](https://modrinth.com/mod/irenehotwire) installed on Fabric, the restart prompt first asks whether to load the translated mods into the running game. The translated jars wait in `retromod-input/hotwire/` until you answer. Nothing loads until you accept Hotwire's plan, and Retromod moves whatever Hotwire did not add into `mods/` when the game closes.
 
 ## Forge and NeoForge
 
@@ -65,11 +67,11 @@ To let in-place loading handle one of those mods:
 2. Move the original into `mods/`. Earlier versions kept it in `retromod-input/processed/` or `mods/retromod-backups/`.
 3. Launch, and restart when prompted.
 
-`java -jar retromod-1.4.0-snapshot.6-cli.jar cache status <game-dir>` lists the translated jars in `mods/` and where each original is.
+`java -jar retromod-1.4.0-snapshot.7-cli.jar cache status <game-dir>` lists the translated jars in `mods/` and where each original is.
 
 ### Sharing a Translated Mod
 
-`java -jar retromod-1.4.0-snapshot.6-cli.jar export <game-dir>` copies every translated mod from the cache to `<game-dir>/retromod-output/mods/`. Each jar is translated for one loader and Minecraft version. A game you share it with needs that same loader and version. It also needs Retromod when the jar uses a bridge that stays in Retromod, such as Forge `SimpleChannel` networking. [CLI]({{ '/cli' | relative_url }}#running-a-translated-jar-without-retromod) lists them. Put the jar in that game's `mods/`. See [CLI]({{ '/cli' | relative_url }}) for choosing single mods.
+`java -jar retromod-1.4.0-snapshot.7-cli.jar export <game-dir>` copies every translated mod from the cache to `<game-dir>/retromod-output/mods/`. Each jar is translated for one loader and Minecraft version. A game you share it with needs that same loader and version. It also needs Retromod when the jar uses a bridge that stays in Retromod, such as Forge `SimpleChannel` networking. [CLI]({{ '/cli' | relative_url }}#running-a-translated-jar-without-retromod) lists them. Put the jar in that game's `mods/`. See [CLI]({{ '/cli' | relative_url }}) for choosing single mods.
 
 ## Resource and Data Packs
 

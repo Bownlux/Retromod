@@ -156,6 +156,45 @@ class LegacyCustomRegistryBridgeTest {
     }
 
     @Test
+    void forgeRegistryAliasesReachTheVanillaRegistry() {
+        LegacyCustomRegistryBridge.register(transformer);
+        ClassNode mod = read(transformer.transformClass(modAddingAnAlias(), MOD_CLASS));
+
+        List<String> casts = new ArrayList<>();
+        MethodInsnNode alias = null;
+        for (AbstractInsnNode insn : mod.methods.get(0).instructions) {
+            if (insn instanceof TypeInsnNode type) casts.add(type.desc);
+            if (insn instanceof MethodInsnNode call && call.name.equals("addAlias")) alias = call;
+        }
+        assertEquals(List.of(LegacyCustomRegistryBridge.REGISTRY), casts,
+                "the cast to Forge's concrete registry must pass for a vanilla registry");
+        assertNotNull(alias);
+        assertEquals(Opcodes.INVOKESTATIC, alias.getOpcode());
+        assertEquals("com/retromod/shim/forge/registry/LegacyRegistryAccess", alias.owner);
+
+        FakeRegistry registry = new FakeRegistry("block", List.of("rich_soil"));
+        LegacyRegistryAccess.addAlias(registry, "old_soil", "rich_soil");
+        assertEquals(Map.of("old_soil", "rich_soil"), registry.aliases);
+    }
+
+    @Test
+    void aForgeRegistryCastStaysWhereTheClassCallsAnotherMember() throws Throwable {
+        // Architectury's registrar casts for getID; Farmer's Delight casts only for addAlias.
+        LegacyCustomRegistryBridge.register(transformer);
+        byte[] mixed = transformer.transformClass(modUsingForgeRegistry(true), "probe/UsesForgeRegistry");
+        List<String> casts = new ArrayList<>();
+        for (MethodNode method : read(mixed).methods) {
+            for (AbstractInsnNode insn : method.instructions) {
+                if (insn instanceof TypeInsnNode type) casts.add(type.desc);
+            }
+        }
+        assertEquals(List.of(LegacyCustomRegistryBridge.FORGE_REGISTRY, LegacyCustomRegistryBridge.FORGE_REGISTRY), casts,
+                "a Registry cast would make the verifier load ForgeRegistry for the getID call and fail the whole class");
+        assertEquals(1, callUnrelated(mixed), "the class still links where ForgeRegistry is missing");
+        assertEquals(1, callUnrelated(transformer.transformClass(modUsingForgeRegistry(false), "probe/UsesForgeRegistry")));
+    }
+
+    @Test
     void registryIdsRoundTripThroughTheBuffer() {
         FakeRegistry registry = new FakeRegistry("spell_types", List.of("empty", "pull", "smash"));
         FakeBuffer buffer = new FakeBuffer();
@@ -215,6 +254,94 @@ class LegacyCustomRegistryBridgeTest {
         mv.visitEnd();
         cw.visitEnd();
         return cw.toByteArray();
+    }
+
+    // Mod bytecode as Farmer's Delight writes it: ((ForgeRegistry) ForgeRegistries.BLOCKS).addAlias(from, to).
+    private static byte[] modAddingAnAlias() {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, MOD_CLASS, null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "addBlockAlias",
+                "(Ljava/lang/Object;" + L_LOCATION + L_LOCATION + ")V", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitTypeInsn(Opcodes.CHECKCAST, LegacyCustomRegistryBridge.FORGE_REGISTRY);
+        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitVarInsn(Opcodes.ALOAD, 2);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, LegacyCustomRegistryBridge.FORGE_REGISTRY, "addAlias",
+                "(" + L_LOCATION + L_LOCATION + ")V", false);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    /** A class that casts a registry to ForgeRegistry for addAlias, and optionally for getID too, beside an unrelated method. */
+    private static byte[] modUsingForgeRegistry(boolean alsoGetId) {
+        String forge = LegacyCustomRegistryBridge.FORGE_REGISTRY;
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "probe/UsesForgeRegistry", null, "java/lang/Object", null);
+        MethodVisitor alias = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "alias",
+                "(Ljava/lang/Object;" + L_LOCATION + L_LOCATION + ")V", null, null);
+        alias.visitCode();
+        alias.visitVarInsn(Opcodes.ALOAD, 0);
+        alias.visitTypeInsn(Opcodes.CHECKCAST, forge);
+        alias.visitVarInsn(Opcodes.ALOAD, 1);
+        alias.visitVarInsn(Opcodes.ALOAD, 2);
+        alias.visitMethodInsn(Opcodes.INVOKEVIRTUAL, forge, "addAlias", "(" + L_LOCATION + L_LOCATION + ")V", false);
+        alias.visitInsn(Opcodes.RETURN);
+        alias.visitMaxs(0, 0);
+        alias.visitEnd();
+        if (alsoGetId) {
+            MethodVisitor rawId = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "rawId",
+                    "(Ljava/lang/Object;Ljava/lang/Object;)I", null, null);
+            rawId.visitCode();
+            rawId.visitVarInsn(Opcodes.ALOAD, 0);
+            rawId.visitTypeInsn(Opcodes.CHECKCAST, forge);
+            rawId.visitVarInsn(Opcodes.ALOAD, 1);
+            rawId.visitMethodInsn(Opcodes.INVOKEVIRTUAL, forge, "getID", "(Ljava/lang/Object;)I", false);
+            rawId.visitInsn(Opcodes.IRETURN);
+            rawId.visitMaxs(0, 0);
+            rawId.visitEnd();
+        }
+        MethodVisitor unrelated = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "unrelated", "()I", null, null);
+        unrelated.visitCode();
+        unrelated.visitInsn(Opcodes.ICONST_1);
+        unrelated.visitInsn(Opcodes.IRETURN);
+        unrelated.visitMaxs(0, 0);
+        unrelated.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    /** Loads the class where Forge's classes are missing, as on NeoForge, with a stand-in Registry, and runs its unrelated method. */
+    private static int callUnrelated(byte[] probe) throws Throwable {
+        ClassWriter registry = new ClassWriter(0);
+        registry.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT,
+                LegacyCustomRegistryBridge.REGISTRY, null, "java/lang/Object", null);
+        registry.visitEnd();
+        // Reflection resolves every method's signature, so the id type the alias method names is there too.
+        ClassWriter location = new ClassWriter(0);
+        location.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "net/minecraft/resources/ResourceLocation", null, "java/lang/Object", null);
+        location.visitEnd();
+        Map<String, byte[]> classes = Map.of("probe/UsesForgeRegistry", probe,
+                LegacyCustomRegistryBridge.REGISTRY, registry.toByteArray(),
+                "net/minecraft/resources/ResourceLocation", location.toByteArray());
+        ClassLoader host = new ClassLoader(LegacyCustomRegistryBridgeTest.class.getClassLoader()) {
+            @Override
+            protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+                byte[] bytes = classes.get(name.replace('.', '/'));
+                if (bytes != null) {
+                    synchronized (getClassLoadingLock(name)) {
+                        Class<?> found = findLoadedClass(name);
+                        return found != null ? found : defineClass(name, bytes, 0, bytes.length);
+                    }
+                }
+                if (name.startsWith("net.minecraftforge.")) throw new ClassNotFoundException(name);
+                return super.loadClass(name, resolve);
+            }
+        };
+        return (int) Class.forName("probe.UsesForgeRegistry", true, host).getMethod("unrelated").invoke(null);
     }
 
     private static byte[] castingClass() {
@@ -283,6 +410,7 @@ class LegacyCustomRegistryBridgeTest {
     public static final class FakeRegistry implements Iterable<String> {
         private final String name;
         private final List<String> values;
+        final Map<String, String> aliases = new LinkedHashMap<>();
 
         FakeRegistry(String name, List<String> values) {
             this.name = name;
@@ -307,6 +435,10 @@ class LegacyCustomRegistryBridgeTest {
 
         public String byId(int id) {
             return values.get(id);
+        }
+
+        public void addAlias(String from, String to) {
+            aliases.put(from, to);
         }
 
         @Override

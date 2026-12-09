@@ -17,7 +17,7 @@ No. Normal transformation, caching, and verification are local. The native-versi
 
 ## Which versions work?
 
-Retromod runs on Minecraft 1.20 through 26.3. Source support depends on the loader:
+Retromod runs on Minecraft 1.20 through 26.4. Forge has no 26.4 build yet, so Forge hosts stop at 26.3. Source support depends on the loader:
 
 - Fabric: 1.14.4+
 - Quilt: 1.18.2+
@@ -26,7 +26,7 @@ Retromod runs on Minecraft 1.20 through 26.3. Source support depends on the load
 
 Coverage before 1.16.5 is experimental.
 
-These are source-version floors, not host artifacts. Published host jars cover Fabric and Quilt 1.20 through 26.3, Forge 1.20 through 26.3, and NeoForge 1.20.1 through 26.3. Quilt uses the shared Fabric artifact.
+These are source-version floors, not host artifacts. Published host jars cover Fabric and Quilt 1.20 through 26.4, Forge 1.20 through 26.3, and NeoForge 1.20.1 through 26.4. Quilt uses the shared Fabric artifact.
 
 Pre-26.1 Fabric hosts use targeted intermediary bridges instead of the full intermediary-to-Mojang remap. Common old text, entity, material, identifier, model, and entity-type migrations are covered, but redesigned APIs can still require a manual port.
 
@@ -48,7 +48,7 @@ Fabric and Quilt still use `retromod-input/`. Fabric resolves every jar in `mods
 
 ## Can I share a translated mod?
 
-Yes, with limits. `java -jar retromod-1.4.0-snapshot.6-cli.jar export <game-dir>` copies translations out of a Forge or NeoForge game's cache to `retromod-output/mods/`. A jar translated for NeoForge on 1.21.1 only fits NeoForge on 1.21.1. The jar carries most of the Retromod code it calls. The game you share it with still needs Retromod for that loader and version when the mod uses Forge `SimpleChannel` networking, the old Fabric API that Retromod rebuilds on 26.x, or another bridge listed under [Running a Translated Jar Without Retromod]({{ '/cli' | relative_url }}#running-a-translated-jar-without-retromod). Sharing the original jar is usually simpler, since Retromod on the other game translates it there.
+Yes, with limits. `java -jar retromod-1.4.0-snapshot.7-cli.jar export <game-dir>` copies translations out of a Forge or NeoForge game's cache to `retromod-output/mods/`. A jar translated for NeoForge on 1.21.1 only fits NeoForge on 1.21.1. The jar carries most of the Retromod code it calls. The game you share it with still needs Retromod for that loader and version when the mod uses Forge `SimpleChannel` networking, the old Fabric API that Retromod rebuilds on 26.x, or another bridge listed under [Running a Translated Jar Without Retromod]({{ '/cli' | relative_url }}#running-a-translated-jar-without-retromod). Sharing the original jar is usually simpler, since Retromod on the other game translates it there.
 
 ## What happens to dependencies?
 

@@ -38,6 +38,7 @@
   "retromod.settings.status.unknown": "\u00a77Echtheit unbekannt\u00a7r",
 
   "retromod.restart.converted": "F\u00fcr diese Minecraft-Version umgewandelte Mods: %s\nStarte Minecraft neu, um die umgewandelten Mods zu laden.\n\nKlicke auf Ja, um Minecraft zu schlie\u00dfen, und starte es dann \u00fcber deinen Launcher neu.",
+  "retromod.hotwire.offer": "Retromod hat %s Mod(s) umgewandelt. Jetzt mit Hotwire in dieses Spiel laden, ohne Neustart?",
   "retromod.restart.cache": "F\u00fcr diese Minecraft-Version \u00fcbersetzte Mods: %s\nStarte Minecraft neu, um die \u00fcbersetzten Mods zu laden. Deine Dateien in mods/ wurden nicht ver\u00e4ndert.\n\nKlicke auf Ja, um Minecraft zu schlie\u00dfen, und starte es dann \u00fcber deinen Launcher neu.",
   "retromod.huge_jar.title": "Große Mod-Datei",
   "retromod.huge_jar.unverified_title": "Ungeprüfte Mod-Datei",

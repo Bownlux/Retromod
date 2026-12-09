@@ -436,6 +436,9 @@ public class Forge_1_12_2_to_1_13_2 implements VersionShim {
     private static final String CLASS_MOVES_1201_RESOURCE =
             "/retromod/forge-1.12.2-class-moves-1201.tsv";
 
+    private static final String MCP_POTION = "net/minecraft/potion/Potion";
+    private static final String HOST_POTION = "net/minecraft/world/item/alchemy/Potion";
+
     /**
      * Load the bundled 1.12.2 (MCP) class-move table matching the host: on a 26.1+ host the
      * 26.1-target table (every target validated against the 26.1 jar at harvest time), on a
@@ -475,6 +478,9 @@ public class Forge_1_12_2_to_1_13_2 implements VersionShim {
         } catch (Exception e) {
             // additive; the hardcoded chain redirects still apply
         }
+        // The tables map MCP's Potion to the effect, which it was through 1.13.2. From 1.14 MCP named the effect Effect
+        // and gave Potion to the potion, so a mod known to be that new takes the potion.
+        transformer.registerClassRedirectForModsFrom(MCP_POTION, Forge_1_16_5_to_1_17.FIRST_MCP_NAMED, HOST_POTION);
 
         // Block/Item Properties-constructor bridge. MC 1.20 already removed Material and made
         // Block/Item Properties-constructed (verified against Mojang's official 1.20.1 mappings:

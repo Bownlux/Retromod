@@ -101,6 +101,48 @@ class LegacyRecipeSerializerFlowAdapterTest {
         assertAdaptedBefore(method, Opcodes.ARETURN);
     }
 
+    @Test
+    @DisplayName("#440: a registrar's cast of what a serializer supplier returns adapts it first")
+    void supplierResultIsAdaptedBeforeItsCast() {
+        // Mortaar's RegistrarFabric: (RecipeSerializer) supplier.get(), where the supplier is Serializer::new.
+        MethodNode method = transformed("(Ljava/util/function/Supplier;)" + L_RS, mv -> {
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/function/Supplier", "get", "()Ljava/lang/Object;", true);
+            mv.visitTypeInsn(Opcodes.CHECKCAST, RS);
+            mv.visitInsn(Opcodes.ARETURN);
+        });
+
+        TypeInsnNode cast = onlyCast(method);
+        MethodInsnNode adapt = (MethodInsnNode) cast.getPrevious();
+        assertEquals(LegacyRecipeSerializerShim.BRIDGE, adapt.owner, "the supplier's object is adapted before the cast");
+        assertEquals("adapt", adapt.name);
+        assertEquals("get", ((MethodInsnNode) adapt.getPrevious()).name);
+    }
+
+    @Test
+    @DisplayName("a cast of a value that is not a plain Object call result is left alone")
+    void typedValueCastIsUntouched() {
+        byte[] in = modClass("(Ljava/lang/Object;)" + L_RS, mv -> {
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitTypeInsn(Opcodes.CHECKCAST, RS);
+            mv.visitInsn(Opcodes.ARETURN);
+        });
+
+        assertSame(in, LegacyRecipeSerializerFlowAdapter.apply(in));
+    }
+
+    private static TypeInsnNode onlyCast(MethodNode method) {
+        TypeInsnNode found = null;
+        for (AbstractInsnNode insn : method.instructions) {
+            if (insn instanceof TypeInsnNode cast && cast.getOpcode() == Opcodes.CHECKCAST) {
+                assertNull(found, "one cast, so the adapt was not added twice");
+                found = cast;
+            }
+        }
+        assertNotNull(found);
+        return found;
+    }
+
     private static void assertAdaptedBefore(MethodNode method, int handOffOpcode) {
         for (AbstractInsnNode insn : method.instructions) {
             if (insn.getOpcode() != handOffOpcode) continue;

@@ -6,11 +6,13 @@
   "mixins": [
     "LegacyBlockRandomTicksAccessor",
     "LegacyMobEffectMixin",
+    "LegacyPlayerAboveGroundMixin",
     "LegacyPlayerInventoryCtorMixin",
     "LegacyPlayerModelPartsAccessor",
     "LegacyPoseInvokerMixin",
     "LegacySurfaceRuleSettingsAccessor",
     "LegacySurfaceRuleSettingsMixin",
+    "LegacyThrownGravityMixin",
     "LegacyTreeDecoratorTypeMixin"
   ],
   "client": [

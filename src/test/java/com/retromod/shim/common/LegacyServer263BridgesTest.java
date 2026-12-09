@@ -245,6 +245,34 @@ class LegacyServer263BridgesTest {
         for (MethodNode w : wrapper.methods) new Analyzer<>(new BasicVerifier()).analyze(wrapper.name, w);
     }
 
+    @Test
+    @DisplayName("#440: a cat's NonTameRandomTargetGoal built with an entity predicate gets it wrapped too")
+    void nonTameTargetPredicate() throws Exception {
+        String goal = "net/minecraft/world/entity/ai/goal/target/NonTameRandomTargetGoal";
+        String old = "(Lnet/minecraft/world/entity/TamableAnimal;Ljava/lang/Class;ZLjava/util/function/Predicate;)V";
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "mod/mixin/CatMixin", null, "java/lang/Object", null);
+        MethodVisitor m = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "make",
+                "(Lnet/minecraft/world/entity/TamableAnimal;Ljava/util/function/Predicate;)Ljava/lang/Object;", null, null);
+        m.visitCode();
+        m.visitTypeInsn(Opcodes.NEW, goal);
+        m.visitInsn(Opcodes.DUP);
+        m.visitVarInsn(Opcodes.ALOAD, 0);
+        m.visitLdcInsn(Type.getObjectType("mod/entity/Pigeon"));
+        m.visitInsn(Opcodes.ICONST_0);
+        m.visitVarInsn(Opcodes.ALOAD, 1);
+        m.visitMethodInsn(Opcodes.INVOKESPECIAL, goal, "<init>", old, false);
+        m.visitInsn(Opcodes.ARETURN);
+        m.visitMaxs(0, 0);
+        m.visitEnd();
+        cw.visitEnd();
+
+        List<String> calls = calls(method(read(LegacyTargetSelectorBridge.apply(cw.toByteArray())), "make", null));
+        assertEquals(List.of(LegacyTargetSelectorBridge.WRAPPER + ".of(Ljava/util/function/Predicate;)L" + LegacyTargetSelectorBridge.SELECTOR + ";",
+                goal + ".<init>" + old.replace("Ljava/util/function/Predicate;)", "L" + LegacyTargetSelectorBridge.SELECTOR + ";)")), calls,
+                "26.3 has only the selector constructor, so the old one fails as the cat is built");
+    }
+
     /** Registers against an entity with {@code fields}, then lists what a mod's hasImpulse and hurtMarked reads became. */
     private List<String> entityFlagReads(FieldNode... fields) {
         LegacyServerApiBridge.register(transformer, Map.of(ENTITY, type(ENTITY, fields))::get);

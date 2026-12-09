@@ -11,4 +11,6 @@ public final class EnvironmentAttributes {
     public static final EnvironmentAttribute<Boolean> WATER_EVAPORATES = null;
     public static final EnvironmentAttribute<Boolean> RESPAWN_ANCHOR_WORKS = null;
     public static final EnvironmentAttribute<Boolean> NETHER_PORTAL_SPAWNS_PIGLINS = null;
+    public static final EnvironmentAttribute<org.joml.Vector3fc> SKY_COLOR = null;
+    public static final EnvironmentAttribute<BedRule> BED_RULE = null;
 }

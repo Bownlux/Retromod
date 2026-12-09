@@ -5,6 +5,7 @@
 package com.retromod.polyfill.fabric;
 
 import com.retromod.core.RetromodTransformer;
+import com.retromod.core.RetromodVersion;
 import com.retromod.polyfill.PolyfillProvider;
 
 /**
@@ -51,6 +52,14 @@ public class FabricNetworkingPolyfill implements PolyfillProvider {
 
     @Override
     public void registerPolyfills(RetromodTransformer transformer) {
+        // Register embedded shim classes
+        for (String cls : getPolyfillClasses()) {
+            transformer.registerEmbeddedShim(cls);
+        }
+        // These redirects name 26.x classes. A Fabric host before 26.1 runs intermediary names, where
+        // Pre1_20_5ServerNetworkingBridge links the same calls from the host's own shape.
+        if (!RetromodVersion.isUnobfuscatedTarget(RetromodVersion.TARGET_MC_VERSION)) return;
+
         transformer.registerClassRedirect(
             "net/fabricmc/fabric/api/networking/v1/PacketType",
             "net/minecraft/network/protocol/common/custom/CustomPacketPayload$Type");
@@ -66,32 +75,7 @@ public class FabricNetworkingPolyfill implements PolyfillProvider {
 
         // FabricClientNetworkingV1Shim owns the client handler and its call redirects.
         // It selects an intermediary or Mojang synthetic SAM from the running host.
-
-        // Source descriptors use post-remapping names: ClassRemapper (outer) runs before
-        // RetromodClassVisitor (inner), so by the time the method visitor sees the bytecode
-        // the intermediary names and PlayChannelHandler are already rewritten. Targets take
-        // Object params since the bridge can't reference MC classes at compile time, and the
-        // verifier accepts that since the specific types are assignable to Object.
-        transformer.registerMethodRedirect(
-            "net/fabricmc/fabric/api/networking/v1/ServerPlayNetworking",
-            "registerGlobalReceiver",
-            "(Lnet/minecraft/resources/Identifier;Lcom/retromod/polyfill/fabric/embedded/ServerPlayChannelHandler;)Z",
-            "com/retromod/polyfill/fabric/embedded/FabricNetworkingBridge",
-            "registerServerGlobalReceiver",
-            "(Ljava/lang/Object;Ljava/lang/Object;)Z");
-
-        // Server: send(ServerPlayer, Identifier, FriendlyByteBuf) -> void
-        transformer.registerMethodRedirect(
-            "net/fabricmc/fabric/api/networking/v1/ServerPlayNetworking",
-            "send",
-            "(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/resources/Identifier;Lnet/minecraft/network/FriendlyByteBuf;)V",
-            "com/retromod/polyfill/fabric/embedded/FabricNetworkingBridge",
-            "serverSend",
-            "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V");
-
-        // Register embedded shim classes
-        for (String cls : getPolyfillClasses()) {
-            transformer.registerEmbeddedShim(cls);
-        }
+        // The old server calls go to the bridges through Fabric_1_21_11_to_26_1, which only Fabric mods take,
+        // because some of them are keyed on vanilla classes that Forge and NeoForge mods call too.
     }
 }

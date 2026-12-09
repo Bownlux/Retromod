@@ -38,6 +38,10 @@ public class RetromodClient implements ClientModInitializer {
 
         initializeGui();
         registerClientCrashHandler();
+        // With Hotwire installed, the restart prompt can offer to load converted mods without a restart.
+        if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("hotwire")) {
+            com.retromod.gui.HotwireLoad.hotwireInstalled();
+        }
 
         LOGGER.debug(RetromodLog.DETAIL, "Retromod client setup is ready.");
     }

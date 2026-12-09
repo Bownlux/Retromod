@@ -48,6 +48,14 @@ public class Forge_1_21_8_to_1_21_9 implements VersionShim {
         com.retromod.shim.common.LegacyEntityDataSerializerBridge.register(transformer);
         // Reload listeners take a shared state, so a 1.21.2 to 1.21.8 listener gets the host's reload.
         com.retromod.shim.common.LegacyReloadListenerBridge.register(transformer);
+        // Particles file themselves under an abstract group and quads pick an abstract layer; TextureSheetParticle is gone.
+        // On 26.1 and newer the 1.21.11 to 26.1 shim registers the same rework in its 26.1 shape.
+        if (!com.retromod.core.RetromodVersion.isUnobfuscatedTarget(com.retromod.core.RetromodVersion.TARGET_MC_VERSION)) {
+            com.retromod.shim.common.LegacyParticleRenderTypeAdapter.registerRework(transformer,
+                    com.retromod.shim.common.LegacyParticleRenderTypeAdapter.Host.MOJANG_1_21_9);
+            // The sprite particle factory moved to ParticleResources, which the loader's particle provider event takes.
+            com.retromod.shim.common.Common_1_21_11_to_26_1_ClassMoves.registerParticleRegistrationMove(transformer);
+        }
         transformer.registerMethodRedirect(
             "net/minecraft/world/entity/Entity",
             "getWorld",

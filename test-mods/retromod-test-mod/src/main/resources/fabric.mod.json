@@ -24,6 +24,11 @@
   "mixins": [
     "mixin.retromod_test.json"
   ],
+  "jars": [
+    {
+      "file": "META-INF/jars/retromod-test-cca-${version}.jar"
+    }
+  ],
   "depends": {
     "fabricloader": ">=0.15.0",
     "minecraft": "1.20.1",

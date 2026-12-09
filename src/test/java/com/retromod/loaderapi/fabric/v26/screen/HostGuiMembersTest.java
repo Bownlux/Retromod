@@ -4,10 +4,12 @@
  */
 package com.retromod.loaderapi.fabric.v26.screen;
 
+import com.retromod.core.RetromodVersion;
 import com.retromod.loaderapi.fabric.v26.HostLink.Member;
 import com.retromod.loaderapi.fabric.v26.HostSurface;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
@@ -67,15 +69,16 @@ class HostGuiMembersTest {
     }
 
     @ParameterizedTest(name = "in {0}")
-    @ValueSource(strings = {"minecraft-26.1.2-client.jar", "minecraft-26.3-client.jar"})
-    @DisplayName("The Minecraft members the screen helpers call are in the local client jars")
-    void minecraftMembersExist(String jarName) throws Exception {
+    @CsvSource({"minecraft-26.1.2-client.jar, 26.1.2", "minecraft-26.3-client.jar, 26.3",
+            "minecraft-26.4-client.jar, 26.4"})
+    @DisplayName("The Minecraft members the screen helpers call on each host are in its local client jar")
+    void minecraftMembersExist(String jarName, String host) throws Exception {
         Path jar = Path.of("test-jars-mixin", jarName);
         assumeTrue(Files.exists(jar), jar + " is local test material and is not checked in");
         List<String> missing = new ArrayList<>();
         try (ZipFile zip = new ZipFile(jar.toFile())) {
             for (Member member : members()) {
-                if (!member.owner().startsWith("net/minecraft/")) continue;
+                if (!member.owner().startsWith("net/minecraft/") || !calledOn(member, host)) continue;
                 var entry = zip.getEntry(member.owner() + ".class");
                 if (entry == null) {
                     missing.add(member.owner());
@@ -91,5 +94,13 @@ class HostGuiMembersTest {
             }
         }
         assertEquals(List.of(), missing, "in " + jarName);
+    }
+
+    /** Whether the helpers call {@code member} on {@code host}; old debug text takes another path on 26.4. */
+    private static boolean calledOn(Member member, String host) {
+        if (RetromodVersion.compareMcVersions(host, "26.4") >= 0) {
+            return !member.equals(HostGui.DEBUG_REGISTER) && !member.equals(HostGui.DEBUG_ADD_GROUP);
+        }
+        return !HostGui.DEBUG_REGISTRY_PATH.contains(member);
     }
 }

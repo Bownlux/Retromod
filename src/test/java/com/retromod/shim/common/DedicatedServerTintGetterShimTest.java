@@ -7,7 +7,12 @@ package com.retromod.shim.common;
 import com.retromod.core.RetromodTransformer;
 import com.retromod.shim.ShimRegistry;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -39,6 +44,63 @@ class DedicatedServerTintGetterShimTest {
         assertFalse(ShimRegistry.isAvailableOnHost(shim, "1.21.11"),
                 "before 26.1 every level still implements the common BlockAndTintGetter");
         assertTrue(ShimRegistry.isAvailableOnHost(shim, "26.1.2"));
+    }
+
+    @Test
+    @DisplayName("On a client, a mod animal's spawn rule runs the rebuilt brightness check on a server level")
+    void clientAnimalSpawnRuleRunsOnAServerLevel(@TempDir Path dir) throws Throwable {
+        // 1.21.1's shape after the 26.1 class move: every level is still a tint getter.
+        Map<String, byte[]> mod = BridgeHarness.only(BridgeHarness.compile(dir.resolve("old"), Map.of(
+                "net/minecraft/core/BlockPos.java", "package net.minecraft.core; public class BlockPos {}",
+                "net/minecraft/client/renderer/block/BlockAndTintGetter.java", """
+                        package net.minecraft.client.renderer.block;
+                        public interface BlockAndTintGetter {}""",
+                "net/minecraft/server/level/ServerLevel.java", """
+                        package net.minecraft.server.level;
+                        public class ServerLevel implements net.minecraft.client.renderer.block.BlockAndTintGetter {
+                            public ServerLevel(int light) {}
+                        }""",
+                "net/minecraft/world/entity/animal/Animal.java", """
+                        package net.minecraft.world.entity.animal;
+                        public class Animal {
+                            protected static boolean isBrightEnoughToSpawn(net.minecraft.client.renderer.block.BlockAndTintGetter level,
+                                    net.minecraft.core.BlockPos pos) { return false; }
+                        }""",
+                "mod/Pigeon.java", """
+                        package mod;
+                        public class Pigeon extends net.minecraft.world.entity.animal.Animal {
+                            public static boolean spawnsAt(int light) {
+                                return isBrightEnoughToSpawn(new net.minecraft.server.level.ServerLevel(light), new net.minecraft.core.BlockPos());
+                            }
+                        }""")), "mod/");
+        // 26.3's shape: a server level is only a light getter, and the client tint getter extends it.
+        Map<String, byte[]> host = BridgeHarness.compile(dir.resolve("host"), Map.of(
+                "net/minecraft/core/BlockPos.java", "package net.minecraft.core; public class BlockPos {}",
+                "net/minecraft/world/level/BlockAndLightGetter.java", """
+                        package net.minecraft.world.level;
+                        public interface BlockAndLightGetter { int getRawBrightness(net.minecraft.core.BlockPos pos, int darkening); }""",
+                "net/minecraft/client/renderer/block/BlockAndTintGetter.java", """
+                        package net.minecraft.client.renderer.block;
+                        public interface BlockAndTintGetter extends net.minecraft.world.level.BlockAndLightGetter {}""",
+                "net/minecraft/server/level/ServerLevel.java", """
+                        package net.minecraft.server.level;
+                        public class ServerLevel implements net.minecraft.world.level.BlockAndLightGetter {
+                            private final int light;
+                            public ServerLevel(int light) { this.light = light; }
+                            public int getRawBrightness(net.minecraft.core.BlockPos pos, int darkening) { return light; }
+                        }""",
+                "net/minecraft/world/entity/animal/Animal.java", """
+                        package net.minecraft.world.entity.animal;
+                        public class Animal {
+                            protected static boolean isBrightEnoughToSpawn(net.minecraft.world.level.BlockAndLightGetter level,
+                                    net.minecraft.core.BlockPos pos) { return true; }
+                        }"""));
+
+        Map<String, byte[]> bridged = BridgeHarness.transform("26.3",
+                DedicatedServerTintGetterShim::registerClientAnimalSpawns, mod, host);
+        BridgeHarness.Run run = new BridgeHarness.Run(host, bridged);
+        assertEquals(true, run.call("mod/Pigeon", "spawnsAt", 12), "raw light 12 is bright enough");
+        assertEquals(false, run.call("mod/Pigeon", "spawnsAt", 5), "raw light 5 is too dark");
     }
 
     @Test

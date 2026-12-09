@@ -9,4 +9,6 @@ public final class NativeImage implements AutoCloseable {
     public int getPixel(int x, int y) { throw new UnsupportedOperationException(); }
     public void setPixel(int x, int y, int color) { throw new UnsupportedOperationException(); }
     @Override public void close() { throw new UnsupportedOperationException(); }
+    // 26.4
+    public void writeToGpuTexture(com.mojang.renderpearl.api.commands.CommandEncoder encoder, com.mojang.renderpearl.api.textures.GpuTexture texture) { throw new UnsupportedOperationException(); }
 }

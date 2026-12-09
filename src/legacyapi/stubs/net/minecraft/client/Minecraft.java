@@ -31,6 +31,9 @@ public class Minecraft {
     public net.minecraft.client.renderer.extract.LevelExtractor levelExtractor;
 
     public static Minecraft getInstance() { throw new UnsupportedOperationException(); }
+    // 1.20 to 1.21.1, down to the next comment.
+    public net.minecraft.client.renderer.RenderBuffers renderBuffers() { throw new UnsupportedOperationException(); }
+    public net.minecraft.client.renderer.entity.ItemRenderer getItemRenderer() { throw new UnsupportedOperationException(); }
     // 1.20.2 to 1.21.x hosts; the bridge checks the host before it uses it.
     public net.minecraft.client.gui.components.DebugScreenOverlay getDebugOverlay() { throw new UnsupportedOperationException(); }
     public net.minecraft.client.renderer.PlayerSkinRenderCache playerSkinRenderCache() { throw new UnsupportedOperationException(); }
@@ -56,4 +59,5 @@ public class Minecraft {
     public void setScreenAndShow(net.minecraft.client.gui.screens.Screen screen) { throw new UnsupportedOperationException(); }
     public static void fillReport(Minecraft minecraft, net.minecraft.client.resources.language.LanguageManager languages, String version, Options options, net.minecraft.CrashReport report) { throw new UnsupportedOperationException(); }
     public net.minecraft.client.resources.language.LanguageManager getLanguageManager() { throw new UnsupportedOperationException(); }
+    public net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher getBlockEntityRenderDispatcher() { throw new UnsupportedOperationException(); }
 }

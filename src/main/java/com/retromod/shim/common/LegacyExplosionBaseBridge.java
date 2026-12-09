@@ -261,7 +261,7 @@ public final class LegacyExplosionBaseBridge {
                 case "large" -> mv.visitFieldInsn(GETSTATIC, "net/minecraft/core/particles/ParticleTypes", "EXPLOSION_EMITTER",
                         "Lnet/minecraft/core/particles/SimpleParticleType;");
                 case "sound" -> mv.visitFieldInsn(GETSTATIC, "net/minecraft/sounds/SoundEvents", "GENERIC_EXPLODE",
-                        "L" + HOLDER + "$Reference;");
+                        soundFieldDesc());
                 default -> {
                     int index = Integer.parseInt(sources[i]);
                     mv.visitVarInsn(own[index].getOpcode(ILOAD), slots[index]);
@@ -423,6 +423,12 @@ public final class LegacyExplosionBaseBridge {
         blocks.visitInsn(ARETURN);
         blocks.visitMaxs(0, 0);
         blocks.visitEnd();
+    }
+
+    // 26.4 declares the registered sounds as Holder instead of Holder.Reference; both fit the Holder the sound is stored as.
+    private static String soundFieldDesc() {
+        return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "26.4") >= 0
+                ? "L" + HOLDER + ";" : "L" + HOLDER + "$Reference;";
     }
 
     /** {@code explode()}: the server explosion hurts entities now, and its blocks wait for {@code finalizeExplosion}. */

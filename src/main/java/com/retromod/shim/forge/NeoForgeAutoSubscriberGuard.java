@@ -186,8 +186,11 @@ public final class NeoForgeAutoSubscriberGuard {
             // A lambda can widen an argument but not narrow a result, and a handle constant's
             // callers name the exact type, so those helpers keep their signature.
             boolean resultErased = !Type.getReturnType(erased).equals(Type.getReturnType(method.desc));
+            // NeoForge reads a listener's event from its method's parameter, as Alex's Mobs registers
+            // this::setupEntityModelLayers, and NeoForge's client events load on a server.
+            boolean listener = lambdaTargets.contains(key) && takesClientEvent(method.desc);
             if (declares(expanded, method.name, erased) || constantHandles.contains(key)
-                    || (resultErased && lambdaTargets.contains(key))) {
+                    || (resultErased && lambdaTargets.contains(key)) || listener) {
                 continue;
             }
             castParameters(method, erased);
@@ -226,6 +229,15 @@ public final class NeoForgeAutoSubscriberGuard {
         return (method.access & org.objectweb.asm.Opcodes.ACC_PRIVATE) != 0
                 && !has(method.visibleAnnotations, SUBSCRIBE_DESC) && !has(method.invisibleAnnotations, SUBSCRIBE_DESC)
                 && !eraseClientTypes(method.desc).equals(method.desc);
+    }
+
+    private static final String CLIENT_EVENTS = "net/neoforged/neoforge/client/event/";
+
+    /** Whether the method takes one NeoForge client event, the shape of a listener. */
+    static boolean takesClientEvent(String desc) {
+        Type[] params = Type.getArgumentTypes(desc);
+        return params.length == 1 && params[0].getSort() == Type.OBJECT
+                && params[0].getInternalName().startsWith(CLIENT_EVENTS);
     }
 
     static String eraseClientTypes(String desc) {

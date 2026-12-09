@@ -108,6 +108,18 @@ class NbtCompatLookupTest {
     }
 
     @Test
+    @DisplayName("contains(key, type) checks the stored tag's type, and 99 accepts any number")
+    void containsChecksTheTagType() {
+        ModernCompound tag = new ModernCompound();
+        tag.tags.put("f", new ModernFloatTag(1f));
+        assertTrue(NbtCompatLookup.compoundContains(tag, "f", 5));
+        // Cardinal Components 5 asks for a list first and reads its compound only when that fails.
+        assertFalse(NbtCompatLookup.compoundContains(tag, "f", 9), "a float is not a list");
+        assertTrue(NbtCompatLookup.compoundContains(tag, "f", 99), "99 meant any number tag");
+        assertFalse(NbtCompatLookup.compoundContains(tag, "missing", 99));
+    }
+
+    @Test
     @DisplayName("the number getters read the renamed conversions, so a float still floors")
     void numberGettersUseTheRenamedConversions() {
         ModernFloatTag tag = new ModernFloatTag(-2.5f);

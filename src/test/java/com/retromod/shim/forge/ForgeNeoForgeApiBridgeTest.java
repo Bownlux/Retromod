@@ -14,7 +14,9 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -51,6 +53,49 @@ class ForgeNeoForgeApiBridgeTest {
                 transformer.getClassRedirects().get("net/minecraftforge/client/extensions/common/IClientItemExtensions"));
         assertNull(transformer.getClassRedirects().get("net/minecraftforge/fluids/FluidType"),
                 "a NeoForge class the host lacks must not become a redirect target");
+    }
+
+    @Test
+    void structureModifierPhaseAndSpawnBuildersMoveToNeoForges() {
+        // Alex's Mobs and L_Ender's Cataclysm add structure spawns in the ADD phase of their own modifier.
+        ForgeNeoForgeApiBridge.registerMoves(transformer, name -> true);
+        String forge = "net/minecraftforge/common/world/";
+        String neo = "net/neoforged/neoforge/common/world/";
+        String builder = "ModifiableStructureInfo$StructureInfo$Builder";
+        String settings = "StructureSettingsBuilder";
+        String overrides = settings + "$StructureSpawnOverrideBuilder";
+        String category = "Lnet/minecraft/world/entity/MobCategory;";
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(V17, ACC_PUBLIC | ACC_SUPER, "mod/SpawnModifier", null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(ACC_PUBLIC, "modify",
+                "(L" + forge + "StructureModifier$Phase;L" + forge + builder + ";)V", null, null);
+        mv.visitCode();
+        mv.visitFieldInsn(GETSTATIC, forge + "StructureModifier$Phase", "ADD", "L" + forge + "StructureModifier$Phase;");
+        mv.visitInsn(POP);
+        mv.visitVarInsn(ALOAD, 2);
+        mv.visitMethodInsn(INVOKEVIRTUAL, forge + builder, "getStructureSettings", "()L" + forge + settings + ";", false);
+        mv.visitFieldInsn(GETSTATIC, "net/minecraft/world/entity/MobCategory", "MONSTER", category);
+        mv.visitMethodInsn(INVOKEVIRTUAL, forge + settings, "getOrAddSpawnOverrides",
+                "(" + category + ")L" + forge + overrides + ";", false);
+        mv.visitInsn(POP);
+        mv.visitInsn(RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+
+        ClassNode node = new ClassNode();
+        new ClassReader(transformer.transformClass(cw.toByteArray(), "mod/SpawnModifier.class")).accept(node, 0);
+        MethodNode modify = node.methods.stream().filter(m -> m.name.equals("modify")).findFirst().orElseThrow();
+        assertEquals("(L" + neo + "StructureModifier$Phase;L" + neo + builder + ";)V", modify.desc);
+        List<String> owners = new ArrayList<>();
+        for (AbstractInsnNode insn : modify.instructions) {
+            if (insn instanceof MethodInsnNode call) owners.add(call.owner + "." + call.name + call.desc);
+            if (insn instanceof FieldInsnNode field && field.name.equals("ADD")) owners.add(field.owner);
+        }
+        assertEquals(List.of(neo + "StructureModifier$Phase",
+                neo + builder + ".getStructureSettings()L" + neo + settings + ";",
+                neo + settings + ".getOrAddSpawnOverrides(" + category + ")L" + neo + overrides + ";"), owners,
+                "the phase constant and the builder calls name NeoForge's classes, which keep the same members");
     }
 
     @Test

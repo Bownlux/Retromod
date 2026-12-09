@@ -283,6 +283,8 @@ net/minecraft/client/renderer/FogRenderer	net/minecraft/client/renderer/fog/FogR
 net/minecraft/client/renderer/FogRenderer$FogMode	net/minecraft/client/renderer/fog/FogRenderer$FogMode
 net/minecraft/client/renderer/RenderType	net/minecraft/client/renderer/rendertype/RenderType
 net/minecraft/client/renderer/block/model/BakedQuad	net/minecraft/client/resources/model/geometry/BakedQuad
+net/minecraft/client/renderer/block/model/BlockModelPart	net/minecraft/client/renderer/block/dispatch/BlockStateModelPart
+net/minecraft/client/renderer/block/model/BlockModelPart$Unbaked	net/minecraft/client/renderer/block/dispatch/BlockStateModelPart$Unbaked
 net/minecraft/client/renderer/block/model/FaceBakery	net/minecraft/client/resources/model/cuboid/FaceBakery
 net/minecraft/client/renderer/block/model/FaceBakery$1	net/minecraft/client/resources/model/cuboid/FaceBakery$1
 net/minecraft/client/renderer/block/model/ItemModelGenerator	net/minecraft/client/resources/model/cuboid/ItemModelGenerator

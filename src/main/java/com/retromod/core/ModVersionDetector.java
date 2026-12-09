@@ -255,14 +255,24 @@ public class ModVersionDetector {
             if (mc.isJsonPrimitive()) {
                 return parseFabricVersionRange(mc.getAsString());
             } else if (mc.isJsonArray()) {
-                JsonArray arr = mc.getAsJsonArray();
-                if (!arr.isEmpty()) {
-                    return parseFabricVersionRange(arr.get(0).getAsString());
-                }
+                // Fabric accepts the mod when any entry matches, so the newest entry is what its code was
+                // last built for. The first entry made a mod for 26.1 to 26.3 look like a 26.1 mod on 26.3.
+                return newestFabricVersion(mc.getAsJsonArray());
             }
         }
 
         return null;
+    }
+
+    /** The newest version named by the ranges in a Fabric dependency array, or null when none is a string. */
+    private String newestFabricVersion(JsonArray ranges) {
+        String newest = null;
+        for (JsonElement range : ranges) {
+            if (!range.isJsonPrimitive() || !range.getAsJsonPrimitive().isString()) continue;
+            String version = parseFabricVersionRange(range.getAsString());
+            if (newest == null || RetromodVersion.mcVersionExceeds(version, newest)) newest = version;
+        }
+        return newest;
     }
 
     /** Pulls the target version out of a Fabric range like ">=1.21", "~1.21.1", "1.21.x", ">=1.21 <1.22". */

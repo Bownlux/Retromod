@@ -2,5 +2,5 @@
 package net.minecraft.world.entity;
 
 public enum EntitySpawnReason {
-    NATURAL;
+    NATURAL, LOAD;
 }

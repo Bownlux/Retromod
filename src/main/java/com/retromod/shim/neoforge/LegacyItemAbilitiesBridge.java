@@ -19,8 +19,10 @@ import java.util.stream.Collectors;
 import static org.objectweb.asm.Opcodes.*;
 
 /**
- * Keeps mods that name tool abilities linking on 26.3, on NeoForge and on Forge, and the shield
+ * Keeps mods that name tool abilities linking on NeoForge 1.21.11 and 26.3, on Forge 26.3, and the shield
  * ability on Forge 26.2.
+ *
+ * <p>NeoForge 1.21.11 had already removed the dig and shield constants and their pickaxe, sword and shield sets.
  *
  * <p>26.3 made tools data-driven, and both loaders removed the axe, hoe, pickaxe, shovel, sword,
  * and shield constants, together with the default sets built from them: NeoForge from
@@ -67,6 +69,11 @@ public final class LegacyItemAbilitiesBridge {
         {"DEFAULT_SWORD_ACTIONS", "sword_dig", "sword_sweep"},
         {"DEFAULT_SHIELD_ACTIONS", "shield_block"},
     };
+
+    /** NeoForge constants already gone on 1.21.11 (checked against 21.11.42); the rest went in 26.3. */
+    private static final Set<String> NEOFORGE_GONE_BY_12111 = Set.of("AXE_DIG", "PICKAXE_DIG", "SHOVEL_DIG",
+            "HOE_DIG", "SWORD_DIG", "SHIELD_BLOCK", "DEFAULT_PICKAXE_ACTIONS", "DEFAULT_SWORD_ACTIONS",
+            "DEFAULT_SHIELD_ACTIONS");
 
     private LegacyItemAbilitiesBridge() {}
 
@@ -123,7 +130,8 @@ public final class LegacyItemAbilitiesBridge {
     private static boolean removedFromHost(Flavor flavor, Set<String> hostFields, String constant) {
         if (hostFields != null) return !hostFields.contains(constant);
         // Forge 26.2 already dropped the shield ability, as shields block through a vanilla component there.
-        String removedIn = flavor == FORGE && constant.contains("SHIELD") ? "26.2" : "26.3";
+        String removedIn = flavor == FORGE && constant.contains("SHIELD") ? "26.2"
+                : flavor == NEOFORGE && NEOFORGE_GONE_BY_12111.contains(constant) ? "1.21.11" : "26.3";
         return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, removedIn) >= 0;
     }
 

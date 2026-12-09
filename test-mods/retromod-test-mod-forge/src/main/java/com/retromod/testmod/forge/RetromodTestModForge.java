@@ -80,6 +80,8 @@ public class RetromodTestModForge {
         ListenerTriggerCase.register();
         // #408 and #412: a 1.18.2 disc and a menu from a RegistryEvent.Register handler, checked once a server runs.
         Era118Checks.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
+        // An item tagged with the old TAB_MISC and a tab built from a label, as before 1.19.3, checked once a server runs.
+        OldCreativeTabsCase.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(this::checkLoadedData);
         // Old listener objects with explicit priorities and a lone listener, checked when the server starts.
         ListenerPriorities.register();
@@ -89,6 +91,8 @@ public class RetromodTestModForge {
         ForgeSmallRemovals.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
         // FakePlayerFactory and instanceof FakePlayer across the library jar, checked once a server runs.
         FakePlayerCase.register();
+        // #443: mixins whose shadows' host shapes grew, checked once a server runs.
+        GrownShadowCase.register();
         // Villager and wandering trader trades from the removed trade events, checked once a server runs.
         LegacyTradeCase.register();
         // Forge's folder pack, which Forge 26.2 removed, built again where mods add their packs. Forge only.
@@ -121,6 +125,10 @@ public class RetromodTestModForge {
             FrameDeltaCase.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
             // A mixin on a method 26.1 renamed, as many client mods hook resizeDisplay().
             RenamedMixinTargetCase.register();
+            // #451: an icon button builder's public constructor, which 26.2 made private behind SpriteIconButton.builder.
+            IconButtonBuilderCase.register();
+            // #451: an old particle without the group 1.21.9 made abstract, and a sheet particle without a layer.
+            ParticleGroupCase.register();
             // Item properties registered in client setup's queued work, as Farmer's Delight and Sophisticated Core register theirs.
             ItemPropertyCase.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
             // The server brand and connection id that JEI reads while joining a world.
@@ -245,8 +253,12 @@ public class RetromodTestModForge {
                     + "fail: {}: {}", PREFIX, t.getClass().getSimpleName(), t.getMessage());
         }
         // Old ingredient serializers registered through CraftingHelper, read by a data recipe once a server runs.
-        // Forge only: Retromod registers them in Forge 26.2's ingredient serializer registry.
-        if (!LegacyEventBaseCase.onNeoForge()) {
+        // Retromod registers them in Forge 26.2's ingredient serializer registry, and as NeoForge ingredient types
+        // where 1.21.2 removed Ingredient.Value. NeoForge 1.21.1 has no form of them.
+        // Farmer's Delight's block alias and compound ingredient, and Alex's Mobs' dyeable items, checked once a server runs.
+        LoadingGapCases.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus(),
+                !LegacyEventBaseCase.onNeoForge() || neoForgeRebuildsIngredients());
+        if (!LegacyEventBaseCase.onNeoForge() || neoForgeRebuildsIngredients()) {
             try {
                 LegacyIngredientCase.register(
                         net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
@@ -382,6 +394,16 @@ public class RetromodTestModForge {
             dataSave = "fail: " + t.getClass().getSimpleName() + ": " + t.getMessage();
         }
         LOG.info("{} SavedData.save(tag) through SavedData after 1.20.5 (server started): {}", PREFIX, dataSave);
+        if (OldCreativeTabsCase.applies()) {
+            String tabs;
+            try {
+                tabs = OldCreativeTabsCase.checkOnServer(event.getServer());
+            } catch (Throwable t) {
+                tabs = "fail: " + t.getClass().getSimpleName() + ": " + t.getMessage();
+            }
+            LOG.info("{} an item tagged with the old TAB_MISC is in the ingredients tab, and a tab built from a label registers "
+                    + "and lists its item (server started): {}", PREFIX, tabs);
+        }
         // A mod-bus class whose key-mapping event left the mod bus on Forge 26.2; a dedicated server never loads it.
         if (net.minecraftforge.fml.loading.FMLEnvironment.dist.isClient()) MovedModBusSubscriber.report();
     }
@@ -785,6 +807,8 @@ public class RetromodTestModForge {
         // #271: 26.1 removed EitherHolder.
         n++; passed += check(n, "#271 an EitherHolder built from a key reports that key",
             RemovedEitherHolder::keyReadsBack);
+        n++; passed += check(n, "#440 EitherHolder.codec writes a key and reads it back", RemovedEitherHolder::codecRoundTrips);
+        n++; passed += check(n, "#440 a mod helper named like a screen keeps its render", RemovedEitherHolder::ownScreenHelperRenders);
 
         // 26.1 renamed the atlas and texture Material to SpriteId and gave its name to an unrelated
         // record. A client class, so a dedicated server has nothing to check.
@@ -928,6 +952,10 @@ public class RetromodTestModForge {
 
         // #412 and #408: Forge 1.18.2's one-argument MenuType and IItemRenderProperties, from the legacy118 source set.
         n++; passed += check(n, "#412 new MenuType(supplier) from a 1.18.2 mod", Era118Checks::menuTypeBuilds);
+        // Alex's Mobs and L_Ender's Cataclysm: a structure modifier's phase and spawn builders.
+        n++; passed += check(n, "a structure modifier's ADD phase and spawn override builders", StructurePhaseCase::phaseLinks);
+        // Zeta and TACZ: a login message with its login list and HandshakeHandler registers. Only a client receives it.
+        n++; passed += check(n, "a SimpleChannel login message with HandshakeHandler.indexFirst registers and its handler runs", LoginMessageCase::registersAndHandles);
         n++; passed += check(n, "#408 IItemRenderProperties becomes the client item extensions",
             Era118Checks::renderPropertiesAreClientExtensions);
 
@@ -968,6 +996,21 @@ public class RetromodTestModForge {
             }
         }
         return !fromCache;
+    }
+
+    /**
+     * Whether the host is NeoForge from 1.21.2, which removed Ingredient.Value and where Retromod rebuilds old
+     * ingredients. Kept here, as loading LegacyIngredientCase on an older NeoForge fails on its serializer.
+     */
+    private static boolean neoForgeRebuildsIngredients() {
+        try {
+            // Built from the class at run time, so the probe asks the host and not a translated name.
+            Class.forName(net.minecraft.world.item.crafting.Ingredient.class.getName() + "$Value", false,
+                    RetromodTestModForge.class.getClassLoader());
+            return false;
+        } catch (ClassNotFoundException removed) {
+            return true;
+        }
     }
 
     /**

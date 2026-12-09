@@ -12,4 +12,6 @@ public final class Registries {
     public static final ResourceKey<Registry<net.minecraft.world.level.storage.loot.LootTable>> LOOT_TABLE = null;
     public static final ResourceKey<Registry<net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProvider>> CONTEXT_INT_PROVIDER = null;
     public static final net.minecraft.resources.ResourceKey<net.minecraft.core.Registry<net.minecraft.world.item.crafting.Recipe<?>>> RECIPE = null;
+    // 26.4 and newer.
+    public static final ResourceKey<Registry<net.minecraft.world.level.block.sounds.BlockSoundSet>> BLOCK_SOUND_SET = null;
 }

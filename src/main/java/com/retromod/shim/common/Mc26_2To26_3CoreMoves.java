@@ -17,6 +17,8 @@ public final class Mc26_2To26_3CoreMoves {
         LegacyResourceSelectorBridge.register(t);
         // Every biome now spawns creatures with the same fixed probability.
         LegacyCreatureProbabilityBridge.register(t);
+        // ContextMap.Builder hid its constructor and renamed its methods.
+        LegacyContextMapBuilderBridge.register(t);
         // The class moves come from the 26.2 and 26.3-snapshot-10 client jars. Each old name is in
         // 26.2 and not 26.3, each new name the reverse, and each pairing is proven by an identical
         // simple name, a unique structural match, or shared members, never by a similar name alone.
@@ -31,6 +33,8 @@ public final class Mc26_2To26_3CoreMoves {
         registerRemovedToolBases(t);
         // SignItem and BedItem went the same way; rebuilt, a mod's signs and beds still place.
         LegacyRemovedBlockItems.register(t);
+        // A sign block entity's default text is the shared empty text now.
+        LegacySignTextBridge.register(t);
         // TryFindWaterGoal was removed; old water mobs get a rebuilt goal of the same shape.
         LegacyTryFindWaterGoalBridge.register(t);
         // DirtPathBlock became PathBlock, which also names the block a path turns back into.

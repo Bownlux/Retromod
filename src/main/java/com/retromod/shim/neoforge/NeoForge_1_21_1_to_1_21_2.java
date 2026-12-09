@@ -69,6 +69,12 @@ public class NeoForge_1_21_1_to_1_21_2 implements VersionShim {
         // 1.20.5 shims that register this bridge, and it reads the host, so it gates itself.
         com.retromod.shim.common.LegacyHolderConstantBridge.register(transformer);
         com.retromod.shim.common.LegacyItemConstructorBridge.register(transformer);
+        // The same release removed BlockEntityType.Builder; mods built before it still call it.
+        com.retromod.shim.common.LegacyBlockEntityTypeBuilderBridge.register(transformer);
+        // SmithingTemplateItem's constructor took item properties in place of feature flags.
+        com.retromod.shim.common.LegacySmithingTemplateBridge.register(transformer);
+        // Tool ability constants NeoForge removed by 1.21.11; the host's own constants decide which.
+        LegacyItemAbilitiesBridge.register(transformer);
         // 1.21.2 renamed the boat layer factory and packs map colors as ARGB.
         com.retromod.shim.common.Common_1_21_11_to_26_1_ClassMoves.registerBoatLayerRenameOnHost(transformer);
         com.retromod.shim.common.LegacyMapColorBridge.register(transformer);
@@ -89,6 +95,11 @@ public class NeoForge_1_21_1_to_1_21_2 implements VersionShim {
         com.retromod.shim.common.LegacySpecialRecipeClasses.register(transformer);
         // Recipes answer the recipe book from 1.21.2; old ones and their mod interfaces get the answers, as on Forge.
         com.retromod.shim.common.LegacyRecipeApiBridge.register(transformer);
+        // StackedItemContents took the old item counter's job, with an item output in place of the id list.
+        com.retromod.shim.common.LegacyStackedContentsBridge.register(transformer);
+        // Entity loading took a spawn reason, doHurtTarget a server level, and from 1.21.9 shouldDropLoot one too.
+        com.retromod.shim.common.LegacyEntityLoadBridge.register(transformer);
+        com.retromod.shim.common.LegacyServerLevelOverrideAdapter.register(transformer);
         // Explosion became an interface; an old subclass extends a server explosion instead.
         com.retromod.shim.common.LegacyExplosionBaseBridge.register(transformer);
         com.retromod.shim.common.LegacyExplosionBaseBridge.registerNeoForge(transformer);

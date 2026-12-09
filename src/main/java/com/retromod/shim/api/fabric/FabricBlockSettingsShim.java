@@ -4,8 +4,10 @@
  */
 package com.retromod.shim.api.fabric;
 
-import com.retromod.core.RetromodTransformer;
 import com.retromod.core.AuxiliaryVersionShim;
+import com.retromod.core.ClassResourceInspector;
+import com.retromod.core.RetromodTransformer;
+import com.retromod.core.RetromodVersion;
 
 /**
  * Bridge for Fabric's removed {@code FabricBlockSettings} builder (deprecated 1.20.5, gone by 26.1).
@@ -46,6 +48,11 @@ public class FabricBlockSettingsShim implements AuxiliaryVersionShim {
 
     @Override
     public void registerRedirects(RetromodTransformer transformer) {
+        // Fabric API still ships the builder on 1.21.1, and before 26.1 the host names Properties in intermediary.
+        if (!RetromodVersion.isUnobfuscatedTarget(RetromodVersion.TARGET_MC_VERSION)
+                || ClassResourceInspector.exists(FBS)) {
+            return;
+        }
         transformer.registerClassRedirect(FBS, PROPS);
         transformer.registerClassRedirect(FBS_OLD, PROPS);
 

@@ -77,16 +77,23 @@ public final class LegacyEntityRendererAdapter {
             ClassNode classNode = new ClassNode();
             reader.accept(classNode, 0);
 
-            // Only a concrete mod class directly under EntityRenderer with the old render and no render state; never a mixin.
+            // Only a concrete mod class directly under EntityRenderer with no render state; never a mixin.
             if (!ENTITY_RENDERER.equals(classNode.superName)
                     || classNode.name.startsWith("net/minecraft/")
                     || (classNode.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE)) != 0
                     || OldRenderShapes.isMixin(classNode)
                     || hasCreateRenderState(classNode)
-                    || declares(classNode, "submit", SUBMIT_DESC)
-                    || !hasErasedLegacyRender(classNode)) {
+                    || declares(classNode, "submit", SUBMIT_DESC)) {
                 return classBytes;
             }
+            // A renderer that never overrode render, such as an invisible seat's, only needs the state 26.x asks for.
+            if (classNode.methods.stream().noneMatch(method -> method.name.equals("render"))) {
+                classNode.methods.add(createRenderStateMethod());
+                SafeClassWriter writer = new SafeClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+                classNode.accept(writer);
+                return writer.toByteArray();
+            }
+            if (!hasErasedLegacyRender(classNode)) return classBytes;
 
             boolean drawing = draws && !declares(classNode, "extractRenderState", EXTRACT_DESC);
             // Only a renderer that overrode the old offset or name rule gets the host's asked through it; any other keeps 26.x's own.

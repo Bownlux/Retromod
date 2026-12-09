@@ -51,6 +51,8 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
 
     private static int totalTransformed = 0;
     private static List<String> transformedMods = new ArrayList<>();
+    // The jars this launch put in mods/, which Fabric scanned before they existed.
+    private static final List<Path> preparedJars = new ArrayList<>();
 
     /** Whether mods were transformed this launch (for the in-game restart screen). */
     public static boolean hasPendingRestart() {
@@ -139,6 +141,9 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
                             null));
 
             createFoldersAndGuides(gameDir);
+            // Jars an earlier launch held for Hotwire and never installed, after a crash, go into mods/ now.
+            List<Path> leftovers = HotwireHold.release(gameDir);
+            preparedJars.addAll(leftovers);
 
             // On a 26.2+ client, prefer the still-present OpenGL backend so translated
             // old mods keep rendering (26.2 made Vulkan the default). No-op below 26.2,
@@ -182,11 +187,17 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
             // Fabric already loaded those jars, so their rebuilt copies go in when the game exits.
             FabricTranslationIdentity.installScheduledOnExit();
 
-            totalTransformed = fromPrimary + fromSecondary + fromCfFolder + retranslated;
+            totalTransformed = fromPrimary + fromSecondary + fromCfFolder + retranslated + leftovers.size();
 
             if (totalTransformed > 0) {
                 showRestartMessage();
-                com.retromod.gui.RestartPrompt.markPending(totalTransformed);
+                // A rebuilt jar replaces a loaded one only when the game exits, so none can load now.
+                List<Path> loadable = retranslated == 0 ? List.copyOf(preparedJars) : List.of();
+                // With Hotwire installed they wait outside mods/, so Hotwire can add them to this game.
+                if (!loadable.isEmpty() && FabricLoader.getInstance().isModLoaded("hotwire")) {
+                    loadable = HotwireHold.hold(gameDir, loadable);
+                }
+                com.retromod.gui.RestartPrompt.markPending(totalTransformed, loadable);
             }
 
             LOGGER.debug(RetromodLog.DETAIL, "Retromod finished its Fabric pre-launch work");
@@ -353,7 +364,9 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
                 // Gson text adapters 1.20.3 ended (to 1.21.11, where the serializer is gone), and
                 // Fabric API's screen handler, networking, resource condition and loot table event
                 // calls, loot table ids that became keys, the Gson loot serializers, the EntitySelector
-                // constructor, item stack NBT, and KeyDispatchDataCodec's codec and of(Codec).
+                // constructor, item stack NBT, world saved data types and saves, the entity members that moved
+                // or became record accessors, calls through a registry that became plain, and KeyDispatchDataCodec's
+                // codec and of(Codec).
                 // Each probes the host, so it no-ops where the old shape still exists. They are
                 // independent, so one failing to register must not cost the others.
                 java.util.List<java.util.function.Consumer<RetromodTransformer>> contentBridges = java.util.List.of(
@@ -377,6 +390,10 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
                         com.retromod.shim.fabric.Pre1_20_5LootDeserializersBridge::register,
                         com.retromod.shim.fabric.Pre1_20_5EntitySelectorBridge::register,
                         com.retromod.shim.fabric.Pre1_20_5ItemStackTagBridge::register,
+                        com.retromod.shim.fabric.Pre1_20_5SavedDataBridge::register,
+                        com.retromod.shim.fabric.Pre1_20_5EntityMembersBridge::register,
+                        t -> com.retromod.shim.common.LegacyDefaultedRegistryCalls.register(t,
+                                com.retromod.shim.common.LegacyDefaultedRegistryCalls.INTERMEDIARY),
                         com.retromod.shim.common.LegacyKeyDispatchCodecBridge::registerIntermediary);
                 for (java.util.function.Consumer<RetromodTransformer> bridge : contentBridges) {
                     try {
@@ -659,13 +676,14 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
                         : declaredRanges.stream().noneMatch(range -> isExactVersionMatch(range, targetVersion));
                     boolean quiltMod = QuiltModTransformer.isQuiltMod(modJar);
                     boolean completed = false;
+                    Path output = null;
 
                     // A current Fabric or Quilt jar is copied byte for byte, nested jars included.
                     if (!needsTransform) {
                         LOGGER.info("{} already targets Minecraft {}; copying it unchanged",
                             fileName, targetVersion);
-                        FabricModTransformer.copyArchiveReplacingAtomically(
-                            modJar, outputFolder.resolve(fileName));
+                        output = outputFolder.resolve(fileName);
+                        FabricModTransformer.copyArchiveReplacingAtomically(modJar, output);
                         completed = true;
                     } else if (quiltMod) {
                         if (quiltTransformer == null) {
@@ -680,6 +698,7 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
                                     transformed.getFileName());
                                 transformedMods.add(fileName);
                             }
+                            output = transformed;
                             completed = true;
                         }
                     } else {
@@ -691,6 +710,7 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
                             libraries.add(transformed);
                             LOGGER.info("Updated {} as {}", fileName, transformed.getFileName());
                             transformedMods.add(fileName);
+                            output = transformed;
                             completed = true;
                         } else {
                             LOGGER.warn("Retromod could not update {}", fileName);
@@ -707,6 +727,7 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
                     Path processedPath = processedFolder.resolve(fileName);
                     Files.move(modJar, processedPath, StandardCopyOption.REPLACE_EXISTING);
 
+                    preparedJars.add(output);
                     count++;
 
                 } catch (ArchiveAdmission.HeldException held) {
@@ -820,6 +841,7 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
             try {
                 ArchivePublication.moveReplacing(jar, modsFolder.resolve(name));
                 transformedMods.add(name);
+                preparedJars.add(modsFolder.resolve(name));
                 moved++;
                 LOGGER.info("  moved {} → mods/", name);
             } catch (Exception e) {

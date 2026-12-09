@@ -84,6 +84,63 @@ class LegacyEquipmentBridgeTest {
         }
     }
 
+    @Test
+    @DisplayName("Deeper and Darker's getDefense(type) and getMaterial() go to the support class, which reads the record's defense map")
+    void oldArmorMaterialCallsAnswer() {
+        var transformer = com.retromod.core.RetromodTransformer.getInstance();
+        String savedTarget = com.retromod.core.RetromodVersion.TARGET_MC_VERSION;
+        try {
+            com.retromod.core.RetromodVersion.TARGET_MC_VERSION = "26.2";
+            transformer.clearRedirectsForTesting();
+            RemovedItemBaseBridge.register(transformer);
+            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(V17, ACC_PUBLIC, "mod/WardenArmor", null, "java/lang/Object", null);
+            MethodVisitor mv = cw.visitMethod(ACC_PUBLIC | ACC_STATIC, "read", "(Ljava/lang/Object;Ljava/lang/Object;)V", null, null);
+            mv.visitCode();
+            mv.visitVarInsn(ALOAD, 0);
+            mv.visitTypeInsn(CHECKCAST, "net/minecraft/world/item/equipment/ArmorMaterial");
+            mv.visitVarInsn(ALOAD, 1);
+            mv.visitTypeInsn(CHECKCAST, "net/minecraft/world/item/equipment/ArmorType");
+            mv.visitMethodInsn(INVOKEVIRTUAL, "net/minecraft/world/item/equipment/ArmorMaterial", "getDefense",
+                    "(Lnet/minecraft/world/item/equipment/ArmorType;)I", false);
+            mv.visitInsn(POP);
+            mv.visitVarInsn(ALOAD, 0);
+            mv.visitTypeInsn(CHECKCAST, "net/minecraft/world/item/ArmorItem");
+            mv.visitMethodInsn(INVOKEVIRTUAL, "net/minecraft/world/item/ArmorItem", "getMaterial", "()Lnet/minecraft/core/Holder;", false);
+            mv.visitInsn(POP);
+            mv.visitInsn(RETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+            cw.visitEnd();
+
+            ClassNode out = read(transformer.transformClass(cw.toByteArray(), "mod/WardenArmor"));
+            List<String> calls = Arrays.stream(method(out, "read").instructions.toArray())
+                    .filter(MethodInsnNode.class::isInstance).map(MethodInsnNode.class::cast)
+                    .map(call -> call.owner + "." + call.name).toList();
+            assertEquals(List.of(LegacyEquipmentBridge.SUPPORT + ".armorDefense", LegacyEquipmentBridge.SUPPORT + ".armorMaterial"), calls);
+        } finally {
+            com.retromod.core.RetromodVersion.TARGET_MC_VERSION = savedTarget;
+            transformer.clearRedirectsForTesting();
+        }
+        assertEquals(6, com.retromod.shim.common.embedded.LegacyEquipmentSupport.armorDefense(
+                new DefenseRecord(Map.of("CHESTPLATE", 6)), "CHESTPLATE"));
+        assertEquals(0, com.retromod.shim.common.embedded.LegacyEquipmentSupport.armorDefense(
+                new DefenseRecord(Map.of("CHESTPLATE", 6)), "HELMET"), "a type the material leaves out has no defense");
+    }
+
+    /** A material with the record's defense map. */
+    public static final class DefenseRecord {
+        private final Map<String, Integer> defense;
+
+        DefenseRecord(Map<String, Integer> defense) {
+            this.defense = defense;
+        }
+
+        public Map<String, Integer> defense() {
+            return defense;
+        }
+    }
+
     /** A class with a static field typed as {@code tiers}, set from one constant and read through one method. */
     private static byte[] skilletShape(String tiers, String constant, String method) {
         ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);

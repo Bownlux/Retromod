@@ -156,6 +156,10 @@ public class Fabric_1_21_11_to_26_1 implements VersionShim {
 
         // Chunk load listeners gained a "just generated" flag.
         FabricChunkLoadCallbackBridge.register(transformer);
+        // Sleep callbacks answer with an EventResult now.
+        FabricSleepEventsBridge.register(transformer);
+        // Fabric API's per-stack recipe remainder became a crafting remainder template.
+        FabricRecipeRemainderBridge.register(transformer);
         // Fabric API's v2 loot events are gone; old callbacks run through the v3 events.
         FabricLootV2EventsBridge.register(transformer);
         // FabricEntityTypeBuilder is gone where the polyfill points it at the vanilla builder; its calls follow.
@@ -360,11 +364,15 @@ public class Fabric_1_21_11_to_26_1 implements VersionShim {
             "net/fabricmc/fabric/api/datagen/v1/provider/FabricLootTableSubProvider"
         );
 
-        // Entity renames
-        transformer.registerClassRedirect(
-            "net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityTypeBuilder",
-            "net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder"
-        );
+        // Entity renames. Fabric API 26.1 still ships FabricEntityTypeBuilder, whose static create is not on the
+        // FabricEntityType.Builder interface; there the polyfill sends it to the vanilla builder instead.
+        if (!com.retromod.core.ClassResourceInspector.exists(
+                "net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityTypeBuilder")) {
+            transformer.registerClassRedirect(
+                "net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityTypeBuilder",
+                "net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder"
+            );
+        }
         transformer.registerClassRedirect(
             "net/fabricmc/fabric/api/entity/FabricTrackedDataRegistry",
             "net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityDataRegistry"
@@ -733,6 +741,11 @@ public class Fabric_1_21_11_to_26_1 implements VersionShim {
             "net/fabricmc/fabric/api/networking/v1/ServerPlayNetworking", "createClientboundPacket",
             "(Lnet/minecraft/resources/Identifier;Lnet/minecraft/network/FriendlyByteBuf;)Lnet/minecraft/network/protocol/Packet;"
         );
+
+        // The old raw channel server, sender, packet and executor calls go to the channel bridges. After the
+        // createS2CPacket rename above, which names a method 26.x lacks, so this one wins; the loader API runtime,
+        // while on, registers after it and owns these keys.
+        Pre1_20_5ServerNetworkingBridge.registerMojangRedirects(transformer);
 
         // PlayChannelHandler -> PlayPayloadHandler. Re-registered here for mods that
         // skip the 1.21.6 shim.

@@ -143,6 +143,15 @@ class Pre1_20_5MojangArmorMaterialBridgeTest {
     }
 
     @Test
+    @DisplayName("Where dyeable armor went, a 1.20.1 item that implements DyeableLeatherItem gets the color interface")
+    void dyeableInterfaceIsBridged() {
+        Pre1_20_5MojangArmorMaterialBridge.registerRedirects(transformer, true);
+        String stand = transformer.getClassRedirects().get("net/minecraft/world/item/DyeableLeatherItem");
+        assertNotNull(stand, "Alex's Mobs' dyeable items stopped with NoClassDefFoundError on NeoForge 1.21.1");
+        assertTrue(transformer.getSyntheticClasses().containsKey(stand));
+    }
+
+    @Test
     @DisplayName("A 1.21 mod that builds the record is left alone")
     void modernRecordUserIsLeftAlone(@TempDir Path jar) throws Exception {
         Pre1_20_5MojangArmorMaterialBridge.registerRedirects(transformer, true);

@@ -1,0 +1,14 @@
+# Shadowed methods whose host shape grew: appended parameters, a wider primitive result, or a new name.
+# owner	name	oldDesc	newName	newDesc	suppliers
+# suppliers lists one no-argument instance method the owner can call on itself per appended parameter, as name+descriptor,
+# comma separated, or - for none. A shadow is bridged only when the host lacks the old shape and the owner can call the
+# new member and every supplier. A float result may widen to double and an int to long; the bridge narrows it back.
+# Mojang names serve 26.1 and newer and Forge-family hosts; intermediary names serve Fabric hosts before 26.1.
+# Player.isAboveGround() took no argument in 1.20.4; the 1.21.1 and 26.3 jars pass it maxUpStep() from maybeBackOffFromEdge.
+net/minecraft/world/entity/player/Player	isAboveGround	()Z	isAboveGround	(F)Z	maxUpStep()F
+net/minecraft/class_1657	method_30263	()Z	method_30263	(F)Z	method_49476()F
+# ThrowableProjectile.getGravity() returned a float in 1.20.4; the 1.21.1 and 26.3 jars declare a double getDefaultGravity()
+# of 0.03 on it, which keeps the intermediary id method_7490. A Fabric mod reaches 26.x with the id remapped to that name.
+net/minecraft/class_1682	method_7490	()F	method_7490	()D	-
+net/minecraft/world/entity/projectile/ThrowableProjectile	getDefaultGravity	()F	getDefaultGravity	()D	-
+net/minecraft/world/entity/projectile/ThrowableProjectile	getGravity	()F	getDefaultGravity	()D	-

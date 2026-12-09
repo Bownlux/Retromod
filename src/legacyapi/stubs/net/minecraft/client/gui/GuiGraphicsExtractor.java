@@ -1,4 +1,4 @@
-// Compile-only stub of a 26.2 and 26.3 host type for src/legacyapi; never packaged.
+// Compile-only stub of a 26.2 to 26.4 host type for src/legacyapi; never packaged.
 package net.minecraft.client.gui;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
@@ -36,4 +36,24 @@ public class GuiGraphicsExtractor {
     public void setTooltipForNextFrame(List<FormattedCharSequence> lines, int x, int y) { throw new UnsupportedOperationException(); }
     public void setComponentTooltipForNextFrame(Font font, List<net.minecraft.network.chat.Component> lines, int x, int y) { throw new UnsupportedOperationException(); }
     public void blit(RenderPipeline pipeline, Identifier texture, int x, int y, float u, float v, int width, int height, int uWidth, int vHeight, int textureWidth, int textureHeight) { throw new UnsupportedOperationException(); }
+    public void setTooltipForNextFrame(Font font, net.minecraft.world.item.ItemStack stack, int x, int y) { throw new UnsupportedOperationException(); }
+    // 26.4 hands out the mouse and the frame's timing that 26.3 passed to each render call.
+    public int mouseX() { throw new UnsupportedOperationException(); }
+    public int mouseY() { throw new UnsupportedOperationException(); }
+    public float partialTicks() { throw new UnsupportedOperationException(); }
+    public net.minecraft.client.DeltaTracker deltaTracker() { throw new UnsupportedOperationException(); }
+    // 26.4 takes a GuiPipeline where 26.3 took a RenderPipeline.
+    public void blit(GuiPipeline pipeline, Identifier texture, int a, int b, float c, float d, int e, int f, int g, int h) { throw new UnsupportedOperationException(); }
+    public void blit(GuiPipeline pipeline, Identifier texture, int a, int b, float c, float d, int e, int f, int g, int h, int i) { throw new UnsupportedOperationException(); }
+    public void blit(GuiPipeline pipeline, Identifier texture, int a, int b, float c, float d, int e, int f, int g, int h, int i, int j) { throw new UnsupportedOperationException(); }
+    public void blit(GuiPipeline pipeline, Identifier texture, int a, int b, float c, float d, int e, int f, int g, int h, int i, int j, int k) { throw new UnsupportedOperationException(); }
+    public void blitSprite(GuiPipeline pipeline, TextureAtlasSprite sprite, int a, int b, int c, int d) { throw new UnsupportedOperationException(); }
+    public void blitSprite(GuiPipeline pipeline, TextureAtlasSprite sprite, int a, int b, int c, int d, int e) { throw new UnsupportedOperationException(); }
+    public void blitSprite(GuiPipeline pipeline, Identifier sprite, int a, int b, int c, int d) { throw new UnsupportedOperationException(); }
+    public void blitSprite(GuiPipeline pipeline, Identifier sprite, int a, int b, int c, int d, float e) { throw new UnsupportedOperationException(); }
+    public void blitSprite(GuiPipeline pipeline, Identifier sprite, int a, int b, int c, int d, int e) { throw new UnsupportedOperationException(); }
+    public void blitSprite(GuiPipeline pipeline, Identifier sprite, int a, int b, int c, int d, int e, int f, int g, int h) { throw new UnsupportedOperationException(); }
+    public void blitSprite(GuiPipeline pipeline, Identifier sprite, int a, int b, int c, int d, int e, int f, int g, int h, int i) { throw new UnsupportedOperationException(); }
+    public void fill(GuiPipeline pipeline, int a, int b, int c, int d, int e) { throw new UnsupportedOperationException(); }
+    public void fill(GuiPipeline pipeline, net.minecraft.client.gui.render.TextureSetup setup, int a, int b, int c, int d) { throw new UnsupportedOperationException(); }
 }

@@ -189,6 +189,8 @@ public class NeoForge_1_21_11_to_26_1 implements VersionShim {
         // 26.1 removed BlockEntityType.Builder, and data attachments serialize with a MapCodec.
         com.retromod.shim.common.LegacyBlockEntityTypeBuilderBridge.register(transformer);
         LegacyAttachmentCodecBridge.register(transformer);
+        // 26.1 dropped the DeferredRegister helpers that took item or block properties directly.
+        LegacyDeferredPropertiesBridge.register(transformer);
         com.retromod.shim.forge.LegacyLootFromBridge.register(transformer);
         // Minecraft 1.21.4 removed BlockEntityWithoutLevelRenderer and NeoForge 1.21.4 getCustomRenderer, so old item
         // renderers extend a base rebuilt inside each mod and draw through an item model type each mod registers.

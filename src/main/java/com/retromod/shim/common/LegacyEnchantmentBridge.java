@@ -466,7 +466,16 @@ public final class LegacyEnchantmentBridge {
         ctor.visitVarInsn(ALOAD, 0);
         ctor.visitVarInsn(ALOAD, 1);
         ctor.visitTypeInsn(CHECKCAST, RESOURCE_KEY);
-        ctor.visitMethodInsn(INVOKESPECIAL, DEFERRED_HOLDER, "<init>", "(L" + RESOURCE_KEY + ";)V", false);
+        if (RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "26.4") >= 0) {
+            // NeoForge 26.4's holder also takes its registry's key, which the entry key names.
+            ctor.visitInsn(DUP);
+            ctor.visitMethodInsn(INVOKEVIRTUAL, RESOURCE_KEY, "registryKey", "()L" + RESOURCE_KEY + ";", false);
+            ctor.visitInsn(SWAP);
+            ctor.visitMethodInsn(INVOKESPECIAL, DEFERRED_HOLDER, "<init>",
+                    "(L" + RESOURCE_KEY + ";L" + RESOURCE_KEY + ";)V", false);
+        } else {
+            ctor.visitMethodInsn(INVOKESPECIAL, DEFERRED_HOLDER, "<init>", "(L" + RESOURCE_KEY + ";)V", false);
+        }
         ctor.visitVarInsn(ALOAD, 0);
         ctor.visitVarInsn(ALOAD, 2);
         ctor.visitFieldInsn(PUTFIELD, HOLDER, "enchantment", L_OBJECT);

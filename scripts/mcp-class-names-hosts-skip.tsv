@@ -1,0 +1,42 @@
+# MCP class names that scripts/harvest-mcp-class-names.py found to mean more than one class: their Mojang name and
+# intermediary id went to different classes, or the name meant different classes in different versions (its report's
+# chain-and-id-split, ambiguous, mojang-name-of-another-class and already-redirected-elsewhere).
+# forge-mcp-class-names.tsv leaves them out, and mcp-class-names-hosts.py adds no row for them among the names that
+# table leaves out. ForgeMcpClassNamesTest.skipListMatchesThe26xTable checks the first part.
+# MCP_NAME
+net/minecraft/advancements/ICriterionTrigger$Listener
+net/minecraft/block/BushBlock
+net/minecraft/block/CarpetBlock
+net/minecraft/block/CauldronBlock
+net/minecraft/block/EndRodBlock
+net/minecraft/block/ITileEntityProvider
+net/minecraft/client/gui/fonts/TexturedGlyph
+net/minecraft/client/gui/screen/CreateFlatWorldScreen$DetailsList$LayerEntry
+net/minecraft/client/particle/HugeExplosionParticle
+net/minecraft/client/particle/RisingParticle
+net/minecraft/client/renderer/Matrix4f
+net/minecraft/client/renderer/Tessellator
+net/minecraft/client/renderer/entity/ItemRenderer
+net/minecraft/client/renderer/entity/MinecartRenderer
+net/minecraft/client/renderer/entity/model/HorseModel
+net/minecraft/client/renderer/tileentity/EndPortalTileEntityRenderer
+net/minecraft/client/resources/DownloadingPackFinder
+net/minecraft/client/resources/I18n
+net/minecraft/data/loot/BlockLootTables
+net/minecraft/data/loot/EntityLootTables
+net/minecraft/entity/ai/brain/task/WalkRandomlyTask
+net/minecraft/entity/passive/CowEntity
+net/minecraft/inventory/CraftingInventory
+net/minecraft/item/IItemPropertyGetter
+net/minecraft/network/SkipableEncoderException
+net/minecraft/potion/Potion
+net/minecraft/util/BitArray
+net/minecraft/util/BlockRenderLayer
+net/minecraft/util/registry/DefaultedRegistry
+net/minecraft/util/text/filter/ChatFilterClient
+net/minecraft/world/IWorldReader
+net/minecraft/world/gen/feature/structure/StructureFeatures
+net/minecraft/world/gen/settings/DimensionGeneratorSettings
+net/minecraft/world/storage/WorldInfo
+net/minecraft/world/storage/loot/GroupLootEntry
+net/minecraft/world/storage/loot/SequenceLootEntry

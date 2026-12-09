@@ -136,7 +136,10 @@ public final class LegacyBlockApiAdapter {
                     && BLOCK_ITEMS.contains(call.owner)) {
                 m.instructions.insertBefore(call, keepBlockDescription());
                 changes++;
-            } else if (!call.owner.startsWith("net/minecraft/")) {
+            } else if (!call.owner.startsWith("net/minecraft/") && !isOldShapeCall(call)) {
+                continue;
+            } else if (!LegacyBlockOverridesAdapter.superCallReachesHost(call.owner, call.name, call.desc)) {
+                // A jar class above declares the old method itself, so the call keeps reaching it.
                 continue;
             } else if (UPDATE_SHAPE.equals(call.name) && OLD_UPDATE_SHAPE.equals(call.desc)) {
                 m.instructions.insertBefore(call, reorderUpdateShapeArguments(m));
@@ -152,6 +155,11 @@ public final class LegacyBlockApiAdapter {
             }
         }
         return changes;
+    }
+
+    private static boolean isOldShapeCall(MethodInsnNode call) {
+        return (UPDATE_SHAPE.equals(call.name) && OLD_UPDATE_SHAPE.equals(call.desc))
+                || (OCCLUSION_SHAPE.equals(call.name) && OLD_OCCLUSION_SHAPE.equals(call.desc));
     }
 
     /** {@code [block, props]} to {@code [block, bridge.blockItemProperties(block, props)]}. */

@@ -5,6 +5,7 @@
 package com.retromod.shim.common;
 
 import com.retromod.core.RetromodTransformer;
+import com.retromod.core.RetromodVersion;
 
 /**
  * Rebases a removed class onto the class it used to extend.
@@ -24,6 +25,9 @@ import com.retromod.core.RetromodTransformer;
  * error Retromod prints instead.
  */
 public final class RemovedBaseToParentBridge {
+
+    // 26.4 dispenses from per-item DispenseBehavior lists and has no DefaultDispenseItemBehavior.
+    static final String FIRST_HOST_WITHOUT_DEFAULT_DISPENSE = "26.4";
 
     private RemovedBaseToParentBridge() {}
 
@@ -46,11 +50,14 @@ public final class RemovedBaseToParentBridge {
         // behaviour registers and dispenses the item the default way, dropping it in front of the
         // dispenser, rather than firing it, because the mod's getProjectile override no longer
         // overrides anything.
-        transformer.registerGeneratedLegacyBase(
-                "net/minecraft/core/dispenser/AbstractProjectileDispenseBehavior",
-                "com/retromod/generated/LegacyAbstractProjectileDispenseBehavior",
-                "net/minecraft/core/dispenser/DefaultDispenseItemBehavior",
-                "()V");
+        // A base generated over the missing parent would not load, so 26.4 and newer get none.
+        if (RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, FIRST_HOST_WITHOUT_DEFAULT_DISPENSE) < 0) {
+            transformer.registerGeneratedLegacyBase(
+                    "net/minecraft/core/dispenser/AbstractProjectileDispenseBehavior",
+                    "com/retromod/generated/LegacyAbstractProjectileDispenseBehavior",
+                    "net/minecraft/core/dispenser/DefaultDispenseItemBehavior",
+                    "()V");
+        }
 
         // ForgeSpawnEggItem let a mod build a spawn egg from a deferred EntityType supplier, back
         // when vanilla's SpawnEggItem demanded the type at construction. Vanilla now takes the type

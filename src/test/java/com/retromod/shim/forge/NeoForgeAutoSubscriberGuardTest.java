@@ -155,6 +155,44 @@ class NeoForgeAutoSubscriberGuardTest {
     }
 
     @Test
+    @DisplayName("a private client-event listener passed as a method reference keeps its event type")
+    void clientEventListenerReferenceKeepsItsEvent() {
+        // Alex's Mobs and L_Ender's Cataclysm: bus.addListener(this::setupEntityModelLayers) in a subscriber class.
+        String event = "net/neoforged/neoforge/client/event/EntityRenderersEvent$RegisterLayerDefinitions";
+        String listenerDesc = "(L" + event + ";)V";
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(V17, ACC_PUBLIC, "test/ModMain", null, "java/lang/Object", null);
+        cw.visitAnnotation(AUTO, true).visitEnd();
+        handler(cw, ACC_PUBLIC | ACC_STATIC, "onRegisterCommands");
+        MethodVisitor listener = cw.visitMethod(ACC_PRIVATE, "setupEntityModelLayers", listenerDesc, null, null);
+        listener.visitCode();
+        listener.visitInsn(RETURN);
+        listener.visitMaxs(0, 2);
+        listener.visitEnd();
+        MethodVisitor register = cw.visitMethod(ACC_PUBLIC, "register", "()Ljava/util/function/Consumer;", null, null);
+        register.visitCode();
+        register.visitVarInsn(ALOAD, 0);
+        org.objectweb.asm.Handle metafactory = new org.objectweb.asm.Handle(H_INVOKESTATIC,
+                "java/lang/invoke/LambdaMetafactory", "metafactory",
+                "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;"
+                        + "Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;)"
+                        + "Ljava/lang/invoke/CallSite;", false);
+        register.visitInvokeDynamicInsn("accept", "(Ltest/ModMain;)Ljava/util/function/Consumer;", metafactory,
+                org.objectweb.asm.Type.getType("(Ljava/lang/Object;)V"),
+                new org.objectweb.asm.Handle(H_INVOKEVIRTUAL, "test/ModMain", "setupEntityModelLayers", listenerDesc, false),
+                org.objectweb.asm.Type.getType(listenerDesc));
+        register.visitInsn(ARETURN);
+        register.visitMaxs(0, 1);
+        register.visitEnd();
+        cw.visitEnd();
+
+        ClassNode out = read(NeoForgeAutoSubscriberGuard.apply(cw.toByteArray(), name -> false));
+
+        assertTrue(out.methods.stream().anyMatch(m -> m.name.equals("setupEntityModelLayers") && m.desc.equals(listenerDesc)),
+                "NeoForge reads the listener's event from this parameter, so it must not become Object");
+    }
+
+    @Test
     @DisplayName("a client-only subscriber is never listed on a server and is left alone")
     void clientOnlySubscriberIsLeftAlone() {
         byte[] in = flightHandler("CLIENT");

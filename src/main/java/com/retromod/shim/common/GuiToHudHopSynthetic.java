@@ -5,6 +5,7 @@
 package com.retromod.shim.common;
 
 import com.retromod.core.RetromodTransformer;
+import com.retromod.core.RetromodVersion;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Type;
@@ -71,6 +72,13 @@ public final class GuiToHudHopSynthetic {
         {"extractRenderState", "(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V"},
     };
 
+    private static final String HUD_PASS_264 = "(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V";
+
+    /** Whether the host's Hud draws from the extractor alone, as 26.4 and newer do. */
+    static boolean hudDropsDeltaTracker() {
+        return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "26.4") >= 0;
+    }
+
     /** ClassWriter whose frame computation never needs the (absent) MC hierarchy. */
     private static ClassWriter newWriter() {
         return new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
@@ -97,12 +105,14 @@ public final class GuiToHudHopSynthetic {
             mv.visitCode();
             mv.visitVarInsn(ALOAD, 0);                       // Gui
             mv.visitFieldInsn(GETFIELD, GUI, "hud", HUD_DESC); // -> Hud
+            // 26.4's HUD pass takes only the extractor, which carries the frame's tick itself.
+            String hudDesc = name.equals("extractRenderState") && hudDropsDeltaTracker() ? HUD_PASS_264 : desc;
             int slot = 1;
-            for (Type arg : Type.getArgumentTypes(desc)) {
+            for (Type arg : Type.getArgumentTypes(hudDesc)) {
                 mv.visitVarInsn(arg.getOpcode(ILOAD), slot);
                 slot += arg.getSize();
             }
-            mv.visitMethodInsn(INVOKEVIRTUAL, HUD, name, desc, false);
+            mv.visitMethodInsn(INVOKEVIRTUAL, HUD, name, hudDesc, false);
             mv.visitInsn(Type.getReturnType(desc).getOpcode(IRETURN));
             mv.visitMaxs(0, 0);
             mv.visitEnd();

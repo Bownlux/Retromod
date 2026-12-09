@@ -18,15 +18,17 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
 
-/** Lets frame joins and hierarchy walks read the classes of the jars a mod bundles (jar-in-jar). */
+/** Lets frame joins, hierarchy walks and library yields read the classes of the jars a mod bundles (jar-in-jar). */
 public final class BundledJarClasses {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Retromod");
@@ -135,6 +137,72 @@ public final class BundledJarClasses {
             }
         }
         return jars.isEmpty() ? NONE : new Bundled(jars);
+    }
+
+    /** The internal names of the classes a mod jar and the jars directly in its bundled-jar folders define. */
+    public static Set<String> familyClassNames(Path modJar) {
+        Set<String> names = new HashSet<>();
+        if (modJar == null || !Files.isRegularFile(modJar)) return names;
+        RetromodTransformer.NestedArchiveBudget budget = RetromodTransformer.NestedArchiveBudget.defaults();
+        try (JarFile jar = new JarFile(modJar.toFile())) {
+            for (Enumeration<JarEntry> entries = jar.entries(); entries.hasMoreElements(); ) {
+                JarEntry entry = entries.nextElement();
+                String name = entry.getName();
+                if (name.endsWith(".class") && !name.startsWith("META-INF/")) {
+                    names.add(name.substring(0, name.length() - ".class".length()));
+                } else if (isBundledJar(name)) {
+                    // Only names are kept; the shared budget bounds what the bundled jars may inflate to.
+                    try (InputStream in = jar.getInputStream(entry)) {
+                        names.addAll(RetromodTransformer.readJarClassBytes(ZipSecurity.safeReadAllBytes(in), budget)
+                                .keySet());
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            // A jar that cannot be read keeps what was listed, so its mod still yields to what was found.
+            LOGGER.debug(RetromodLog.DETAIL, "Could not list the classes of {} and its bundled jars: {}",
+                    modJar.getFileName(), e.getMessage());
+        }
+        return names;
+    }
+
+    /** Whether a class in a mod jar, or in a jar directly in its bundled-jar folders, names one of {@code texts}; true when unreadable. */
+    public static boolean familyNamesAny(Path modJar, List<String> texts) {
+        if (modJar == null || !Files.isRegularFile(modJar)) return true;
+        RetromodTransformer.NestedArchiveBudget budget = RetromodTransformer.NestedArchiveBudget.defaults();
+        try (JarFile jar = new JarFile(modJar.toFile())) {
+            for (Enumeration<JarEntry> entries = jar.entries(); entries.hasMoreElements(); ) {
+                JarEntry entry = entries.nextElement();
+                String name = entry.getName();
+                if (name.endsWith(".class")) {
+                    try (InputStream in = jar.getInputStream(entry)) {
+                        if (namesAny(ZipSecurity.safeReadAllBytes(in, ZipSecurity.MAX_CLASS_ENTRY_SIZE), texts)) return true;
+                    }
+                } else if (isBundledJar(name)) {
+                    try (InputStream in = jar.getInputStream(entry)) {
+                        for (byte[] bytes : RetromodTransformer.readJarClassBytes(ZipSecurity.safeReadAllBytes(in), budget)
+                                .values()) {
+                            if (namesAny(bytes, texts)) return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        } catch (IOException | RuntimeException e) {
+            // A jar that cannot be read here keeps what depends on the answer, as an unknown jar does.
+            LOGGER.debug(RetromodLog.DETAIL, "Could not read the classes of {} and its bundled jars: {}",
+                    modJar.getFileName(), e.getMessage());
+            return true;
+        }
+    }
+
+    private static boolean namesAny(byte[] classBytes, List<String> texts) {
+        // Names and descriptors sit in the constant pool as plain ASCII, so a text search finds them.
+        String text = new String(classBytes, java.nio.charset.StandardCharsets.ISO_8859_1);
+        for (String wanted : texts) {
+            if (text.contains(wanted)) return true;
+        }
+        return false;
     }
 
     static boolean isBundledJar(String entryName) {

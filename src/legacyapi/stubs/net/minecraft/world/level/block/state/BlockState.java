@@ -29,4 +29,7 @@ public class BlockState {
     public boolean ignitedByLava() { throw new UnsupportedOperationException(); }
     public boolean canBeReplaced() { throw new UnsupportedOperationException(); }
     public net.minecraft.world.level.material.PushReaction getPistonPushReaction() { throw new UnsupportedOperationException(); }
+    // Declared on BlockBehaviour.BlockStateBase on 26.4 and newer.
+    public java.util.Optional<net.minecraft.resources.ResourceKey<net.minecraft.world.level.block.sounds.BlockSoundSet>> getSounds() { throw new UnsupportedOperationException(); }
+    public net.minecraft.world.level.block.sounds.BlockSoundSet getSounds(net.minecraft.world.level.LevelReader level) { throw new UnsupportedOperationException(); }
 }

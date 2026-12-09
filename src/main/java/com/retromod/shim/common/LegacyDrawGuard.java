@@ -57,8 +57,10 @@ public final class LegacyDrawGuard {
             return bytes;
         }
         boolean changed = false;
+        // A method the pose stack GUI bridge calls already falls back to the host's own when it fails.
+        java.util.Set<String> bridged = com.retromod.shim.forge.LegacyPoseGraphicsAdapter.bridgedOldMethods(node);
         for (MethodNode method : node.methods) {
-            if (!guards(method)) continue;
+            if (!guards(method) || bridged.contains(method.name + method.desc)) continue;
             wrap(node, method);
             changed = true;
         }

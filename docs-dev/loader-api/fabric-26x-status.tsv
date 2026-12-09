@@ -15,6 +15,7 @@ fabric-lifecycle-events-v1	net/fabricmc/fabric/api/client/event/lifecycle/v1/Cli
 fabric-item-groups-v0	net/fabricmc/fabric/api/client/itemgroup/FabricItemGroupBuilder	C	-	-	-	1	0	replace	replace	replace	-	V0	-
 fabric-key-binding-api-v1	net/fabricmc/fabric/api/client/keybinding/v1/KeyBindingHelper	C	-	-	-	42	0	working	working	working	-	-	-
 fabric-models-v0	net/fabricmc/fabric/api/client/model/ExtraModelProvider	C	-	-	-	2	0	impossible	impossible	impossible	-	V0	unit:ModelRenderRowsTest; unit:LegacyRendererRuntimeTest; 2026-11-26
+fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelAppender	C	-	-	-	1	0	missing	missing	missing	-	V0	unit:ModelRenderRowsTest#oldAppenderReachesTheRebuiltRegistry; 2026-11-30
 fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelLoadingRegistry	C	-	-	-	4	0	replace	replace	replace	-	V0	-
 fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelProviderContext	C	-	-	-	3	0	impossible	impossible	impossible	-	V0	unit:ModelRenderRowsTest; unit:LegacyRendererRuntimeTest; 2026-11-26
 fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelProviderException	C	-	-	-	1	0	missing	missing	missing	-	V0	-
@@ -903,8 +904,8 @@ fabric-key-binding-api-v1	net/fabricmc/fabric/api/client/keybinding/v1/KeyBindin
 fabric-key-binding-api-v1	net/fabricmc/fabric/api/client/keybinding/v1/KeyBindingHelper	M	registerKeyBinding	(Lnet/minecraft/class_304;)Lnet/minecraft/class_304;	-	36	0	working	working	working	-	-	-
 fabric-models-v0	net/fabricmc/fabric/api/client/model/BakedModelManagerHelper	M	getModel	(Lnet/minecraft/class_1092;Lnet/minecraft/class_2960;)Lnet/minecraft/class_1087;	-	0	0	impossible	impossible	impossible	blocked-mc: returns vanilla BakedModel	-	-
 fabric-models-v0	net/fabricmc/fabric/api/client/model/ExtraModelProvider	M	provideExtraModels	(Lnet/minecraft/class_3300;Ljava/util/function/Consumer;)V	-	2	0	impossible	impossible	impossible	blocked-mc: pre-1.21.4 model system	-	-
-fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelAppender	M	appendAll	(Lnet/minecraft/class_3300;Ljava/util/function/Consumer;)V	-	0	0	impossible	impossible	impossible	blocked-mc: pre-1.21.4 model system	-	-
-fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelLoadingRegistry	M	registerAppender	(Lnet/fabricmc/fabric/api/client/model/ModelAppender;)V	-	0	0	replace	replace	replace	-	V0	unit:ModelRenderRowsTest#callsReachTheRebuiltHelpers; 2026-11-27
+fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelAppender	M	appendAll	(Lnet/minecraft/class_3300;Ljava/util/function/Consumer;)V	-	0	0	impossible	impossible	impossible	blocked-mc: pre-1.21.4 model system	V0	unit:ModelRenderRowsTest#oldAppenderReachesTheRebuiltRegistry; 2026-11-30
+fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelLoadingRegistry	M	registerAppender	(Lnet/fabricmc/fabric/api/client/model/ModelAppender;)V	-	0	0	replace	replace	replace	-	V0	unit:ModelRenderRowsTest#oldAppenderReachesTheRebuiltRegistry; 2026-11-30
 fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelLoadingRegistry	M	registerModelProvider	(Lnet/fabricmc/fabric/api/client/model/ExtraModelProvider;)V	-	2	0	replace	replace	replace	-	V0	unit:ModelRenderRowsTest#callsReachTheRebuiltHelpers; 2026-11-27
 fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelLoadingRegistry	M	registerResourceProvider	(Ljava/util/function/Function;)V	-	2	0	replace	replace	replace	-	V0	unit:ModelRenderRowsTest#callsReachTheRebuiltHelpers; 2026-11-27
 fabric-models-v0	net/fabricmc/fabric/api/client/model/ModelLoadingRegistry	M	registerVariantProvider	(Ljava/util/function/Function;)V	-	1	0	replace	replace	replace	-	V0	unit:ModelRenderRowsTest#callsReachTheRebuiltHelpers; 2026-11-27
@@ -1502,8 +1503,8 @@ fabric-events-interaction-v0	net/fabricmc/fabric/api/entity/FakePlayer	M	method_
 fabric-events-interaction-v0	net/fabricmc/fabric/api/entity/FakePlayer	M	method_5873	(Lnet/minecraft/class_1297;Z)Z	-	0	0	working	working	working	-	-	-
 fabric-events-interaction-v0	net/fabricmc/fabric/api/entity/FakePlayer	M	method_7311	(Lnet/minecraft/class_2625;)V	-	0	0	working	working	working	-	-	-
 fabric-events-interaction-v0	net/fabricmc/fabric/api/entity/FakePlayer	M	method_7311	(Lnet/minecraft/class_2625;Z)V	-	0	0	working	working	working	-	-	-
-fabric-entity-events-v1	net/fabricmc/fabric/api/entity/event/v1/EntitySleepEvents$AllowBed	M	allowBed	(Lnet/minecraft/class_1309;Lnet/minecraft/class_2338;Lnet/minecraft/class_2680;Z)Lnet/minecraft/class_1269;	-	0	0	missing	missing	missing	-	T3	-
-fabric-entity-events-v1	net/fabricmc/fabric/api/entity/event/v1/EntitySleepEvents$AllowNearbyMonsters	M	allowNearbyMonsters	(Lnet/minecraft/class_1657;Lnet/minecraft/class_2338;Z)Lnet/minecraft/class_1269;	-	0	0	missing	missing	missing	-	T3	-
+fabric-entity-events-v1	net/fabricmc/fabric/api/entity/event/v1/EntitySleepEvents$AllowBed	M	allowBed	(Lnet/minecraft/class_1309;Lnet/minecraft/class_2338;Lnet/minecraft/class_2680;Z)Lnet/minecraft/class_1269;	-	0	0	working	working	working	-	T3	unit:SleepEventsBridgeTest#oldBedLambdaAnswersTheHost; unit:SleepEventsBridgeTest#oldCallGetsTheOldResult; testmod:Test100@26.1; testmod:Test100@26.3; 2026-12-05
+fabric-entity-events-v1	net/fabricmc/fabric/api/entity/event/v1/EntitySleepEvents$AllowNearbyMonsters	M	allowNearbyMonsters	(Lnet/minecraft/class_1657;Lnet/minecraft/class_2338;Z)Lnet/minecraft/class_1269;	-	0	0	working	working	working	-	T3	unit:SleepEventsBridgeTest#oldBedLambdaAnswersTheHost; unit:SleepEventsBridgeTest#oldCallGetsTheOldResult; testmod:Test100@26.1; testmod:Test100@26.3; 2026-12-05
 fabric-entity-events-v1	net/fabricmc/fabric/api/entity/event/v1/EntitySleepEvents$AllowSleepTime	M	allowSleepTime	(Lnet/minecraft/class_1657;Lnet/minecraft/class_2338;Z)Lnet/minecraft/class_1269;	-	1	0	missing	missing	missing	-	T3	-
 fabric-entity-events-v1	net/fabricmc/fabric/api/entity/event/v1/FabricElytraItem	M	doVanillaElytraTick	(Lnet/minecraft/class_1309;Lnet/minecraft/class_1799;)V	-	1	0	missing	missing	missing	-	T3	-
 fabric-entity-events-v1	net/fabricmc/fabric/api/entity/event/v1/FabricElytraItem	M	useCustomElytra	(Lnet/minecraft/class_1309;Lnet/minecraft/class_1799;Z)Z	-	0	0	missing	missing	missing	-	T3	-
@@ -1650,7 +1651,7 @@ fabric-item-api-v1	net/fabricmc/fabric/api/item/v1/FabricItemSettings	M	recipeRe
 fabric-item-api-v1	net/fabricmc/fabric/api/item/v1/FabricItemSettings	M	requires	([Lnet/minecraft/class_7696;)Lnet/fabricmc/fabric/api/item/v1/FabricItemSettings;	-	0	0	replace	replace	replace	-	E1	-
 fabric-item-api-v1	net/fabricmc/fabric/api/item/v1/FabricItemStack	M	canBeEnchantedWith	(Lnet/minecraft/class_1887;Lnet/fabricmc/fabric/api/item/v1/EnchantingContext;)Z	-	0	0	missing	missing	missing	-	E1	-
 fabric-item-api-v1	net/fabricmc/fabric/api/item/v1/FabricItemStack	M	getFoodComponent	()Lnet/minecraft/class_4174;	-	0	0	missing	missing	missing	-	E1	-
-fabric-item-api-v1	net/fabricmc/fabric/api/item/v1/FabricItemStack	M	getRecipeRemainder	()Lnet/minecraft/class_1799;	-	3	0	missing	missing	missing	-	E1	-
+fabric-item-api-v1	net/fabricmc/fabric/api/item/v1/FabricItemStack	M	getRecipeRemainder	()Lnet/minecraft/class_1799;	-	3	0	working	working	working	-	E1	unit:FabricRecipeRemainderBridgeTest#oldCallsReachThePerStackHelper; 2026-12-05
 fabric-item-api-v1	net/fabricmc/fabric/api/item/v1/FabricTooltipFlag	M	shouldDisplayAllInformation	()Z	-	0	0	missing	working	working	-	-	-
 fabric-item-api-v1	net/fabricmc/fabric/api/item/v1/FabricTooltipType	M	shouldDisplayAllInformation	()Z	-	0	0	missing	missing	missing	-	E1	-
 fabric-item-api-v1	net/fabricmc/fabric/api/item/v1/ModifyItemAttributeModifiersCallback	M	modifyAttributeModifiers	(Lnet/minecraft/class_1799;Lnet/minecraft/class_1304;Lcom/google/common/collect/Multimap;)V	-	3	0	missing	missing	missing	-	E1	-

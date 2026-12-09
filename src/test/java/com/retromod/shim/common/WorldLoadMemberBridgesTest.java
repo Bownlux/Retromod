@@ -141,6 +141,47 @@ class WorldLoadMemberBridgesTest {
     }
 
     @Test
+    @DisplayName("Weight.CODEC reads through the rebuilt getter, so the rebuilt Weight loads without the codec library")
+    void weightCodecIsBuiltWhenRead() throws Throwable {
+        String codec = """
+                package com.mojang.serialization;
+                import java.util.function.Function;
+                public interface Codec<A> {
+                    A decode(Object input);
+                    static Codec<Integer> intRange(int min, int max) { return input -> (Integer) input; }
+                    default <S> Codec<S> xmap(Function<? super A, ? extends S> to, Function<? super S, ? extends A> from) {
+                        return input -> to.apply(decode(input));
+                    }
+                }""";
+        Map<String, byte[]> mod = only(compile(dir.resolve("old"), Map.of(
+                "com/mojang/serialization/Codec.java", codec,
+                "net/minecraft/util/random/Weight.java", """
+                        package net.minecraft.util.random;
+                        public class Weight {
+                            public static final com.mojang.serialization.Codec<Weight> CODEC = null;
+                            public int asInt() { return 0; }
+                        }""",
+                "mod/Stamps.java", """
+                        package mod;
+                        import net.minecraft.util.random.Weight;
+                        public class Stamps {
+                            public static int weight(int raw) { return Weight.CODEC.decode(raw).asInt(); }
+                        }""")), "mod/");
+        Map<String, byte[]> host = compile(dir.resolve("host"), Map.of(
+                "com/mojang/serialization/Codec.java", codec,
+                "net/minecraft/util/random/Weighted.java", """
+                        package net.minecraft.util.random;
+                        public record Weighted<T>(T value, int weight) {}""",
+                "net/minecraft/util/random/WeightedRandom.java", """
+                        package net.minecraft.util.random;
+                        public class WeightedRandom {}"""));
+
+        Map<String, byte[]> bridged = transform("26.2", LegacyWeightedEntryBridge::register, mod);
+        assertTrue(fields(bridged.get("mod/Stamps"), "weight").isEmpty(), "the removed field is no longer read");
+        assertEquals(4, new Run(host, bridged).call("mod/Stamps", "weight", 4));
+    }
+
+    @Test
     @DisplayName("Lootr's loot table field, setLootTable(id, seed) and getLootTable() reach the keyed container and a mod's overrides")
     void lootTableIdsBecomeKeys() throws Throwable {
         Map<String, byte[]> mod = only(compile(dir.resolve("old"), Map.of(

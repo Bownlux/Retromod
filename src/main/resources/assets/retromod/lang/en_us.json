@@ -38,6 +38,7 @@
   "retromod.settings.status.unknown": "\u00a77Authenticity unknown\u00a7r",
 
   "retromod.restart.converted": "Mods converted for this Minecraft version: %s\nRestart Minecraft to load the converted mods.\n\nClick Yes to close Minecraft, then relaunch from your launcher.",
+  "retromod.hotwire.offer": "Retromod converted %s mod(s). Load them into this game now with Hotwire, without a restart?",
   "retromod.restart.cache": "Mods translated for this Minecraft version: %s\nRestart Minecraft to load the translated mods. Your files in mods/ were not changed.\n\nClick Yes to close Minecraft, then relaunch from your launcher.",
   "retromod.huge_jar.title": "Large mod jar",
   "retromod.huge_jar.unverified_title": "Unverified mod jar",

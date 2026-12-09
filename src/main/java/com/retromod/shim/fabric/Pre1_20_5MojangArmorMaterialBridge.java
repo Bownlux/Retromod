@@ -162,6 +162,8 @@ public final class Pre1_20_5MojangArmorMaterialBridge {
         if (dyeableArmorRemoved) {
             // Dye color became an item component, so a dyeable item loads as plain armor.
             transformer.registerClassRedirect(DYEABLE_ARMOR_ITEM, Pre1_20_5ArmorMaterialBridge.LEGACY_ARMOR_ITEM);
+            // The dyeable interface went with it; its color methods read and write that component.
+            com.retromod.shim.common.LegacyEquipmentBridge.registerDyeableInterface(transformer);
         }
     }
 

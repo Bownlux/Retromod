@@ -3,6 +3,9 @@ package net.minecraft.world.level.material;
 
 public class MapColor {
     public static final MapColor NONE = null;
+    // 26.4 and newer.
+    public static final net.minecraft.world.level.block.ColorCollection<MapColor> DYE_TO_DEFAULT_COLOR = null;
+    public static final net.minecraft.world.level.block.ColorCollection<MapColor> DYE_TO_TERRACOTTA_COLOR = null;
     public static final MapColor PLANT = null;
     public static final MapColor WATER = null;
     public static final MapColor WOOL = null;

@@ -44,13 +44,20 @@ final class ForgeRecipeConditionSynthetics {
         return generateAll(false);
     }
 
-    /** Every stand-in; with {@code ingredients}, CraftingHelper also registers old ingredient serializers. */
+    /** Every stand-in; with {@code ingredients}, CraftingHelper also registers old ingredient serializers on Forge 26.2. */
     static Map<String, byte[]> generateAll(boolean ingredients) {
+        return ingredients
+                ? generateAll(LegacyIngredientSerializerBridge.SERIALIZER, LegacyIngredientSerializerBridge.SERIALIZERS)
+                : generateAll(null, null);
+    }
+
+    /** Every stand-in; with a {@code serializer} type, CraftingHelper registers old ingredient serializers through {@code serializers}. */
+    static Map<String, byte[]> generateAll(String serializer, String serializers) {
         Map<String, byte[]> classes = new LinkedHashMap<>();
         classes.put(CONDITION, emptyInterface(CONDITION));
         classes.put(CONTEXT, emptyInterface(CONTEXT));
         classes.put(SERIALIZER, emptyInterface(SERIALIZER));
-        classes.put(CRAFTING_HELPER, craftingHelper(ingredients));
+        classes.put(CRAFTING_HELPER, craftingHelper(serializer, serializers));
         return classes;
     }
 
@@ -62,7 +69,7 @@ final class ForgeRecipeConditionSynthetics {
     }
 
     /** {@code CraftingHelper}: {@code register(IConditionSerializer)} returns its argument unchanged. */
-    private static byte[] craftingHelper(boolean ingredients) {
+    private static byte[] craftingHelper(String ingredientSerializer, String serializers) {
         ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         cw.visit(V17, ACC_PUBLIC | ACC_FINAL | ACC_SUPER, CRAFTING_HELPER, null, "java/lang/Object", null);
         String desc = "(L" + SERIALIZER + ";)L" + SERIALIZER + ";";
@@ -72,24 +79,24 @@ final class ForgeRecipeConditionSynthetics {
         mv.visitInsn(ARETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();
-        // On Forge 26.2 and newer, register(id, serializer) and getID(serializer) go to Retromod's rebuilt
-        // registration, in the shape an old call has after the redirects.
-        if (ingredients) {
-            String serializer = "L" + LegacyIngredientSerializerBridge.SERIALIZER + ";";
-            delegate(cw, "register", "(" + IDENTIFIER + serializer + ")" + serializer);
-            delegate(cw, "getID", "(" + serializer + ")" + IDENTIFIER);
+        // On Forge 26.2 and newer, and NeoForge 1.21.11 and newer, register(id, serializer) and getID(serializer)
+        // go to Retromod's rebuilt registration, in the shape an old call has after the redirects.
+        if (ingredientSerializer != null) {
+            String serializer = "L" + ingredientSerializer + ";";
+            delegate(cw, serializers, "register", "(" + IDENTIFIER + serializer + ")" + serializer);
+            delegate(cw, serializers, "getID", "(" + serializer + ")" + IDENTIFIER);
         }
         cw.visitEnd();
         return cw.toByteArray();
     }
 
     /** A static method that passes its arguments to the same method of Retromod's rebuilt registration. */
-    private static void delegate(ClassWriter cw, String name, String desc) {
+    private static void delegate(ClassWriter cw, String owner, String name, String desc) {
         MethodVisitor mv = cw.visitMethod(ACC_PUBLIC | ACC_STATIC, name, desc, null, null);
         mv.visitCode();
         int arguments = Type.getArgumentTypes(desc).length;
         for (int i = 0; i < arguments; i++) mv.visitVarInsn(ALOAD, i);
-        mv.visitMethodInsn(INVOKESTATIC, LegacyIngredientSerializerBridge.SERIALIZERS, name, desc, false);
+        mv.visitMethodInsn(INVOKESTATIC, owner, name, desc, false);
         mv.visitInsn(ARETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();

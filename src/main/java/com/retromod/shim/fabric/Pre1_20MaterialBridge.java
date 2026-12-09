@@ -47,7 +47,7 @@ public final class Pre1_20MaterialBridge {
         if (ClassResourceInspector.exists(MATERIAL)) return;
 
         // Every reference (field owners/types, array types, casts, signatures) retypes to
-        // the polyfill; its 44 constants carry the exact 1.16.5 intermediary field ids.
+        // the polyfill; its 50 constants carry the exact 1.16.5 to 1.19.4 intermediary field ids.
         transformer.registerClassRedirect(MATERIAL, POLY);
 
         // BlockState.getMaterial() was deleted with the system; devirtualize to fromState

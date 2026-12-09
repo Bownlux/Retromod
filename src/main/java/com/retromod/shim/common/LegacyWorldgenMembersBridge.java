@@ -103,7 +103,9 @@ public final class LegacyWorldgenMembersBridge {
         boolean findGone = source == null || !hasMethod(source, "findBiomeHorizontal", FIND_LONG_OLD);
         boolean namedRandomsGone = randomState == null || !hasMethod(randomState, "oreRandom", "()" + RANDOM_FACTORY);
         registerSearches263(t, findGone, namedRandomsGone);
-        boolean createReordered = randomState == null || (!hasMethod(randomState, "create", CREATE_OLD) && hasMethod(randomState, "create", CREATE_NEW));
+        // 26.4 renamed the reordered create to createForTesting, which the 26.4 shim points the rebuilt call at.
+        boolean createReordered = randomState == null || (!hasMethod(randomState, "create", CREATE_OLD)
+                && (hasMethod(randomState, "create", CREATE_NEW) || hasMethod(randomState, "createForTesting", CREATE_NEW)));
         if (createReordered) registerCreate263(t);
     }
 

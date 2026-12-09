@@ -232,6 +232,30 @@ class LegacyValueIoOverrideAdapterTest {
     }
 
     @Test
+    @DisplayName("an older entity's empty save and load overrides get empty twins, which Entity's abstract methods need (#448)")
+    void olderEmptyEntityOverridesGetEmptyTwins() {
+        // Decocraft 3.0.7's seat stores nothing, so its empty 1.20.1 overrides are safe to answer at any age.
+        String entity = "net/minecraft/world/entity/Entity";
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "mod/Seat", null, entity, null);
+        for (String name : List.of("readAdditionalSaveData", "addAdditionalSaveData")) {
+            MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PROTECTED, name, "(Lnet/minecraft/nbt/CompoundTag;)V", null, null);
+            mv.visitCode();
+            mv.visitInsn(Opcodes.RETURN);
+            mv.visitMaxs(0, 2);
+            mv.visitEnd();
+        }
+        cw.visitEnd();
+        Context context = new Context(List.of(LegacyValueIoOverrideAdapter.MOJANG), (child, ancestor) -> ancestor.equals(entity),
+                name -> null, (owner, name, desc) -> null, false);
+
+        ClassNode seat = node(LegacyValueIoOverrideAdapter.apply(cw.toByteArray(), context));
+
+        assertNotNull(method(seat, "readAdditionalSaveData", "(Lnet/minecraft/world/level/storage/ValueInput;)V"));
+        assertNotNull(method(seat, "addAdditionalSaveData", "(Lnet/minecraft/world/level/storage/ValueOutput;)V"));
+    }
+
+    @Test
     @DisplayName("a super call that reaches the mod's own old method keeps calling it")
     void superCallToTheModsOwnMethodIsKept() throws Exception {
         ClassNode big = node(adapt("BigCounterChest", true));

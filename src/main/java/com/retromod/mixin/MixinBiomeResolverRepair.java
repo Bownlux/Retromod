@@ -37,6 +37,10 @@ public final class MixinBiomeResolverRepair {
     static final String HANDLER_DESC = "(III" + SAMPLER + "L" + CALLBACK + ";)V";
     static final String CREATE = "createResolver(" + SAMPLER + ")L" + RESOLVER + ";";
     static final String CREATE_FOR_CHUNK = "createResolverForChunk(" + SAMPLER + "IIIIII)L" + RESOLVER + ";";
+    // 26.4 renamed the resolver to NoiseBiomeResolver; LegacyRegistryWorldgen264 renames the embedded wrapper to match.
+    static final String NOISE_RESOLVER = "net/minecraft/world/level/biome/NoiseBiomeResolver";
+    static final String CREATE_264 = "createResolver(" + SAMPLER + ")L" + NOISE_RESOLVER + ";";
+    static final String CREATE_FOR_CHUNK_264 = "createResolverForChunk(" + SAMPLER + "IIIIII)L" + NOISE_RESOLVER + ";";
 
     private static final String ROOT = "com/retromod/legacyapi/minecraft/world/level/biome/";
     static final String HOOK = ROOT + "LegacyNoiseBiomeHook";
@@ -73,9 +77,13 @@ public final class MixinBiomeResolverRepair {
         handler.name = HOOK_METHOD;
         handler.access = (handler.access & ~(Opcodes.ACC_PRIVATE | Opcodes.ACC_PROTECTED)) | Opcodes.ACC_PUBLIC;
         if (!mixin.interfaces.contains(HOOK)) mixin.interfaces.add(HOOK);
-        mixin.methods.add(wrapper("retromod$wrapResolver", CREATE, "(" + SAMPLER + "L" + CALLBACK + ";)V", 2));
-        mixin.methods.add(wrapper("retromod$wrapChunkResolver", CREATE_FOR_CHUNK,
-                "(" + SAMPLER + "IIIIIIL" + CALLBACK + ";)V", 8));
+        // A 26.4 resolver is a NoiseBiomeResolver, and the wrapper is embedded there under that type.
+        boolean renamed = hostNamesNoiseResolver();
+        String resolver = renamed ? NOISE_RESOLVER : RESOLVER;
+        mixin.methods.add(wrapper("retromod$wrapResolver", renamed ? CREATE_264 : CREATE,
+                "(" + SAMPLER + "L" + CALLBACK + ";)V", 2, resolver));
+        mixin.methods.add(wrapper("retromod$wrapChunkResolver", renamed ? CREATE_FOR_CHUNK_264 : CREATE_FOR_CHUNK,
+                "(" + SAMPLER + "IIIIIIL" + CALLBACK + ";)V", 8, resolver));
         LOGGER.debug(RetromodLog.DETAIL, "Moved {}'s biome lookup handler onto 26.3's biome resolvers", mixin.name);
         return true;
     }
@@ -114,9 +122,20 @@ public final class MixinBiomeResolverRepair {
         boolean resolver = false;
         for (MethodNode method : host.methods) {
             if ((method.name + method.desc).equals(OLD_LOOKUP)) return false;
-            if ((method.name + method.desc).equals(CREATE)) resolver = true;
+            String member = method.name + method.desc;
+            if (member.equals(CREATE) || member.equals(CREATE_264)) resolver = true;
         }
         return resolver;
+    }
+
+    /** Whether the host's resolver is 26.4's NoiseBiomeResolver; offline, 26.4 and newer. */
+    static boolean hostNamesNoiseResolver() {
+        ClassNode host = ClassResourceInspector.read(SOURCE);
+        if (host == null) return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "26.4") >= 0;
+        for (MethodNode method : host.methods) {
+            if ((method.name + method.desc).equals(CREATE_264)) return true;
+        }
+        return false;
     }
 
     private static void removeInject(MethodNode handler) {
@@ -125,7 +144,7 @@ public final class MixinBiomeResolverRepair {
     }
 
     /** A RETURN handler on {@code target} that hands its result to the wrapper, which runs the hook first on each lookup. */
-    private static MethodNode wrapper(String name, String target, String desc, int callbackSlot) {
+    private static MethodNode wrapper(String name, String target, String desc, int callbackSlot, String resolver) {
         MethodNode method = new MethodNode(Opcodes.ACC_PRIVATE, name, desc, null, null);
         AnnotationNode at = new AnnotationNode(AT_DESC);
         at.values = new ArrayList<>(List.of("value", "RETURN"));
@@ -141,9 +160,9 @@ public final class MixinBiomeResolverRepair {
         method.instructions.add(new VarInsnNode(Opcodes.ALOAD, 1));
         method.instructions.add(new VarInsnNode(Opcodes.ALOAD, callbackSlot));
         method.instructions.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, CALLBACK, "getReturnValue", "()Ljava/lang/Object;", false));
-        method.instructions.add(new TypeInsnNode(Opcodes.CHECKCAST, RESOLVER));
+        method.instructions.add(new TypeInsnNode(Opcodes.CHECKCAST, resolver));
         method.instructions.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, WRAPPER, "<init>",
-                "(L" + HOOK + ";" + SAMPLER + "L" + RESOLVER + ";)V", false));
+                "(L" + HOOK + ";" + SAMPLER + "L" + resolver + ";)V", false));
         method.instructions.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, CALLBACK, "setReturnValue", "(Ljava/lang/Object;)V", false));
         method.instructions.add(new InsnNode(Opcodes.RETURN));
         method.maxStack = 6;

@@ -15,7 +15,7 @@ import org.objectweb.asm.Type;
 import static org.objectweb.asm.Opcodes.*;
 
 /**
- * Keeps 1.20.2 to 1.21.4 world saved data working on 26.1 and newer.
+ * Keeps 1.20.2 to 1.21.4 world saved data working on 26.1 and newer; a 1.20.2 to 1.20.4 loader reads the tag alone.
  *
  * <p>A mod of that era stores world-wide state with
  * {@code storage.computeIfAbsent(new SavedData.Factory(constructor, loader, fixType), name)},
@@ -43,6 +43,7 @@ public class LegacySavedDataFactoryShim implements MinecraftVersionedApiShim {
     public static final String FACTORY = "com/retromod/shim/common/embedded/LegacySavedDataFactory";
     public static final String LOAD = FACTORY + "$Load";
     public static final String SAVE = FACTORY + "$Save";
+    public static final String TAG_ONLY = FACTORY + "$TagOnly";
 
     private static final String SAVED_DATA = "net/minecraft/world/level/saveddata/SavedData";
     private static final String SAVED_DATA_TYPE = "net/minecraft/world/level/saveddata/SavedDataType";
@@ -61,6 +62,9 @@ public class LegacySavedDataFactoryShim implements MinecraftVersionedApiShim {
     private static final String L_TYPE = "L" + SAVED_DATA_TYPE + ";";
     private static final String CTOR_DESC =
             "(L" + SUPPLIER + ";L" + BI_FUNCTION + ";L" + FIX_TYPES + ";)V";
+    /** The 1.20.2 to 1.20.4 constructor, whose loader read only the tag. */
+    private static final String TAG_ONLY_CTOR_DESC =
+            "(L" + SUPPLIER + ";L" + FUNCTION + ";L" + FIX_TYPES + ";)V";
     private static final String LOOKUP_DESC =
             "(L" + STORAGE + ";" + L_FACTORY + "Ljava/lang/String;)" + L_SAVED_DATA;
 
@@ -97,6 +101,7 @@ public class LegacySavedDataFactoryShim implements MinecraftVersionedApiShim {
         transformer.registerSyntheticClass(FACTORY, generateFactory());
         transformer.registerSyntheticClass(LOAD, generateLoad());
         transformer.registerSyntheticClass(SAVE, generateSave());
+        transformer.registerSyntheticClass(TAG_ONLY, generateTagOnlyLoader(TAG_ONLY));
         transformer.registerClassRedirect(OLD_FACTORY, FACTORY);
         // Both storage names and both factory names, so the call matches whichever of the class
         // moves the remapper applied before the method redirect is consulted.
@@ -155,6 +160,21 @@ public class LegacySavedDataFactoryShim implements MinecraftVersionedApiShim {
         init.visitInsn(RETURN);
         init.visitMaxs(0, 0);
         init.visitEnd();
+
+        // A 1.20.2 to 1.20.4 mod's loader reads only the tag, so it is given the tag alone.
+        MethodVisitor tagOnly = cw.visitMethod(ACC_PUBLIC, "<init>", TAG_ONLY_CTOR_DESC, null, null);
+        tagOnly.visitCode();
+        tagOnly.visitVarInsn(ALOAD, 0);
+        tagOnly.visitVarInsn(ALOAD, 1);
+        tagOnly.visitTypeInsn(NEW, TAG_ONLY);
+        tagOnly.visitInsn(DUP);
+        tagOnly.visitVarInsn(ALOAD, 2);
+        tagOnly.visitMethodInsn(INVOKESPECIAL, TAG_ONLY, "<init>", "(L" + FUNCTION + ";)V", false);
+        tagOnly.visitVarInsn(ALOAD, 3);
+        tagOnly.visitMethodInsn(INVOKESPECIAL, FACTORY, "<init>", CTOR_DESC, false);
+        tagOnly.visitInsn(RETURN);
+        tagOnly.visitMaxs(0, 0);
+        tagOnly.visitEnd();
 
         emitLookup(cw, "computeIfAbsent");
         emitLookup(cw, "get");
@@ -285,6 +305,63 @@ public class LegacySavedDataFactoryShim implements MinecraftVersionedApiShim {
         m.visitInsn(ARETURN);
         m.visitMaxs(0, 0);
         m.visitEnd();
+    }
+
+    /**
+     * {@code static Type type(Supplier constructor, Function loader, DataFixTypes fixType)} on {@code className}, which builds
+     * 1.20.5's three-argument factory {@code type} with {@code loader} wrapped in {@code tagOnlyLoader}.
+     */
+    public static byte[] generateTagOnlyTypeFactory(String className, String tagOnlyLoader, String type, String fixTypes) {
+        ClassWriter cw = newWriter();
+        cw.visit(V17, ACC_PUBLIC | ACC_FINAL | ACC_SUPER, className, null, "java/lang/Object", null);
+        String desc = "(L" + SUPPLIER + ";L" + FUNCTION + ";L" + fixTypes + ";)L" + type + ";";
+        MethodVisitor factory = cw.visitMethod(ACC_PUBLIC | ACC_STATIC, "type", desc, null, null);
+        factory.visitCode();
+        factory.visitTypeInsn(NEW, type);
+        factory.visitInsn(DUP);
+        factory.visitVarInsn(ALOAD, 0);
+        // The old loader read only the tag, so the lookup the host now passes is not given to it.
+        factory.visitTypeInsn(NEW, tagOnlyLoader);
+        factory.visitInsn(DUP);
+        factory.visitVarInsn(ALOAD, 1);
+        factory.visitMethodInsn(INVOKESPECIAL, tagOnlyLoader, "<init>", "(L" + FUNCTION + ";)V", false);
+        factory.visitVarInsn(ALOAD, 2);
+        factory.visitMethodInsn(INVOKESPECIAL, type, "<init>",
+                "(L" + SUPPLIER + ";L" + BI_FUNCTION + ";L" + fixTypes + ";)V", false);
+        factory.visitInsn(ARETURN);
+        factory.visitMaxs(0, 0);
+        factory.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    /** A {@code BiFunction} of a tag and a registry lookup that applies a one-argument loader to the tag alone. */
+    public static byte[] generateTagOnlyLoader(String className) {
+        ClassWriter cw = newWriter();
+        cw.visit(V17, ACC_PUBLIC | ACC_FINAL | ACC_SUPER, className, null, "java/lang/Object", new String[]{BI_FUNCTION});
+        cw.visitField(ACC_PRIVATE | ACC_FINAL, "loader", "L" + FUNCTION + ";", null, null).visitEnd();
+        MethodVisitor init = cw.visitMethod(ACC_PUBLIC, "<init>", "(L" + FUNCTION + ";)V", null, null);
+        init.visitCode();
+        init.visitVarInsn(ALOAD, 0);
+        init.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitVarInsn(ALOAD, 0);
+        init.visitVarInsn(ALOAD, 1);
+        init.visitFieldInsn(PUTFIELD, className, "loader", "L" + FUNCTION + ";");
+        init.visitInsn(RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        MethodVisitor apply = cw.visitMethod(ACC_PUBLIC, "apply",
+                "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", null, null);
+        apply.visitCode();
+        apply.visitVarInsn(ALOAD, 0);
+        apply.visitFieldInsn(GETFIELD, className, "loader", "L" + FUNCTION + ";");
+        apply.visitVarInsn(ALOAD, 1);
+        apply.visitMethodInsn(INVOKEINTERFACE, FUNCTION, "apply", "(Ljava/lang/Object;)Ljava/lang/Object;", true);
+        apply.visitInsn(ARETURN);
+        apply.visitMaxs(0, 0);
+        apply.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
     }
 
     /** {@code Load.apply(tag)}: the mod's {@code loader.apply(tag, provider)}. */

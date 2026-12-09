@@ -135,11 +135,11 @@ public final class LegacyDeferredIds {
         // A description the mod or a block gave the item stays; only one made from a placeholder is redone.
         if (description.contains(MARKER)) {
             // The host's own rules give the description, so a block item keeps its block. prefix.
-            description = settledBlockDescription((String) itemDescriptionMethod().invoke(properties));
+            description = settledBlockDescription(itemDescription(properties, key));
             setField(Item.class, "descriptionId", item, description);
         }
         ResourceKey<Item> placeholder = itemKey(Identifier.fromNamespaceAndPath(NAMESPACE, path));
-        LegacyDeferredItemComponents.settle(item, placeholder, key, description, properties.effectiveModel());
+        LegacyDeferredItemComponents.settle(item, placeholder, key, description, itemModel(properties, key));
         // Properties a mod reuses for its next item would otherwise hand that item this id.
         itemIdField().set(properties, null);
     }
@@ -257,6 +257,34 @@ public final class LegacyDeferredIds {
         Method method = itemDescription;
         if (method == null) itemDescription = method = accessible(Item.Properties.class.getDeclaredMethod("effectiveDescriptionId"));
         return method;
+    }
+
+    /** The description the properties give the item with {@code key}. */
+    private static String itemDescription(Item.Properties properties, ResourceKey<Item> key) throws ReflectiveOperationException {
+        try {
+            return (String) itemDescriptionMethod().invoke(properties);
+        } catch (NoSuchMethodException removed) {
+            // 26.4 dropped the method and resolves the properties' own dependant name inline.
+            return (String) resolveDependantName(properties, "descriptionId", key);
+        }
+    }
+
+    /** The model the properties give the item with {@code key}. */
+    private static Identifier itemModel(Item.Properties properties, ResourceKey<Item> key) throws ReflectiveOperationException {
+        try {
+            return (Identifier) accessible(Item.Properties.class.getDeclaredMethod("effectiveModel")).invoke(properties);
+        } catch (NoSuchMethodException removed) {
+            return (Identifier) resolveDependantName(properties, "model", key);
+        }
+    }
+
+    // DependantName.get(key), read through reflection so the class links on hosts before and after the change.
+    private static Object resolveDependantName(Item.Properties properties, String field, ResourceKey<Item> key)
+            throws ReflectiveOperationException {
+        Object name = accessible(Item.Properties.class.getDeclaredField(field)).get(properties);
+        Class<?> dependantName = Class.forName("net.minecraft.resources.DependantName", false,
+                Item.Properties.class.getClassLoader());
+        return dependantName.getMethod("get", ResourceKey.class).invoke(name, key);
     }
 
     private static Method blockDescriptionMethod() throws NoSuchMethodException {

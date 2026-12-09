@@ -97,6 +97,43 @@ public class LegacySavedDataFactoryShimTest {
     }
 
     @Test
+    @DisplayName("A 1.20.2 to 1.20.4 factory, whose loader reads the tag alone, builds the stand-in too")
+    void tagOnlyFactoryBuildsTheStandIn() throws Exception {
+        LegacySavedDataFactoryShim.register(transformer);
+        String tagOnlyInit = "(Ljava/util/function/Supplier;Ljava/util/function/Function;"
+                + "Lnet/minecraft/util/datafix/DataFixTypes;)V";
+        List<AbstractInsnNode> insns = transformBody(mv -> {
+            mv.visitTypeInsn(NEW, LegacySavedDataFactoryShim.OLD_FACTORY);
+            mv.visitInsn(DUP);
+            mv.visitInsn(ACONST_NULL);
+            mv.visitInsn(ACONST_NULL);
+            mv.visitInsn(ACONST_NULL);
+            mv.visitMethodInsn(INVOKESPECIAL, LegacySavedDataFactoryShim.OLD_FACTORY, "<init>", tagOnlyInit, false);
+            mv.visitInsn(POP);
+            mv.visitInsn(RETURN);
+        });
+        MethodInsnNode init = insns.stream().filter(i -> i instanceof MethodInsnNode call && call.name.equals("<init>"))
+                .map(MethodInsnNode.class::cast).findFirst().orElseThrow();
+        assertEquals(LegacySavedDataFactoryShim.FACTORY, init.owner);
+        ClassNode factory = new ClassNode();
+        new ClassReader(LegacySavedDataFactoryShim.generateFactory()).accept(factory, 0);
+        assertTrue(factory.methods.stream().anyMatch(m -> m.name.equals("<init>") && m.desc.equals(tagOnlyInit)),
+                "Cardinal Components 5's world data builds its factory with a Function loader");
+
+        byte[] adapter = LegacySavedDataFactoryShim.generateTagOnlyLoader("test/TagOnly");
+        Class<?> type = new ClassLoader(getClass().getClassLoader()) {
+            Class<?> define() {
+                return defineClass("test.TagOnly", adapter, 0, adapter.length);
+            }
+        }.define();
+        Function<Object, Object> oldLoader = tag -> "loaded " + tag;
+        @SuppressWarnings("unchecked")
+        BiFunction<Object, Object, Object> loader =
+                (BiFunction<Object, Object, Object>) type.getConstructor(Function.class).newInstance(oldLoader);
+        assertEquals("loaded tag", loader.apply("tag", new StubProvider()), "the registry lookup is not passed on");
+    }
+
+    @Test
     @DisplayName("The codec reads through the mod's loader and writes through its save method")
     void codecUsesModLoaderAndSave() throws Exception {
         Map<String, String> toStubs = Map.of(
@@ -182,7 +219,8 @@ public class LegacySavedDataFactoryShimTest {
     @DisplayName("Every generated class passes ASM's structural checks")
     void generatedClassesAreWellFormed() {
         for (byte[] bytes : List.of(LegacySavedDataFactoryShim.generateFactory(),
-                LegacySavedDataFactoryShim.generateLoad(), LegacySavedDataFactoryShim.generateSave())) {
+                LegacySavedDataFactoryShim.generateLoad(), LegacySavedDataFactoryShim.generateSave(),
+                LegacySavedDataFactoryShim.generateTagOnlyLoader(LegacySavedDataFactoryShim.TAG_ONLY))) {
             assertDoesNotThrow(() -> new ClassReader(bytes).accept(
                     new CheckClassAdapter(new ClassWriter(0), false), 0));
         }

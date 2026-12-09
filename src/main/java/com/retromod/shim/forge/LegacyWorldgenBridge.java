@@ -56,6 +56,8 @@ public final class LegacyWorldgenBridge {
     private static final String HOLDER_OWNER = "net/minecraft/core/HolderOwner";
     private static final String HOLDER_GETTER = "net/minecraft/core/HolderGetter";
     private static final String INFO_LOOKUP = "net/minecraft/resources/RegistryOps$RegistryInfoLookup";
+    private static final String GETTER_PROVIDER = "net/minecraft/core/HolderGetter$Provider";
+    private static final String NAMED_SET = "net/minecraft/core/HolderSet$Named";
     private static final String REGISTRY_INFO = "net/minecraft/resources/RegistryOps$RegistryInfo";
     private static final String REGISTRY_OPS = "net/minecraft/resources/RegistryOps";
     private static final String RESOURCE_KEY = "net/minecraft/resources/ResourceKey";
@@ -670,7 +672,7 @@ public final class LegacyWorldgenBridge {
         mv.visitFieldInsn(GETSTATIC, JSON_OPS, "INSTANCE", "L" + JSON_OPS + ";");
         mv.visitFieldInsn(GETSTATIC, GENERATED, "OWNER", L_OWNER);
         mv.visitMethodInsn(INVOKESTATIC, REGISTRY_OPS, "create",
-                "(L" + DYNAMIC_OPS + ";L" + INFO_LOOKUP + ";)L" + REGISTRY_OPS + ";", false);
+                "(L" + DYNAMIC_OPS + ";L" + opsLookupType() + ";)L" + REGISTRY_OPS + ";", false);
         mv.visitVarInsn(ALOAD, 2);
         mv.visitMethodInsn(INVOKEINTERFACE, CODEC, "encodeStart",
                 "(L" + DYNAMIC_OPS + ";" + L_OBJECT + ")L" + DATA_RESULT + ";", true);
@@ -698,6 +700,11 @@ public final class LegacyWorldgenBridge {
         mv.visitInsn(ARETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();
+    }
+
+    /** What registry ops look registries up through: RegistryInfoLookup, replaced in 26.4 by HolderGetter.Provider. */
+    static String opsLookupType() {
+        return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "26.4") >= 0 ? GETTER_PROVIDER : INFO_LOOKUP;
     }
 
     static boolean hostHasRegistryInfo() {
@@ -815,8 +822,9 @@ public final class LegacyWorldgenBridge {
      */
     static byte[] generateOwner() {
         ClassWriter cw = newWriter();
+        String opsLookup = opsLookupType();
         cw.visit(V17, ACC_PUBLIC | ACC_FINAL | ACC_SUPER, OWNER, null, "java/lang/Object",
-                new String[]{HOLDER_OWNER, HOLDER_GETTER, INFO_LOOKUP});
+                new String[]{HOLDER_OWNER, HOLDER_GETTER, opsLookup});
         emitDefaultConstructor(cw);
 
         MethodVisitor mv = cw.visitMethod(ACC_PUBLIC, "get", "(" + L_KEY + ")" + L_OPTIONAL, null, null);
@@ -871,8 +879,28 @@ public final class LegacyWorldgenBridge {
         mv.visitMaxs(0, 0);
         mv.visitEnd();
 
+        // HolderGetter and HolderGetter.Provider both bring getOrThrow defaults, which clash, so the owner declares
+        // its own that answer as HolderGetter's do, which is what the biome builder reads.
+        if (opsLookup.equals(GETTER_PROVIDER)) {
+            emitGetterOrThrow(cw, L_KEY, "L" + REFERENCE + ";");
+            emitGetterOrThrow(cw, "L" + TAG_KEY + ";", "L" + NAMED_SET + ";");
+        }
+
         cw.visitEnd();
         return cw.toByteArray();
+    }
+
+    /** {@code getOrThrow(key)} answered by HolderGetter's own default. */
+    private static void emitGetterOrThrow(ClassWriter cw, String keyDesc, String resultDesc) {
+        String desc = "(" + keyDesc + ")" + resultDesc;
+        MethodVisitor mv = cw.visitMethod(ACC_PUBLIC, "getOrThrow", desc, null, null);
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitVarInsn(ALOAD, 1);
+        mv.visitMethodInsn(INVOKESPECIAL, HOLDER_GETTER, "getOrThrow", desc, true);
+        mv.visitInsn(ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
     }
 
     // ---- LegacyWorldgenPackSource -----------------------------------------------------------

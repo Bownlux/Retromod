@@ -89,6 +89,16 @@ class FabricClientNetworkingV1ShimTest {
     }
 
     @Test
+    void removedPacketBuilderAndUnregisterRedirectedToBridge() {
+        String oldSam = "L" + OLD_SAM + ";";
+        for (String[] call : new String[][]{{"createC2SPacket", "(" + ID + BUF + ")Lnet/minecraft/class_2596;"},
+                {"unregisterGlobalReceiver", "(" + ID + ")" + oldSam}, {"unregisterReceiver", "(" + ID + ")" + oldSam}}) {
+            byte[] out = RetromodTransformer.getInstance().transformClass(fixtureCalling(call[0], call[1]), "test/NetFixture");
+            assertCallSite(out, call[0]);
+        }
+    }
+
+    @Test
     void pre26HostUsesIntermediarySamAndSurvivesPolyfillRegistration() {
         RetromodTransformer t = RetromodTransformer.getInstance();
         t.clearRedirectsForTesting();

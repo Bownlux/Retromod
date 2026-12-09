@@ -38,6 +38,7 @@
   "retromod.settings.status.unknown": "\u00a77Autenticidade desconhecida\u00a7r",
 
   "retromod.restart.converted": "Mods transformados para esta vers\u00e3o do Minecraft: %s\nReinicie o Minecraft para carregar os mods transformados.\n\nClique em Sim para fechar o Minecraft e depois abra-o de novo pelo seu launcher.",
+  "retromod.hotwire.offer": "O Retromod converteu %s mod(s). Carregar agora neste jogo com o Hotwire, sem reiniciar?",
   "retromod.restart.cache": "Mods traduzidos para esta vers\u00e3o do Minecraft: %s\nReinicie o Minecraft para carregar os mods traduzidos. Seus arquivos em mods/ n\u00e3o foram alterados.\n\nClique em Sim para fechar o Minecraft e depois abra-o de novo pelo seu launcher.",
   "retromod.huge_jar.title": "Arquivo de mod grande",
   "retromod.huge_jar.unverified_title": "Arquivo de mod não verificado",

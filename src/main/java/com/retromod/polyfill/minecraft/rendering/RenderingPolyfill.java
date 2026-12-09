@@ -138,8 +138,10 @@ public class RenderingPolyfill implements PolyfillProvider {
         );
 
         // GuiComponent → GuiGraphics redirects (1.20+), on hosts before 26.1. From 26.1 the
-        // LegacyPoseGui bridge owns these draws, since this shim's 1.20 path cannot link there.
-        if (RetromodVersion.mcVersionExceeds("26.1", RetromodVersion.TARGET_MC_VERSION)) {
+        // LegacyPoseGui bridge owns these draws, since this shim's 1.20 path cannot link there,
+        // and on Forge and NeoForge 1.20 to 1.21.1 LegacyPoseGraphicsBridge does.
+        if (RetromodVersion.mcVersionExceeds("26.1", RetromodVersion.TARGET_MC_VERSION)
+                && !com.retromod.shim.forge.LegacyPoseGraphicsBridge.covers(RetromodVersion.TARGET_MC_VERSION)) {
             // GuiComponent.fill(PoseStack, int, int, int, int, int) → shim that delegates to GuiGraphics
             transformer.registerMethodRedirect(
                 "net/minecraft/client/gui/GuiComponent", "fill",

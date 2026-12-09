@@ -13,4 +13,5 @@ public final class Style {
         public static final Codec<Style> CODEC = null;
     }
     public static final Style EMPTY = null;
+    public HoverEvent getHoverEvent() { throw new UnsupportedOperationException(); }
 }

@@ -50,9 +50,9 @@ public final class LegacyBlockSetTypeBridge {
     private static final String SENSITIVITY = BLOCKS + "PressurePlateBlock$Sensitivity";
     private static final String SOUND_EVENT = "net/minecraft/sounds/SoundEvent";
     private static final String SOUND_TYPE = "net/minecraft/world/level/block/SoundType";
-    // The record accessors and canonical constructor of WoodType, unchanged from 1.20 to 26.3.
-    private static final String WOOD_CTOR = "(Ljava/lang/String;L" + SET_TYPE + ";L" + SOUND_TYPE + ";L"
-            + SOUND_TYPE + ";L" + SOUND_EVENT + ";L" + SOUND_EVENT + ";)V";
+    private static final String RESOURCE_KEY = "net/minecraft/resources/ResourceKey";
+    // The release that named block sounds by sound set key and merged the plain wooden set types into one.
+    private static final String SOUND_SET_VERSION = "26.4";
     private static final String SOUND_WOOD = "retromod$soundWood";
     static final String SET_TYPE_FACTORY = "com/retromod/generated/LegacyBlockSetTypes";
     /** BlockSetType's 1.20.1 record constructor: the name, hand opening, the sound type and eight sounds. */
@@ -92,9 +92,12 @@ public final class LegacyBlockSetTypeBridge {
                 OLD_SET_TYPE_CTOR.replace(")V", ")L" + SET_TYPE + ";"));
     }
 
-    /** Whether the host has the 1.20.3 constructor and not the old one; unreadable, a host from 1.20.3 has only the new one. */
+    /** Whether the host has the 1.20.3 constructor and not the old one; unreadable, a host from 1.20.3 to 26.3 has only the new one. */
     static boolean lacksOldSetTypeConstructor(ClassNode host) {
-        if (host == null) return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "1.20.3") >= 0;
+        // 26.4 dropped the name and the SoundType, so neither constructor is left to forward to.
+        if (host == null) {
+            return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "1.20.3") >= 0 && !namesSoundSets();
+        }
         boolean hasOld = host.methods.stream().anyMatch(m -> m.name.equals("<init>") && m.desc.equals(OLD_SET_TYPE_CTOR));
         boolean hasNew = host.methods.stream().anyMatch(m -> m.name.equals("<init>") && m.desc.equals(SET_TYPE_CTOR));
         return !hasOld && hasNew;
@@ -181,6 +184,16 @@ public final class LegacyBlockSetTypeBridge {
         return shapes;
     }
 
+    /** The set type of a block that never chose one: oak's, which 26.4 shares among the plain woods as DEFAULT_WOOD. */
+    static String woodenSetType() {
+        return namesSoundSets() ? "DEFAULT_WOOD" : "OAK";
+    }
+
+    /** Whether the host names a wood's block sounds by sound set key, as 26.4 and newer do. */
+    static boolean namesSoundSets() {
+        return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, SOUND_SET_VERSION) >= 0;
+    }
+
     private static boolean hostHasSensitivity() {
         ClassNode host = ClassResourceInspector.read(BLOCKS + "PressurePlateBlock");
         if (host != null) {
@@ -193,7 +206,7 @@ public final class LegacyBlockSetTypeBridge {
     /**
      * {@code class Legacy<Block> extends <Block>} with a constructor and a static factory for each
      * shape. Each host parameter is filled from the shape's arguments by type: the properties, the
-     * type, and the sensitivity pass through, and a type the shape lacks is {@code OAK}.
+     * type, and the sensitivity pass through, and a type the shape lacks is oak's ({@link #woodenSetType}).
      */
     static byte[] generate(String name, String base, String hostDesc, String typeClass,
             String... shapes) {
@@ -241,7 +254,8 @@ public final class LegacyBlockSetTypeBridge {
                         "(L" + SOUND_EVENT + ";L" + SOUND_EVENT + ";)L" + WOOD_TYPE + ";", false);
                 soundWood = true;
             } else if (param.getInternalName().equals(typeClass)) {
-                ctor.visitFieldInsn(GETSTATIC, typeClass, "OAK", param.getDescriptor());
+                String oak = typeClass.equals(SET_TYPE) ? woodenSetType() : "OAK";
+                ctor.visitFieldInsn(GETSTATIC, typeClass, oak, param.getDescriptor());
             } else {
                 ctor.visitInsn(ACONST_NULL);
             }
@@ -275,8 +289,12 @@ public final class LegacyBlockSetTypeBridge {
         mv.visitCode();
         mv.visitTypeInsn(NEW, WOOD_TYPE);
         mv.visitInsn(DUP);
+        // The record copies oak's block sounds: two SoundTypes up to 26.3, two sound set keys from 26.4.
+        boolean keys = namesSoundSets();
+        String sounds = keys ? "L" + RESOURCE_KEY + ";" : "L" + SOUND_TYPE + ";";
         String[][] copied = {{"name", "Ljava/lang/String;"}, {"setType", "L" + SET_TYPE + ";"},
-                {"soundType", "L" + SOUND_TYPE + ";"}, {"hangingSignSoundType", "L" + SOUND_TYPE + ";"}};
+                {keys ? "blockSoundSet" : "soundType", sounds},
+                {keys ? "hangingSignSoundSet" : "hangingSignSoundType", sounds}};
         for (String[] accessor : copied) {
             mv.visitFieldInsn(GETSTATIC, WOOD_TYPE, "OAK", wood);
             mv.visitMethodInsn(INVOKEVIRTUAL, WOOD_TYPE, accessor[0], "()" + accessor[1], false);
@@ -284,7 +302,9 @@ public final class LegacyBlockSetTypeBridge {
         // The record lists the close sound before the open one.
         mv.visitVarInsn(ALOAD, 1);
         mv.visitVarInsn(ALOAD, 0);
-        mv.visitMethodInsn(INVOKESPECIAL, WOOD_TYPE, "<init>", WOOD_CTOR, false);
+        String constructor = "(Ljava/lang/String;L" + SET_TYPE + ";" + sounds + sounds
+                + "L" + SOUND_EVENT + ";L" + SOUND_EVENT + ";)V";
+        mv.visitMethodInsn(INVOKESPECIAL, WOOD_TYPE, "<init>", constructor, false);
         mv.visitInsn(ARETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();

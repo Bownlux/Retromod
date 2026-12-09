@@ -116,6 +116,22 @@ public class ShimRegistry {
         aliases.put("26.3.2", "26.3");
         aliases.put("26.3.3", "26.3");
 
+        // 26.4 released on 2026-12-08 after ten snapshots, three pre-releases and two candidates.
+        for (int i = 1; i <= 20; i++) {
+            aliases.put("26.4-snapshot." + i, "26.4");
+            aliases.put("26.4-snapshot-" + i, "26.4");
+            aliases.put("26.4-pre." + i, "26.4");
+            aliases.put("26.4-pre-" + i, "26.4");
+            aliases.put("26.4 Pre-Release " + i, "26.4");
+            aliases.put("26.4-rc." + i, "26.4");
+            aliases.put("26.4-rc-" + i, "26.4");
+            aliases.put("26.4 Release Candidate " + i, "26.4");
+        }
+        aliases.put("26.4.0", "26.4");
+        aliases.put("26.4.1", "26.4");
+        aliases.put("26.4.2", "26.4");
+        aliases.put("26.4.3", "26.4");
+
         VERSION_ALIASES = Collections.unmodifiableMap(aliases);
     }
 

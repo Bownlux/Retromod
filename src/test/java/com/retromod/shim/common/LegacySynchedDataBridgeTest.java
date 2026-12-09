@@ -73,6 +73,46 @@ class LegacySynchedDataBridgeTest {
         assertSame(plain, result, "a class with nothing to bridge must be returned as is");
     }
 
+    @Test
+    void anEmptyOverrideOnEntityItselfGetsAnEmptyBuilderOverload() {
+        // Decocraft 3.0.7's seat entity defines no data; without the overload its constructor hits Entity's abstract one (#448).
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/Seat", null, ENTITY, null);
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PROTECTED, DEFINE, "()V", null, null);
+        mv.visitCode();
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+
+        ClassNode node = new ClassNode();
+        new ClassReader(apply(cw.toByteArray())).accept(node, 0);
+
+        assertNotNull(method(node, DEFINE, "(L" + BUILDER + ";)V"), "Entity's builder overload is abstract, so the seat needs one");
+    }
+
+    @Test
+    void aClassThatAlreadyOverridesTheBuilderFormKeepsOneCopy() {
+        // A source tree built for several versions can keep an empty old stub beside the real builder override.
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/Seat", null, ENTITY, null);
+        for (String desc : List.of("()V", "(L" + BUILDER + ";)V")) {
+            MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PROTECTED, DEFINE, desc, null, null);
+            mv.visitCode();
+            mv.visitInsn(Opcodes.RETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+        cw.visitEnd();
+
+        ClassNode node = new ClassNode();
+        new ClassReader(apply(cw.toByteArray())).accept(node, 0);
+
+        long builderForms = node.methods.stream()
+                .filter(m -> m.name.equals(DEFINE) && m.desc.equals("(L" + BUILDER + ";)V")).count();
+        assertEquals(1, builderForms, "a second builder override would be a duplicate method");
+    }
+
     private static ClassNode transformLegacyMob() {
         RetromodTransformer transformer = RetromodTransformer.getInstance();
         transformer.clearRedirectsForTesting();

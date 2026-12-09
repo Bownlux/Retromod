@@ -74,9 +74,10 @@ public final class Test79LegacyItemProperties implements Test {
         Optional<?> property = (Optional<?>) Class.forName("com.mojang.serialization.DataResult", true, loader)
                 .getMethod("result").invoke(result);
         if (property.isEmpty()) return "the host has no retromod:legacy_item_property type";
+        // The decoded property's own class, not the host interface by name: in a 1.20.1 mod that name is intermediary
+        // class_1800, the old item property function, so Retromod rightly sends a literal of it to the rebuilt function.
         Method get = null;
-        for (Method method : Class.forName("net.minecraft.client.renderer.item.properties.numeric.RangeSelectItemModelProperty",
-                true, loader).getMethods()) {
+        for (Method method : property.get().getClass().getMethods()) {
             if (method.getName().equals("get") && method.getParameterCount() == 4) get = method;
         }
         if (get == null) return "the host's range property has no get";

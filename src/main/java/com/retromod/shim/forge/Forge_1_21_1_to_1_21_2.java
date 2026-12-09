@@ -49,6 +49,10 @@ public class Forge_1_21_1_to_1_21_2 implements VersionShim {
         // 1.20 to 1.21 shim that also registers this bridge, and it reads the host, so it gates itself.
         com.retromod.shim.common.LegacyHolderConstantBridge.register(transformer);
         com.retromod.shim.common.LegacyItemConstructorBridge.register(transformer);
+        // The same release removed BlockEntityType.Builder; mods built before it still call it.
+        com.retromod.shim.common.LegacyBlockEntityTypeBuilderBridge.register(transformer);
+        // SmithingTemplateItem's constructor took item properties in place of feature flags.
+        com.retromod.shim.common.LegacySmithingTemplateBridge.register(transformer);
         // 1.21.2 renamed the boat layer factory and packs map colors as ARGB.
         com.retromod.shim.common.Common_1_21_11_to_26_1_ClassMoves.registerBoatLayerRenameOnHost(transformer);
         com.retromod.shim.common.LegacyMapColorBridge.register(transformer);
@@ -69,6 +73,11 @@ public class Forge_1_21_1_to_1_21_2 implements VersionShim {
         com.retromod.shim.common.LegacySpecialRecipeClasses.register(transformer);
         // A 1.20.1 mod's serializers read JSON, and its recipes and lookups use containers and recipe ids.
         com.retromod.shim.common.LegacyRecipeApiBridge.register(transformer);
+        // StackedItemContents took the old item counter's job, with an item output in place of the id list.
+        com.retromod.shim.common.LegacyStackedContentsBridge.register(transformer);
+        // Entity loading took a spawn reason, doHurtTarget a server level, and from 1.21.9 shouldDropLoot one too.
+        com.retromod.shim.common.LegacyEntityLoadBridge.register(transformer);
+        com.retromod.shim.common.LegacyServerLevelOverrideAdapter.register(transformer);
         // Explosion became an interface; an old subclass extends a server explosion instead.
         com.retromod.shim.common.LegacyExplosionBaseBridge.register(transformer);
         // Later versions hid Level.isClientSide and Level.random behind their getters.

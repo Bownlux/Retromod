@@ -71,7 +71,7 @@ final class Era118Checks {
     }
 
     /** Whether this copy is Retromod's translation: served from its cache, or rewritten under a -retromod name. */
-    private static boolean translated() {
+    static boolean translated() {
         String location = String.valueOf(Era118Checks.class.getProtectionDomain().getCodeSource().getLocation());
         return location.contains("retromod-cache") || location.contains("-retromod");
     }

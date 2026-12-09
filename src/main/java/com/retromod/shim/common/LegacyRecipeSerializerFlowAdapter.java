@@ -14,6 +14,7 @@ import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
 import org.objectweb.asm.tree.LookupSwitchInsnNode;
@@ -45,7 +46,8 @@ import java.util.Set;
  * a branch can reach the hand-off with another value. Only a value on top of the
  * stack is adapted, which covers returns, field stores and a serializer passed as the last
  * argument. A serializer passed earlier in an argument list is not adapted and still fails
- * verification.
+ * verification. A cast to {@code RecipeSerializer} of a value a call returned as an
+ * {@code Object} is adapted too.
  */
 public final class LegacyRecipeSerializerFlowAdapter {
 
@@ -88,6 +90,14 @@ public final class LegacyRecipeSerializerFlowAdapter {
         Set<LabelNode> jumpTargets = jumpTargets(method);
         boolean changed = false;
         for (AbstractInsnNode insn : method.instructions.toArray()) {
+            // A library's registrar casts what a supplier returns, and a constructor reference such as
+            // Serializer::new has no body of its own where the object could be adapted first.
+            if (castsGenericValue(insn, jumpTargets)) {
+                method.instructions.insertBefore(insn, new MethodInsnNode(Opcodes.INVOKESTATIC,
+                        LegacyRecipeSerializerShim.BRIDGE, "adapt", "(Ljava/lang/Object;)Ljava/lang/Object;", false));
+                changed = true;
+                continue;
+            }
             if (!handsOffSerializerOnTop(insn, returnsSerializer)) continue;
             if (alreadySerializer(method, insn.getPrevious(), jumpTargets)) continue;
             method.instructions.insertBefore(insn, adaptTop());
@@ -109,6 +119,22 @@ public final class LegacyRecipeSerializerFlowAdapter {
                     && args[args.length - 1].getDescriptor().equals(L_RECIPE_SERIALIZER);
         }
         return false;
+    }
+
+    /** A cast to {@code RecipeSerializer} of a value a call returned as a plain {@code Object}, such as {@code Supplier.get()}. */
+    private static boolean castsGenericValue(AbstractInsnNode insn, Set<LabelNode> jumpTargets) {
+        if (insn.getOpcode() != Opcodes.CHECKCAST || !((TypeInsnNode) insn).desc.equals(RECIPE_SERIALIZER)) return false;
+        AbstractInsnNode previous = insn.getPrevious();
+        while (previous != null && previous.getOpcode() < 0) {
+            if (jumpTargets.contains(previous)) return false;
+            previous = previous.getPrevious();
+        }
+        String desc = previous instanceof MethodInsnNode call ? call.desc
+                : previous instanceof InvokeDynamicInsnNode indy ? indy.desc : null;
+        if (desc == null || !Type.getReturnType(desc).getDescriptor().equals("Ljava/lang/Object;")) return false;
+        // The bridge's own adapt already returned a real serializer.
+        return !(previous instanceof MethodInsnNode call && call.name.equals("adapt")
+                && call.owner.endsWith("LegacyRecipeSerializerBridge"));
     }
 
     /** A value the verifier already types as a {@code RecipeSerializer}, so it needs no adapting. */

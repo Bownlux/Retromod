@@ -6,4 +6,5 @@ public class Mob extends LivingEntity {
     public net.minecraft.world.entity.ai.control.MoveControl getMoveControl() { throw new UnsupportedOperationException(); }
     public boolean isSaddled() { throw new UnsupportedOperationException(); }
     public net.minecraft.world.item.ItemStack getBodyArmorItem() { throw new UnsupportedOperationException(); }
+    public <T extends Mob> T convertTo(EntityType<T> type, ConversionParams params, ConversionParams.AfterConversion<T> after) { throw new UnsupportedOperationException(); }
 }

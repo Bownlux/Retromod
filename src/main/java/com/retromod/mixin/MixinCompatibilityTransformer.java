@@ -1614,7 +1614,7 @@ public final class MixinCompatibilityTransformer {
             String owner = target.substring(1, semiIdx);
             String rest = target.substring(semiIdx + 1);
 
-            String newOwner = finalRedirect(owner);
+            String newOwner = selectorClass(owner);
 
             int descIdx = rest.indexOf('(');
             // FIELD selector: "fieldName:Ltype;" (a ':' with no method descriptor). This was
@@ -1624,7 +1624,7 @@ public final class MixinCompatibilityTransformer {
             int colonIdx = rest.indexOf(':');
             if (descIdx < 0 && colonIdx >= 0) {
                 String fieldName = rest.substring(0, colonIdx);
-                String fieldDesc = remapDescriptorClasses(rest.substring(colonIdx + 1));
+                String fieldDesc = remapSelectorDescriptor(rest.substring(colonIdx + 1));
                 String newField = transformer.remapQualifiedFieldName(
                         newOwner, fieldName, fieldDesc);
                 return "L" + newOwner + ";" + newField + ":" + fieldDesc;
@@ -1632,7 +1632,7 @@ public final class MixinCompatibilityTransformer {
             String methodName = descIdx >= 0 ? rest.substring(0, descIdx) : rest;
             String desc = descIdx >= 0 ? rest.substring(descIdx) : "";
 
-            desc = remapDescriptorClasses(desc);
+            desc = remapSelectorDescriptor(desc);
             String newMethod = transformer.remapQualifiedMethodName(
                     newOwner, remapMethodName(methodName, desc), desc);
 
@@ -1659,7 +1659,7 @@ public final class MixinCompatibilityTransformer {
             String desc = target.substring(descIdx);
 
             // never rename constructors/static initializers
-            desc = remapDescriptorClasses(desc);
+            desc = remapSelectorDescriptor(desc);
             String newMethod = methodName.startsWith("<")
                 ? methodName
                 : remapOwnerlessMethodName(methodName, desc);
@@ -1806,11 +1806,25 @@ public final class MixinCompatibilityTransformer {
         return fieldName;
     }
 
+    /** A class a member selector names; a newer Fabric mod's refmap looks a Yarn name up as written. */
+    private String selectorClass(String internal) {
+        return transformer.keepsDevNameInSelector(internal) ? internal : finalRedirect(internal);
+    }
+
+    private String remapSelectorDescriptor(String descriptor) {
+        return remapDescriptorClasses(descriptor, this::selectorClass);
+    }
+
     /**
      * Remap intermediary class references within a descriptor string.
      * E.g. "(Lnet/minecraft/class_542;)V" → "(Lnet/minecraft/client/main/GameConfig;)V"
      */
     private String remapDescriptorClasses(String descriptor) {
+        return remapDescriptorClasses(descriptor, this::finalRedirect);
+    }
+
+    private static String remapDescriptorClasses(String descriptor,
+            java.util.function.UnaryOperator<String> redirect) {
         if (descriptor == null || descriptor.indexOf('L') < 0) return descriptor;
 
         StringBuilder result = new StringBuilder(descriptor.length());
@@ -1820,7 +1834,7 @@ public final class MixinCompatibilityTransformer {
                 int semi = descriptor.indexOf(';', i);
                 if (semi > 0) {
                     String className = descriptor.substring(i + 1, semi);
-                    result.append('L').append(finalRedirect(className)).append(';');
+                    result.append('L').append(redirect.apply(className)).append(';');
                     i = semi + 1;
                 } else {
                     result.append(descriptor.charAt(i));

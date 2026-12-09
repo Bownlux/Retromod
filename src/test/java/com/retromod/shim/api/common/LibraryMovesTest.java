@@ -95,6 +95,28 @@ class LibraryMovesTest {
     }
 
     @Test
+    @DisplayName("a mod that bundles a library still defining the old class keeps it; one without the bundle moves")
+    void bundledLibraryKeepsTheName() throws Exception {
+        LibraryMoves.register(transformer, MOVES, TABLE, "26.3", name -> false);
+        transformer.setModSourceVersion("1.20.1");
+        transformer.setModSourceJar(modJar("bundles.jar", true));
+        assertEquals(OLD_CLASS, typeAfterTransform(), "Fabric loads the bundled copy beside the mod");
+
+        transformer.setModSourceVersion("1.20.1");
+        transformer.setModSourceJar(modJar("plain.jar", false));
+        assertEquals(NEW_CLASS, typeAfterTransform(), "a mod without a copy of the library still follows the table");
+    }
+
+    @Test
+    @DisplayName("an installed library that has only the new class wins over a bundled old copy")
+    void installedNewLibraryOverridesTheBundle() throws Exception {
+        LibraryMoves.register(transformer, MOVES, TABLE, "26.3", Set.of(NEW_CLASS)::contains);
+        transformer.setModSourceVersion("1.20.1");
+        transformer.setModSourceJar(modJar("bundles.jar", true));
+        assertEquals(NEW_CLASS, typeAfterTransform(), "the loader picks the newer installed copy over the nested one");
+    }
+
+    @Test
     @DisplayName("a member redirect registers only where the installed class lacks the member")
     void memberRedirectFollowsTheInstalledClass() {
         ClassNode keeps = classWithMethod("lib/api/Helper", "find", "()Ljava/lang/Object;");
@@ -129,6 +151,18 @@ class LibraryMovesTest {
             if (insn instanceof TypeInsnNode type) return type.desc;
         }
         return fail("no NEW left in make()");
+    }
+
+    /** A mod jar with one class of its own and, when {@code bundles}, the old library in {@code META-INF/jars/}. */
+    private Path modJar(String fileName, boolean bundles) throws Exception {
+        Map<String, byte[]> entries = new java.util.LinkedHashMap<>();
+        entries.put("test/mod/Main.class", emptyClass("test/mod/Main"));
+        if (bundles) {
+            entries.put("META-INF/jars/old-lib.jar", LoaderApiFixtures.jar(Map.of(OLD_CLASS + ".class", emptyClass(OLD_CLASS))));
+        }
+        Path jar = dir.resolve(fileName);
+        Files.write(jar, LoaderApiFixtures.jar(entries));
+        return jar;
     }
 
     private static byte[] emptyClass(String name) {

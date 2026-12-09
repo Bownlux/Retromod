@@ -41,11 +41,13 @@ import static org.objectweb.asm.Opcodes.*;
  */
 public final class LegacyCreativeTabClaimAdapter {
 
-    private static final String PROPERTIES_DESC = "Lnet/minecraft/world/item/Item$Properties;";
-    private static final byte[] PROPERTIES_NAME = "net/minecraft/world/item/Item$Properties"
-            .getBytes(StandardCharsets.UTF_8);
-    /** Only classes that call the bridged {@code tab(...)} are old enough to need this. */
+    // Item.Properties under Mojang's names, and under intermediary on a Fabric host before 26.1.
+    private static final List<String> PROPERTIES_NAMES = List.of("net/minecraft/world/item/Item$Properties",
+            "net/minecraft/class_1792$class_1793");
+    /** Only classes that call the bridged {@code tab(...)} are old enough to need this: Forge's bridge, or the shared one Fabric uses. */
     private static final byte[] LEGACY_TAB_CALL = CreativeModeTabBridge.GENERATED
+            .getBytes(StandardCharsets.UTF_8);
+    private static final byte[] SHARED_TAB_CALL = com.retromod.shim.common.LegacyItemCategoryBridge.CALLS
             .getBytes(StandardCharsets.UTF_8);
     private static final String CLAIM_DESC = "(Ljava/lang/Object;Ljava/lang/Object;)V";
 
@@ -56,8 +58,8 @@ public final class LegacyCreativeTabClaimAdapter {
      * constructs something from item properties, so a mod built for the host passes through.
      */
     public static byte[] apply(byte[] classBytes) {
-        if (classBytes == null || !contains(classBytes, PROPERTIES_NAME)
-                || !contains(classBytes, LEGACY_TAB_CALL)) {
+        if (classBytes == null || !namesProperties(classBytes)
+                || !contains(classBytes, LEGACY_TAB_CALL) && !contains(classBytes, SHARED_TAB_CALL)) {
             return classBytes;
         }
         ClassNode cn = new ClassNode();
@@ -124,7 +126,11 @@ public final class LegacyCreativeTabClaimAdapter {
     }
 
     static boolean takesPropertiesLast(String desc) {
-        return desc.endsWith(PROPERTIES_DESC + ")V");
+        return PROPERTIES_NAMES.stream().anyMatch(name -> desc.endsWith("L" + name + ";)V"));
+    }
+
+    private static boolean namesProperties(byte[] classBytes) {
+        return PROPERTIES_NAMES.stream().anyMatch(name -> contains(classBytes, name.getBytes(StandardCharsets.UTF_8)));
     }
 
     private static boolean isDup(AbstractInsnNode insn) {

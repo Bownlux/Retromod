@@ -214,6 +214,18 @@ public final class OfflineRegistration {
         if (!RetromodVersion.isUnobfuscatedTarget(target)) {
             com.retromod.shim.common.LegacyKeyDispatchCodecBridge.registerIntermediaryForVersion(transformer, target);
         }
+        // The entity members 1.20.5 moved, calls through a registry it made plain, and world saved data types and
+        // saves, which took the registries then and gave way to saved data types looked up by type in 1.21.5.
+        if (!RetromodVersion.isUnobfuscatedTarget(target) && !RetromodVersion.mcVersionExceeds("1.20.5", target)) {
+            com.retromod.shim.fabric.Pre1_20_5EntityMembersBridge.registerRedirects(transformer);
+            com.retromod.shim.common.LegacyDefaultedRegistryCalls.register(transformer,
+                    com.retromod.shim.common.LegacyDefaultedRegistryCalls.INTERMEDIARY);
+            if (RetromodVersion.mcVersionExceeds("1.21.5", target)) {
+                com.retromod.shim.fabric.Pre1_20_5SavedDataBridge.registerRedirects(transformer);
+            }
+            // Old raw channels on the typed payloads Fabric API has had since 1.20.5, as the game registers them.
+            com.retromod.shim.fabric.Pre1_20_5ServerNetworkingBridge.registerRedirects(transformer);
+        }
     }
 
     /** The member names, class moves and constructor factories an entry point registers after its shims. */

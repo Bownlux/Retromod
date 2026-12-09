@@ -18,6 +18,12 @@ public final class EitherHolder<T> {
         throw new AssertionError("compile-time stand-in");
     }
 
+    public static <T> com.mojang.serialization.Codec<EitherHolder<T>> codec(
+            ResourceKey<? extends net.minecraft.core.Registry<T>> registry,
+            com.mojang.serialization.Codec<net.minecraft.core.Holder<T>> holders) {
+        throw new AssertionError("compile-time stand-in");
+    }
+
     public Optional<ResourceKey<T>> key() {
         throw new AssertionError("compile-time stand-in");
     }

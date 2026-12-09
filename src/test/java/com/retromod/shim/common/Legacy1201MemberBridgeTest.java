@@ -61,6 +61,8 @@ class Legacy1201MemberBridgeTest {
             {"virtual", MODEL, "renderToBuffer", "(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;IIFFFF)V",
                     CLIENT_MEMBERS},
             {"virtual", SCREEN, "extractBackground", "(L" + GRAPHICS + ";)V", CLIENT_MEMBERS, "renderBackground"},
+            // A screen's own class names the call under its old name, which the rename to extractBackground does not reach.
+            {"virtual", SCREEN, "renderBackground", "(L" + GRAPHICS + ";)V", CLIENT_MEMBERS, "renderBackground"},
             {"virtual", STRUCTURE_MANAGER, "startsForStructure", STARTS_IN_CHUNK, STRUCTURE_CALLS},
             {"virtual", STRUCTURE_MANAGER, "startsForStructure", STARTS_IN_SECTION, STRUCTURE_CALLS}};
 
