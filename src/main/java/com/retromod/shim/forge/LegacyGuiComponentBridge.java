@@ -28,7 +28,8 @@ import static org.objectweb.asm.Opcodes.*;
  *
  * <p>Text and fill helpers ({@code drawString}, {@code fill}) and the sprite overload of
  * {@code blit} are not bridged. The quad code links the buffer API that 1.21 replaced, so this
- * registers only on hosts from 1.20 up to, not including, 1.21.
+ * registers only on hosts from 1.20 up to, not including, 1.21. Where {@link LegacyPoseGraphicsBridge}
+ * covers the target, a Forge or NeoForge one, the draws go through it and only the armor layer stays here.
  */
 public final class LegacyGuiComponentBridge {
 
@@ -102,7 +103,18 @@ public final class LegacyGuiComponentBridge {
     public static void register(RetromodTransformer transformer) {
         if (!supportsHost(RetromodVersion.TARGET_MC_VERSION)) return;
         transformer.registerSyntheticClass(GENERATED, generate());
+        // LegacyPoseGraphicsBridge draws through GuiGraphics where it covers the host; the armor layer stays here.
+        if (!LegacyPoseGraphicsBridge.covers(RetromodVersion.TARGET_MC_VERSION)) registerDraws(transformer);
 
+        transformer.registerConstructorRedirect(ARMOR_LAYER, OLD_ARMOR_LAYER_DESC,
+                GENERATED, "armorLayer",
+                "(L" + LAYER_PARENT + ";L" + HUMANOID_MODEL + ";L" + HUMANOID_MODEL + ";)L" + ARMOR_LAYER + ";");
+        transformer.registerSuperConstructorAdapter(ARMOR_LAYER, OLD_ARMOR_LAYER_DESC, ARMOR_LAYER_DESC,
+                LegacyGuiComponentBridge::pushModelManager);
+    }
+
+    /** The quad blits and the events' pose stack getters. */
+    private static void registerDraws(RetromodTransformer transformer) {
         for (String owner : GUI_COMPONENT_OWNERS) {
             transformer.registerInheritedMethodRedirect(owner, "blit", BLIT_UV_DESC,
                     GENERATED, "blit", BLIT_UV_DESC);
@@ -125,12 +137,6 @@ public final class LegacyGuiComponentBridge {
                 }
             }
         }
-
-        transformer.registerConstructorRedirect(ARMOR_LAYER, OLD_ARMOR_LAYER_DESC,
-                GENERATED, "armorLayer",
-                "(L" + LAYER_PARENT + ";L" + HUMANOID_MODEL + ";L" + HUMANOID_MODEL + ";)L" + ARMOR_LAYER + ";");
-        transformer.registerSuperConstructorAdapter(ARMOR_LAYER, OLD_ARMOR_LAYER_DESC, ARMOR_LAYER_DESC,
-                LegacyGuiComponentBridge::pushModelManager);
     }
 
     private static void pushModelManager(MethodVisitor mv) {

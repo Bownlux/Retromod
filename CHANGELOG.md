@@ -134,6 +134,12 @@ Seventh 1.4.0 snapshot.
 - Moves the MCP class names that 26.x took over unchanged, such as `net/minecraft/util/Util` and the advancement criterion classes, to the names Forge 1.20 to 1.21.10 and NeoForge 1.20.1 to 1.21.10 use for them.
 - Moves the MCP names of classes 26.x removed or rebuilt, such as `PotionUtils` and `SwordItem`, to the class each Forge host from 1.20 and NeoForge host from 1.20.1 to 1.21.11 still has.
 - Takes the old name of a class the host removed on to Retromod's rebuilt class where one exists, such as wooden buttons, tree growers, `PotionUtils` on NeoForge from 1.20.5 and on Forge from 1.21, and biome categories on Forge.
+- Runs an old screen's, container screen's, button's, list entry's and tooltip image's own `render(PoseStack, ...)`, `renderBg`, `renderLabels` and `renderButton` from the methods the game calls now, so their drawing appears again.
+- Draws the old `GuiComponent` and `AbstractGui` helpers (`blit`, `fill`, `drawString`, `drawCenteredString`), `Font.draw` and `drawShadow`, and the old item, tooltip, recipe book and background calls through the frame's `GuiGraphics`, with the texture the mod bound.
+- Gives a class that extended `GuiComponent` or `AbstractGui` a rebuilt base that has the old helpers and adds no fields.
+- Answers the old `getPoseStack()` and `getMatrixStack()` of GUI, tooltip and render events.
+- Stops calling an old GUI method for its class after its first failure, logs it once with the class name, and draws the game's own version instead. It first ends any drawing batch the old method left open and puts back the pose and tint the method started with.
+- Draws an old screen's background only where its own code asks for it, as before 1.20.2, and draws it once.
 <!--s7-bullets-->
 
 Loading without a restart needs Hotwire, so it works only on Fabric.
@@ -185,6 +191,8 @@ The other creative tab limitations hold on Fabric 1.20 to 1.21.11 too, including
 A Forge mod whose Minecraft version Retromod cannot read gets the effect for `Potion`, as it gets the 1.12.2 meaning of every other name the 1.12.2 tables map. Mods for 1.12.2 still keep `Potion` and `BitArray` as they are on Forge and NeoForge 1.21.2 to 1.21.11, where no 1.12.2 table loads. A mod that reads a vanilla field holding a `BitStorage`, such as a heightmap's data, through its old `BitArray` type still fails, because the field now holds the interface.
 
 A name is left alone where a newer version uses it, or the class's own Mojang name, for another class, and so is a name that meant more than one class, such as `BlockLootTables`. A removed class keeps its old name where Retromod has no rebuilt class for it on that host, as `PotionUtils` does on Forge 1.20.5 and 1.20.6. A rebuilt class can still lack a member a 1.16 mod calls, such as the 1.16 `ArmorItem` constructor or `PotionUtils.getPotion` on a tag, so that call stays unresolved. These names apply only to mods known to be built for 1.14 to 1.16.5, as the other MCP names do.
+
+An old screen's own methods are run only for mods known to be built before 1.20, and Fabric and Quilt hosts keep the earlier behavior. The old `Button` constructor and the rest of the old widget API are not bridged yet, so a screen that builds old buttons in `init` still fails there. The 1.16 and 1.18 GUI events, such as `RenderGameOverlayEvent` and `GuiScreenEvent`, and the 1.18 overlay registry are not bridged, so a HUD drawn from them stays missing. Old toasts are not drawn. From 1.20.2 the game draws its GUI from sprites and has no `textures/gui/icons.png` or `widgets.png`, so old code that draws from them shows the missing texture. The 1.16 fixed-function calls, such as `RenderSystem.pushMatrix`, stay unresolved. Old drawing from 1.17 to 1.19.3 that ends its batch with the old `BufferBuilder.end()` or `BufferUploader.end` still fails, and the game draws its own version instead. An old widget that extends `AbstractWidget` directly and drew the standard button face through `super.renderButton` now shows only its own drawing. Mods made for 1.17 and 1.19 take the same path as those for 1.16 and 1.18 but were not checked against a mod set.
 
 ## [1.4.0-snapshot.6] - 2026-11-28
 

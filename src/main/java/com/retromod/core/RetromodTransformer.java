@@ -5286,6 +5286,12 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (syntheticClasses.containsKey(com.retromod.shim.common.EntityTypeBuildKeyAdapter.BRIDGE)) {
             repaired = com.retromod.shim.common.EntityTypeBuildKeyAdapter.apply(repaired, currentJarRegistryIds());
         }
+        // Only on Forge and NeoForge 1.20 to 1.21.1, for mods known to be from before 1.20: old screens' own pose stack draws.
+        // Before the guards below, which leave the old methods it bridges to its own fallback.
+        if (postProcessFlags.contains(com.retromod.shim.forge.LegacyPoseGraphicsBridge.FLAG)
+                && com.retromod.shim.forge.LegacyPoseGraphicsBridge.oldMod(limitVersion())) {
+            repaired = com.retromod.shim.forge.LegacyPoseGraphicsAdapter.apply(repaired, this::remapQualifiedMethodName);
+        }
         // Only where the old model-view stack or tesselator calls are rebuilt: the old drawing code they run skips itself on a missing member.
         if (postProcessFlags.contains(com.retromod.shim.common.LegacyDrawGuard.FLAG)) {
             repaired = com.retromod.shim.common.LegacyDrawGuard.apply(repaired);

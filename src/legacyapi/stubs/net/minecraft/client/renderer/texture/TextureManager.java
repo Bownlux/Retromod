@@ -5,6 +5,8 @@ import net.minecraft.resources.Identifier;
 
 public class TextureManager {
     private TextureManager() {}
+    // 1.20 to 1.21.1.
+    public void bindForSetup(net.minecraft.resources.ResourceLocation location) { throw new UnsupportedOperationException(); }
     public void register(Identifier location, AbstractTexture texture) { throw new UnsupportedOperationException(); }
     public AbstractTexture getTexture(Identifier location) { throw new UnsupportedOperationException(); }
 }
