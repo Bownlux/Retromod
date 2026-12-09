@@ -5,6 +5,7 @@
 package com.retromod.shim.common;
 
 import com.retromod.core.RetromodTransformer;
+import com.retromod.core.RetromodVersion;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
@@ -155,6 +156,13 @@ public final class LegacyBakedQuadSynthetic {
         // slots: 0 consumer, 1 pose, 2 quad, 3 brightness, 4 r, 5 g, 6 b, 7 a, 8 lights,
         // 9 overlay, 10 instance, 11 vertex
         newQuadInstance(mv, 10);
+        boolean brightnessPerVertex = quadKeepsBrightnessPerVertex();
+        // 26.4 keeps one color per quad and scales it by each vertex's 0 to 255 brightness as it draws.
+        if (brightnessPerVertex) {
+            mv.visitVarInsn(ALOAD, 10);
+            argb(mv, 7, 4, 5, 6, -1);
+            mv.visitMethodInsn(INVOKEVIRTUAL, QUAD_INSTANCE, "setColor", "(I)V", false);
+        }
         mv.visitInsn(ICONST_0);
         mv.visitVarInsn(ISTORE, 11);
         Label loop = new Label();
@@ -165,8 +173,17 @@ public final class LegacyBakedQuadSynthetic {
         mv.visitJumpInsn(IF_ICMPGE, done);
         mv.visitVarInsn(ALOAD, 10);
         mv.visitVarInsn(ILOAD, 11);
-        argb(mv, 7, 4, 5, 6, 3);
-        mv.visitMethodInsn(INVOKEVIRTUAL, QUAD_INSTANCE, "setColor", "(II)V", false);
+        if (brightnessPerVertex) {
+            mv.visitVarInsn(ALOAD, 3);
+            mv.visitVarInsn(ILOAD, 11);
+            mv.visitInsn(FALOAD);
+            mv.visitMethodInsn(INVOKESTATIC, ARGB, "as8BitChannel", "(F)I", false);
+            mv.visitInsn(I2S);
+            mv.visitMethodInsn(INVOKEVIRTUAL, QUAD_INSTANCE, "setBrightness", "(IS)V", false);
+        } else {
+            argb(mv, 7, 4, 5, 6, 3);
+            mv.visitMethodInsn(INVOKEVIRTUAL, QUAD_INSTANCE, "setColor", "(II)V", false);
+        }
         mv.visitVarInsn(ALOAD, 10);
         mv.visitVarInsn(ILOAD, 11);
         mv.visitVarInsn(ALOAD, 8);
@@ -177,6 +194,11 @@ public final class LegacyBakedQuadSynthetic {
         mv.visitJumpInsn(GOTO, loop);
         mv.visitLabel(done);
         finishQuad(mv, 10, 9);
+    }
+
+    /** Whether the host's QuadInstance holds one color and a brightness per vertex, as 26.4 and newer do. */
+    static boolean quadKeepsBrightnessPerVertex() {
+        return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "26.4") >= 0;
     }
 
     private static void newQuadInstance(MethodVisitor mv, int slot) {

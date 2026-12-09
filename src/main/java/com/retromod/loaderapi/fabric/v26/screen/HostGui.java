@@ -13,6 +13,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,6 +35,11 @@ final class HostGui {
     static final String DEBUG_ENTRIES = "net/minecraft/client/gui/components/debug/DebugScreenEntries";
     static final String DEBUG_ENTRY = "net/minecraft/client/gui/components/debug/DebugScreenEntry";
     static final String DEBUG_DISPLAYER = "net/minecraft/client/gui/components/debug/DebugScreenDisplayer";
+    static final String DEBUG_GROUP = "net/minecraft/client/gui/components/debug/DebugGroup";
+    static final String DEBUG_GROUP_BUILDER = DEBUG_GROUP + "$Builder";
+    static final String DEBUG_COLUMN_SIDE = "net/minecraft/client/gui/components/debug/DebugColumn$Side";
+    static final String REGISTRY = "net/minecraft/core/Registry";
+    static final String CLIENT_REGISTRIES = "net/minecraft/client/core/registries/BuiltInClientRegistries";
     static final String CLIENT_LIFECYCLE = "net/fabricmc/fabric/api/client/event/lifecycle/v1/ClientLifecycleEvents";
     static final String CLIENT_STARTED_TYPE = CLIENT_LIFECYCLE + "$ClientStarted";
     static final String EVENT = "net/fabricmc/fabric/api/event/Event";
@@ -69,11 +75,32 @@ final class HostGui {
             "(" + ID_DESC + "L" + DEBUG_ENTRY + ";)" + ID_DESC);
     static final Member DEBUG_ADD_GROUP = Member.virtual(DEBUG_DISPLAYER, "addToGroup",
             "(" + ID_DESC + "Ljava/util/Collection;)V");
+    // 26.4 keeps debug screen entries in a client registry and collects lines by group object.
+    static final Member DEBUG_ENTRY_REGISTRY = new Member(CLIENT_REGISTRIES, "DEBUG_SCREEN_ENTRY",
+            "L" + REGISTRY + ";", true);
+    static final Member REGISTER_BY_ID = Member.staticMethod(REGISTRY, "register",
+            "(L" + REGISTRY + ";" + ID_DESC + "Ljava/lang/Object;)Ljava/lang/Object;");
+    static final Member DEBUG_GROUP_TITLELESS = Member.staticMethod(DEBUG_GROUP_BUILDER, "titleless",
+            "()L" + DEBUG_GROUP_BUILDER + ";");
+    static final Member DEBUG_GROUP_COLUMN = Member.virtual(DEBUG_GROUP_BUILDER, "withPreferredColumn",
+            "(L" + DEBUG_COLUMN_SIDE + ";)L" + DEBUG_GROUP_BUILDER + ";");
+    static final Member DEBUG_GROUP_BUILD = Member.virtual(DEBUG_GROUP_BUILDER, "build", "()L" + DEBUG_GROUP + ";");
+    static final Member DEBUG_COLUMN_LEFT = new Member(DEBUG_COLUMN_SIDE, "LEFT",
+            "L" + DEBUG_COLUMN_SIDE + ";", true);
+    static final Member DEBUG_COLUMN_RIGHT = new Member(DEBUG_COLUMN_SIDE, "RIGHT",
+            "L" + DEBUG_COLUMN_SIDE + ";", true);
+    static final Member DEBUG_ADD_TO_GROUP = Member.virtual(DEBUG_DISPLAYER, "addToGroup",
+            "(L" + DEBUG_GROUP + ";Ljava/util/Collection;)V");
     static final Member CLIENT_STARTED = new Member(CLIENT_LIFECYCLE, "CLIENT_STARTED", "L" + EVENT + ";", true);
     static final Member REGISTER_LISTENER = Member.virtual(EVENT, "register", "(Ljava/lang/Object;)V");
 
     /** Members whose absence is expected on some hosts; the helpers check before calling them. */
     static final Set<Member> OPTIONAL_MEMBERS = Set.of(DEBUG_REGISTER);
+
+    /** What old debug text calls on 26.4 and newer, which have no {@link #DEBUG_REGISTER}. */
+    static final List<Member> DEBUG_REGISTRY_PATH = List.of(DEBUG_ENTRY_REGISTRY, REGISTER_BY_ID,
+            DEBUG_GROUP_TITLELESS, DEBUG_GROUP_COLUMN, DEBUG_GROUP_BUILD, DEBUG_COLUMN_LEFT, DEBUG_COLUMN_RIGHT,
+            DEBUG_ADD_TO_GROUP);
 
     private static final Set<String> REPORTED = ConcurrentHashMap.newKeySet();
 

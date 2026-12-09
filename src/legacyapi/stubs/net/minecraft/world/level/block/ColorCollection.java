@@ -4,4 +4,6 @@ package net.minecraft.world.level.block;
 // A record on the host, with one value per dye color.
 public final class ColorCollection<T> {
     public T white() { throw new UnsupportedOperationException(); }
+    // 26.4 and newer.
+    public T pick(net.minecraft.world.item.DyeColor color) { throw new UnsupportedOperationException(); }
 }

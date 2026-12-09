@@ -9,15 +9,20 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.random.WeightedList;
 import net.minecraft.world.level.block.grower.TreeGrower;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.util.Optional;
 
-/** The tree grower constructors of 1.20.3 to 26.2, which 26.3 replaced with weighted lists of tree features. */
+/** The tree grower constructors 26.3 and 26.4 replaced: optional feature keys up to 26.2, and 26.3's named weighted lists. */
 public final class LegacyTreeGrowers {
 
     // A secondary tree replaced the main one with the given chance; whole weights out of this total keep that chance.
     private static final int TOTAL_WEIGHT = 1000;
     private static final String NO_TREE_NAMESPACE = "retromod";
     private static final String NO_TREE_PATH = "legacy_tree_grower_no_tree";
+    // 26.4 took the name out of the constructor, so the host's own one is found once and always takes the name first.
+    private static final MethodHandle CONSTRUCTOR = hostConstructor();
 
     private LegacyTreeGrowers() {}
 
@@ -34,8 +39,44 @@ public final class LegacyTreeGrowers {
         int secondary = Math.round(Math.max(0F, Math.min(1F, secondaryChance)) * TOTAL_WEIGHT);
         // The tree checked for room before growing is the one the sapling grows most, as the old grower's was.
         ResourceKey<?> shortest = tree.orElse(flowers.orElse(megaTree.orElse(null)));
-        return new TreeGrower(name, list(tree, secondaryTree, secondary), list(megaTree, secondaryMegaTree, secondary),
+        return create(name, list(tree, secondaryTree, secondary), list(megaTree, secondaryMegaTree, secondary),
                 list(flowers, secondaryFlowers, secondary), shortest);
+    }
+
+    /** 26.3's {@code new TreeGrower(name, trees, megaTrees, flowerTrees, shortestTreeType)}; a 26.4 grower has no name. */
+    public static TreeGrower create(String name, WeightedList<ResourceKey<?>> trees, WeightedList<ResourceKey<?>> megaTrees,
+            WeightedList<ResourceKey<?>> flowerTrees, ResourceKey<?> shortestTreeType) {
+        try {
+            return (TreeGrower) CONSTRUCTOR.invoke(name, trees, megaTrees, flowerTrees, shortestTreeType);
+        } catch (RuntimeException | Error e) {
+            throw e;
+        } catch (Throwable e) {
+            throw new IllegalStateException("Could not build the tree grower " + name, e);
+        }
+    }
+
+    private static MethodHandle hostConstructor() {
+        MethodType lists = MethodType.methodType(void.class, WeightedList.class, WeightedList.class, WeightedList.class,
+                ResourceKey.class);
+        MethodType named = lists.insertParameterTypes(0, String.class);
+        MethodHandles.Lookup lookup = MethodHandles.lookup();
+        try {
+            if (hasConstructor(named)) return lookup.findConstructor(TreeGrower.class, named);
+            // 26.4 and newer take the same lists without the name, which the handle then ignores.
+            return MethodHandles.dropArguments(lookup.findConstructor(TreeGrower.class, lists), 0, String.class);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("This Minecraft version builds tree growers in a way Retromod does not know, "
+                    + "so an old mod's saplings cannot be created. Report this with the Retromod and Minecraft versions.", e);
+        }
+    }
+
+    private static boolean hasConstructor(MethodType type) {
+        try {
+            TreeGrower.class.getConstructor(type.parameterArray());
+            return true;
+        } catch (NoSuchMethodException e) {
+            return false;
+        }
     }
 
     /**

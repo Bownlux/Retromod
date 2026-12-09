@@ -9,6 +9,9 @@ import com.retromod.testmod.tests.Test36ServerTypedPackets;
 import com.retromod.testmod.tests.Test37PacketSenderListeners;
 import com.retromod.testmod.tests.Test107LegacyChannelWire;
 import com.retromod.testmod.tests.Test108OldCreativeTabs;
+import com.retromod.testmod.tests.Test109OldBlockSoundGroup;
+import com.retromod.testmod.tests.Test110OldDyeColors;
+import com.retromod.testmod.tests.Test111OldCommandArguments;
 import com.retromod.testmod.tests.Test41LegacyRenderLayersAndColors;
 import com.retromod.testmod.tests.Test44LegacyTooltipCallbacks;
 import com.retromod.testmod.tests.Test46LibraryStandInAcrossJars;
@@ -81,7 +84,10 @@ public class RetromodTestModServer implements ModInitializer {
                 // Registers the seat type before the registries freeze, and on a client its plugin, outline hook and renderer.
                 new Test100DecocraftShapes(),
                 // Registers types from the old mob and living builders, so before the registries freeze.
-                new Test104OldMobBuilder(), new Test105OldContextMapBuilder()));
+                new Test104OldMobBuilder(), new Test105OldContextMapBuilder(), new Test110OldDyeColors(),
+                new Test111OldCommandArguments(),
+                // Registers a block with an old sound group, so before the registries freeze.
+                new Test109OldBlockSoundGroup()));
         try {
             // The server cases wait for the server to start, because they need its worlds.
             ServerLifecycleEvents.SERVER_STARTED.register(server -> TestPhases.run("server-started", List.of(

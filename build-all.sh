@@ -3,9 +3,9 @@
 # Copyright (c) 2026 RevivalSMP. MIT License.
 #
 # Builds Retromod for each supported host:
-#   - Fabric (1.20 through 26.3)
+#   - Fabric (1.20 through 26.4)
 #   - Forge (1.20 through 26.3)
-#   - NeoForge (1.20.1 through 26.3)
+#   - NeoForge (1.20.1 through 26.4)
 #   - Standalone CLI
 # Older mods are translated at runtime and do not need separate host jars.
 
@@ -15,13 +15,13 @@
 VERSION="1.4.0-snapshot.6"
 # Older mods are translated at runtime, so only 1.20 and newer need host jars.
 # Security-only updates for versions before 26.1.
-MC_VERSIONS=("1.20" "1.20.1" "1.20.2" "1.20.3" "1.20.4" "1.20.5" "1.20.6" "1.21" "1.21.1" "1.21.2" "1.21.3" "1.21.4" "1.21.5" "1.21.6" "1.21.7" "1.21.8" "1.21.9" "1.21.10" "1.21.11" "26.1" "26.1.1" "26.1.2" "26.2" "26.3")
+MC_VERSIONS=("1.20" "1.20.1" "1.20.2" "1.20.3" "1.20.4" "1.20.5" "1.20.6" "1.21" "1.21.1" "1.21.2" "1.21.3" "1.21.4" "1.21.5" "1.21.6" "1.21.7" "1.21.8" "1.21.9" "1.21.10" "1.21.11" "26.1" "26.1.1" "26.1.2" "26.2" "26.3" "26.4")
 LOADERS=("fabric" "forge" "neoforge")
 
 echo "Retromod multi-version build ${VERSION}"
 echo
 echo "Building for:"
-echo "  - ${#MC_VERSIONS[@]} Minecraft versions (1.20 - 26.3)"
+echo "  - ${#MC_VERSIONS[@]} Minecraft versions (1.20 - 26.4)"
 echo "  - ${#LOADERS[@]} mod loaders (Fabric, Forge, NeoForge)"
 echo ""
 
@@ -90,7 +90,7 @@ if [ "$SKIP_BUILD" = false ]; then
     # Build the base JAR first
     echo "[Step 1/4] Building base JAR with Maven..."
     # The exec plugin calls this script with --skip-build to create dist/. Skipping it here avoids
-    # running the entire 72-jar distribution phase once inside Maven and then again below.
+    # running the entire 74-jar distribution phase once inside Maven and then again below.
     if ! mvn clean package -DskipTests -Dexec.skip=true; then
         echo "ERROR: Maven failed while building the base JAR."
         exit 1
@@ -316,8 +316,11 @@ loader_supports_version() {
             esac
             ;;
         forge)
-            # Forge covers every version in the matrix since Forge 26.3 (66.x) shipped.
-            return 0
+            # Forge has builds up to 26.3 (66.x). It has none for 26.4 yet, so that column waits.
+            case $ver in
+                26.4*) return 1 ;;
+                *) return 0 ;;
+            esac
             ;;
         *) return 0 ;;
     esac
@@ -677,6 +680,8 @@ create_mod_jar() {
         26.2*)                  NEOFORGE_LV="26.2.0.0-beta" ;;
         # 26.3 shipped the day this line was released; the only NeoForge build is the beta.
         26.3*)                  NEOFORGE_LV="26.3.0.0-beta" ;;
+        # 26.4 shipped on 2026-12-08; NeoForge's first build for it is the beta.
+        26.4*)                  NEOFORGE_LV="26.4.0.0-beta" ;;
         *)                      NEOFORGE_LV="20" ;;  # Permissive fallback
     esac
 
@@ -1010,9 +1015,9 @@ echo
 echo "Build complete"
 echo
 echo "Output structure:"
-echo "  dist/Fabric/     hosts 1.20 through 26.3"
+echo "  dist/Fabric/     hosts 1.20 through 26.4"
 echo "  dist/Forge/      hosts 1.20 through 26.3"
-echo "  dist/NeoForge/   hosts 1.20.1 through 26.3"
+echo "  dist/NeoForge/   hosts 1.20.1 through 26.4"
 echo "  dist/CLI/        retromod-${VERSION}-cli.jar"
 echo ""
 echo "Summary:"
@@ -1029,11 +1034,11 @@ if [ $FAILED -gt 0 ]; then
 fi
 
 # A successful command can still omit a target, so require the complete release matrix.
-EXPECTED_FABRIC=24
+EXPECTED_FABRIC=25
 EXPECTED_FORGE=24
-EXPECTED_NEOFORGE=23
+EXPECTED_NEOFORGE=24
 EXPECTED_CLI=1
-EXPECTED_TOTAL=72
+EXPECTED_TOTAL=74
 RELEASE_OK=1
 for triple in \
         "Fabric:${FABRIC_COUNT}:${EXPECTED_FABRIC}" \

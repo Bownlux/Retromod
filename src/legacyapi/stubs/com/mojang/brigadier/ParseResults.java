@@ -2,4 +2,5 @@
 package com.mojang.brigadier;
 
 public class ParseResults<S> {
+    public com.mojang.brigadier.context.CommandContextBuilder<S> getContext() { throw new UnsupportedOperationException(); }
 }

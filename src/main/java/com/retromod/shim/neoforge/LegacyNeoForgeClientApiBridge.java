@@ -105,7 +105,10 @@ public final class LegacyNeoForgeClientApiBridge {
             t.registerClassRedirect(NEO + ANGER, RENAMED_ANGER);
             t.registerClassRedirect(FORGE + ANGER, RENAMED_ANGER);
         }
-        if (lacks(host, NEO + FLUID_EXT, "getStillTexture", "()" + ID)) {
+        // NeoForge 26.4 renamed the extension to IClientFluidExtensions without the texture getters, which the reads still answer.
+        boolean renamedFluidExtension = host.apply(ANCHOR) != null && host.apply(NEO + FLUID_EXT) == null
+                && host.apply(NEO + "client/extensions/common/IClientFluidExtensions") != null;
+        if (lacks(host, NEO + FLUID_EXT, "getStillTexture", "()" + ID) || renamedFluidExtension) {
             registerFluidReads(t);
             install = true;
         }

@@ -33,7 +33,8 @@ import static org.objectweb.asm.Opcodes.*;
  *   <li>{@code Boat.Type} was removed in 1.21.2, when each wood got its own boat entity type.
  *       Registering a new entity type needs a renderer and a model layer on the client, which a
  *       bytecode bridge cannot provide, so a modded boat type becomes a named stand-in and its
- *       boat item places the vanilla oak boat. The substitution is logged once per boat type.</li>
+ *       boat item places the vanilla oak boat. The substitution is logged once per boat type.
+ *       From 26.4 the boat item reads its entity from its properties, so the oak boat goes there.</li>
  * </ul>
  *
  * <p>The shapes were checked against the 26.1.2 and 1.21.11 jars. Before 26.1 each factory registers
@@ -73,6 +74,11 @@ public final class LegacyItemConstructorBridge {
     static final String OLD_BOAT_DESC = "(ZL" + OLD_BOAT_TYPE + ";" + ITEM_PROPS + ")V";
     static final String STAND_IN_BOAT_DESC = "(ZL" + BOAT_TYPE + ";" + ITEM_PROPS + ")V";
     static final String NEW_BOAT_DESC = "(L" + ENTITY_TYPE + ";" + ITEM_PROPS + ")V";
+    // 26.4's BoatItem takes the properties alone and places the entity that Properties.spawns(type) put on them.
+    static final String FIRST_BOAT_TYPE_ON_PROPERTIES = "26.4";
+    static final String PROPERTIES_BOAT_DESC = "(" + ITEM_PROPS + ")V";
+    static final String ITEM_PROPERTIES = "net/minecraft/world/item/Item$Properties";
+    static final String SPAWNS_DESC = "(L" + ENTITY_TYPE + ";)" + ITEM_PROPS;
     /** The vanilla boat types, which the stand-in keeps as constants an old mod reads. */
     static final String[] VANILLA_BOAT_TYPES = {"OAK", "SPRUCE", "BIRCH", "JUNGLE", "ACACIA", "CHERRY", "DARK_OAK",
             "MANGROVE", "BAMBOO"};
@@ -91,10 +97,11 @@ public final class LegacyItemConstructorBridge {
         // factory class must not name the removed class.
         boolean hostHasSignItem = !LegacyRemovedBlockItems.hostLacks(
                 com.retromod.core.ClassResourceInspector::read, SIGN_ITEM, hostVersion);
+        boolean boatTypeOnProperties = boatTypeOnProperties(hostVersion);
         if (!transformer.getSyntheticClasses().containsKey(INTERNAL)) {
             transformer.registerSyntheticClass(BOAT_TYPE, generateBoatType());
-            transformer.registerSyntheticClass(INTERNAL, generate(hostHasSignItem, boatTypeOwner(
-                    com.retromod.core.ClassResourceInspector.read(ENTITY_TYPES), hostVersion)));
+            transformer.registerSyntheticClass(INTERNAL, generate(hostHasSignItem, true, true, boatTypeOwner(
+                    com.retromod.core.ClassResourceInspector.read(ENTITY_TYPES), hostVersion), boatTypeOnProperties));
         }
         if (hostHasSignItem) {
             transformer.registerConstructorRedirect(SIGN_ITEM, OLD_SIGN_DESC,
@@ -103,7 +110,12 @@ public final class LegacyItemConstructorBridge {
         registerStandingItem(transformer, INTERNAL);
         transformer.registerConstructorRedirect(POTION, OLD_POTION_DESC,
                 INTERNAL, "potion", "(" + EFFECTS_DESC + ")L" + POTION + ";");
-        registerBoatItem(transformer);
+        registerBoatItem(transformer, boatTypeOnProperties);
+    }
+
+    /** Whether the host's boat item reads its entity from its properties, as 26.4 and newer do. */
+    static boolean boatTypeOnProperties(String hostVersion) {
+        return hostVersion != null && RetromodVersion.compareMcVersions(hostVersion, FIRST_BOAT_TYPE_ON_PROPERTIES) >= 0;
     }
 
     /** The factory class for the wall-standing item alone, on hosts before 26.1. */
@@ -135,7 +147,7 @@ public final class LegacyItemConstructorBridge {
             transformer.registerConstructorRedirect(POTION, OLD_POTION_DESC,
                     INTERNAL, "potion", "(" + EFFECTS_DESC + ")L" + POTION + ";");
         }
-        if (boat) registerBoatItem(transformer);
+        if (boat) registerBoatItem(transformer, false);
     }
 
     /** Whether the host class has the new constructor and not the old one; offline, from 1.21.2. */
@@ -152,19 +164,25 @@ public final class LegacyItemConstructorBridge {
         return hostVersion != null && RetromodVersion.compareMcVersions(hostVersion, FIRST_RESHAPED) >= 0;
     }
 
-    private static void registerBoatItem(RetromodTransformer transformer) {
+    private static void registerBoatItem(RetromodTransformer transformer, boolean typeOnProperties) {
         transformer.registerClassRedirect(OLD_BOAT_TYPE, BOAT_TYPE);
         // The class redirect can run before the call is matched, so both spellings are listed.
         for (String desc : new String[]{OLD_BOAT_DESC, STAND_IN_BOAT_DESC}) {
             transformer.registerConstructorRedirect(BOAT_ITEM, desc,
                     INTERNAL, "boatItem", STAND_IN_BOAT_DESC.replace(")V", ")L" + BOAT_ITEM + ";"));
             // A boat item subclass's super call takes the oak boat entity type in place of the chest flag and type.
-            transformer.registerSuperConstructorAdapter(BOAT_ITEM, desc, NEW_BOAT_DESC, mv -> {
+            transformer.registerSuperConstructorAdapter(BOAT_ITEM, desc,
+                    typeOnProperties ? PROPERTIES_BOAT_DESC : NEW_BOAT_DESC, mv -> {
                 mv.visitInsn(SWAP);
                 mv.visitInsn(POP);
                 mv.visitInsn(SWAP);
                 mv.visitMethodInsn(INVOKESTATIC, INTERNAL, "boatEntityType", "(Z)L" + ENTITY_TYPE + ";", false);
-                mv.visitInsn(SWAP);
+                // From 26.4 the type goes onto the properties, the only argument left.
+                if (typeOnProperties) {
+                    mv.visitMethodInsn(INVOKEVIRTUAL, ITEM_PROPERTIES, "spawns", SPAWNS_DESC, false);
+                } else {
+                    mv.visitInsn(SWAP);
+                }
             });
         }
     }
@@ -229,6 +247,12 @@ public final class LegacyItemConstructorBridge {
 
     /** The factories a host needs; a null boat owner leaves the boat factory out. */
     static byte[] generate(boolean withSignItem, boolean withStanding, boolean withPotion, String boatTypeOwner) {
+        return generate(withSignItem, withStanding, withPotion, boatTypeOwner, false);
+    }
+
+    /** As above, with the boat entity type put on the properties for a 26.4 or newer host. */
+    static byte[] generate(boolean withSignItem, boolean withStanding, boolean withPotion, String boatTypeOwner,
+            boolean boatTypeOnProperties) {
         ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES) {
             @Override
             protected String getCommonSuperClass(String first, String second) {
@@ -277,7 +301,7 @@ public final class LegacyItemConstructorBridge {
         }
 
         if (withPotion) generatePotion(cw);
-        if (boatTypeOwner != null) generateBoatItem(cw, boatTypeOwner);
+        if (boatTypeOwner != null) generateBoatItem(cw, boatTypeOwner, boatTypeOnProperties);
         cw.visitEnd();
         return cw.toByteArray();
     }
@@ -322,7 +346,7 @@ public final class LegacyItemConstructorBridge {
     }
 
     /** {@code static BoatItem boatItem(boolean chest, LegacyBoatType type, Properties p)}. */
-    private static void generateBoatItem(ClassWriter cw, String boatTypeOwner) {
+    private static void generateBoatItem(ClassWriter cw, String boatTypeOwner, boolean typeOnProperties) {
         // static EntityType boatEntityType(boolean chest): the oak boat or chest boat entity type.
         MethodVisitor entity = cw.visitMethod(ACC_PUBLIC | ACC_STATIC, "boatEntityType", "(Z)L" + ENTITY_TYPE + ";", null, null);
         entity.visitCode();
@@ -354,8 +378,15 @@ public final class LegacyItemConstructorBridge {
         mv.visitFieldInsn(GETSTATIC, boatTypeOwner, "OAK_BOAT", "L" + ENTITY_TYPE + ";");
         mv.visitLabel(typed);
         mv.visitVarInsn(ALOAD, 2);
-        mv.visitMethodInsn(INVOKESPECIAL, BOAT_ITEM, "<init>",
-                "(L" + ENTITY_TYPE + ";" + ITEM_PROPS + ")V", false);
+        // From 26.4: new BoatItem(p.spawns(type)), since the item reads the entity from its properties.
+        if (typeOnProperties) {
+            mv.visitInsn(SWAP);
+            mv.visitMethodInsn(INVOKEVIRTUAL, ITEM_PROPERTIES, "spawns", SPAWNS_DESC, false);
+            mv.visitMethodInsn(INVOKESPECIAL, BOAT_ITEM, "<init>", PROPERTIES_BOAT_DESC, false);
+        } else {
+            mv.visitMethodInsn(INVOKESPECIAL, BOAT_ITEM, "<init>",
+                    "(L" + ENTITY_TYPE + ";" + ITEM_PROPS + ")V", false);
+        }
         mv.visitInsn(ARETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();

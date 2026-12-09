@@ -185,6 +185,71 @@ class LegacyLevelRenderBridgeTest {
         }
     }
 
+    @Test
+    @DisplayName("On a 26.4 host an old level context's chunk sections come from Fabric API's one context object, not the submit context")
+    void levelContextSectionsReachThePolyfillOn26_4() {
+        List<String> calls = sectionCallsOnHost("26.4", LegacyLevelRenderBridge.SUBMIT_CONTEXT);
+
+        String polyfill = Opcodes.INVOKESTATIC + " com/retromod/polyfill/minecraft/LegacyWorldRenderContext.sectionsToRender"
+                + "(Ljava/lang/Object;)Ljava/lang/Object; then net/minecraft/client/renderer/chunk/ChunkSectionsToRender";
+        assertEquals(List.of(polyfill, polyfill), calls,
+                "LevelSubmitContext has no sectionsToRender(), so the class redirect alone failed with NoSuchMethodError");
+        assertTrue(transformer.getSyntheticClasses().containsKey("com/retromod/polyfill/minecraft/LegacyWorldRenderContext"),
+                "the polyfill must ship with the mod that calls it");
+    }
+
+    @Test
+    @DisplayName("On a 26.3 host an old level context keeps reading its own chunk sections")
+    void levelContextSectionsStayOnTheContextOn26_3() {
+        List<String> calls = sectionCallsOnHost("26.3", LegacyLevelRenderBridge.LEVEL_CONTEXT);
+
+        String own = Opcodes.INVOKEINTERFACE + " " + LegacyLevelRenderBridge.LEVEL_CONTEXT + ".sectionsToRender"
+                + LegacyLevelRenderBridge.SECTIONS + " then none";
+        assertEquals(List.of(own, own), calls, "26.3's level context has the sections itself");
+    }
+
+    /** Each call in a fixture that reads a level context's sections by both old names, translated for one host. */
+    private List<String> sectionCallsOnHost(String host, String hostClass) {
+        String saved = com.retromod.core.RetromodVersion.TARGET_MC_VERSION;
+        com.retromod.core.RetromodVersion.TARGET_MC_VERSION = host;
+        com.retromod.core.ClassResourceInspector.setOfflineHost(hostWith(hostClass));
+        try {
+            transformer.clearRedirectsForTesting();
+            LegacyLevelRenderBridge.register(transformer);
+            byte[] out = transformer.transformClass(sectionsFixture(), "probe/Sections");
+            List<String> calls = new ArrayList<>();
+            for (String name : List.of("sectionsToRender", "sectionState")) {
+                MethodInsnNode call = first(method(out, name), MethodInsnNode.class);
+                String cast = call.getNext() instanceof TypeInsnNode type && type.getOpcode() == Opcodes.CHECKCAST ? type.desc : "none";
+                calls.add(call.getOpcode() + " " + call.owner + "." + call.name + call.desc + " then " + cast);
+            }
+            return calls;
+        } finally {
+            com.retromod.core.RetromodVersion.TARGET_MC_VERSION = saved;
+            com.retromod.core.ClassResourceInspector.setOfflineHost(null);
+        }
+    }
+
+    /** A 26.1 to 26.3 mod reading {@code sectionsToRender()}, and a 1.21.9 mod reading {@code sectionState()}, on the level context. */
+    private static byte[] sectionsFixture() {
+        ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "probe/Sections", null, "java/lang/Object", null);
+        for (String name : List.of("sectionsToRender", "sectionState")) {
+            MethodVisitor read = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, name,
+                    "(L" + LegacyLevelRenderBridge.LEVEL_CONTEXT + ";)V", null, null);
+            read.visitCode();
+            read.visitVarInsn(Opcodes.ALOAD, 0);
+            read.visitMethodInsn(Opcodes.INVOKEINTERFACE, LegacyLevelRenderBridge.LEVEL_CONTEXT, name,
+                    LegacyLevelRenderBridge.SECTIONS, true);
+            read.visitInsn(Opcodes.POP);
+            read.visitInsn(Opcodes.RETURN);
+            read.visitMaxs(1, 1);
+            read.visitEnd();
+        }
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
     /** A host class loader that has one empty interface, so a probe for it answers yes. */
     private static ClassLoader hostWith(String internalName) {
         ClassWriter cw = new ClassWriter(0);

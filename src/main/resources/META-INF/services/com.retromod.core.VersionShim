@@ -40,6 +40,7 @@ com.retromod.shim.fabric.Fabric_1_21_10_to_1_21_11
 com.retromod.shim.fabric.Fabric_1_21_11_to_26_1
 com.retromod.shim.fabric.Fabric_26_1_to_26_2
 com.retromod.shim.fabric.Fabric_26_2_to_26_3
+com.retromod.shim.fabric.Fabric_26_3_to_26_4
 
 # NeoForge shims for 1.20.1 through 1.21
 # NeoForge started at 1.20.1 when it forked from Forge
@@ -67,6 +68,7 @@ com.retromod.shim.neoforge.NeoForge_1_21_10_to_1_21_11
 com.retromod.shim.neoforge.NeoForge_1_21_11_to_26_1
 com.retromod.shim.neoforge.NeoForge_26_1_to_26_2
 com.retromod.shim.neoforge.NeoForge_26_2_to_26_3
+com.retromod.shim.neoforge.NeoForge_26_3_to_26_4
 
 # Forge shims for 1.12.2 through 1.20
 # Forge was the main loader before NeoForge forked at 1.20.1
@@ -107,6 +109,7 @@ com.retromod.shim.forge.Forge_1_21_10_to_1_21_11
 com.retromod.shim.forge.Forge_1_21_11_to_26_1
 com.retromod.shim.forge.Forge_26_1_to_26_2
 com.retromod.shim.forge.Forge_26_2_to_26_3
+com.retromod.shim.forge.Forge_26_3_to_26_4
 
 # Shims for commonly used mod APIs
 

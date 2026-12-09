@@ -64,6 +64,7 @@ public class FabricLegacyRegistrationApiShim implements MinecraftVersionedApiShi
     private static final String BLOCK_STATE = "net/minecraft/world/level/block/state/BlockState";
     private static final String HOLDER_PROVIDER = "net/minecraft/core/HolderLookup$Provider";
     private static final String INFO_LOOKUP = "net/minecraft/resources/RegistryOps$RegistryInfoLookup";
+    private static final String GETTER_PROVIDER = "net/minecraft/core/HolderGetter$Provider";
 
     static final String OF_DESC = "(L" + SUPPLIER + ";[L" + BLOCK + ";)L" + VANILLA_BUILDER + ";";
     private static final String CREATE_DESC =
@@ -116,6 +117,12 @@ public class FabricLegacyRegistrationApiShim implements MinecraftVersionedApiShi
             transformer.registerInterfaceReplacement(CUSTOM_INGREDIENT, LEGACY_INGREDIENT);
             transformer.registerInterfaceReplacement(INGREDIENT_SERIALIZER, LEGACY_INGREDIENT_SERIALIZER);
         }
+    }
+
+    /** What Fabric API tests conditions with: RegistryInfoLookup from 26.1, replaced in 26.4 by HolderGetter.Provider. */
+    static String conditionLookupType() {
+        return com.retromod.core.RetromodVersion.compareMcVersions(com.retromod.core.RetromodVersion.TARGET_MC_VERSION, "26.4") >= 0
+                ? GETTER_PROVIDER : INFO_LOOKUP;
     }
 
     /** Fabric API for 26.1 and newer reads getCodec() and items() where 1.21.1's read getCodec(allowEmpty) and getMatchingStacks(). */
@@ -356,11 +363,12 @@ public class FabricLegacyRegistrationApiShim implements MinecraftVersionedApiShi
         tags.visitCode();
         tags.visitFieldInsn(GETSTATIC, CONDITION_LOOKUPS, "CURRENT", "Ljava/lang/ThreadLocal;");
         tags.visitMethodInsn(INVOKEVIRTUAL, "java/lang/ThreadLocal", "get", "()Ljava/lang/Object;", false);
-        tags.visitTypeInsn(CHECKCAST, INFO_LOOKUP);
+        String lookup = conditionLookupType();
+        tags.visitTypeInsn(CHECKCAST, lookup);
         tags.visitVarInsn(ALOAD, 0);
         tags.visitVarInsn(ALOAD, 1);
         tags.visitMethodInsn(INVOKESTATIC, CONDITIONS_IMPL, "tagsPopulated",
-                "(L" + INFO_LOOKUP + ";Lnet/minecraft/resources/Identifier;Ljava/util/List;)Z", false);
+                "(L" + lookup + ";Lnet/minecraft/resources/Identifier;Ljava/util/List;)Z", false);
         tags.visitInsn(IRETURN);
         tags.visitMaxs(0, 0);
         tags.visitEnd();
@@ -410,7 +418,8 @@ public class FabricLegacyRegistrationApiShim implements MinecraftVersionedApiShi
 
     /**
      * {@code interface LegacyResourceCondition extends ResourceCondition}: the mod's
-     * {@code test(Provider)} stays abstract and the 26.1 {@code test(RegistryInfoLookup)} calls it.
+     * {@code test(Provider)} stays abstract and the 26.1 {@code test(RegistryInfoLookup)}, or from 26.4
+     * {@code test(HolderGetter.Provider)}, calls it.
      */
     public static byte[] generateLegacyCondition() {
         ClassWriter cw = newWriter();
@@ -418,7 +427,7 @@ public class FabricLegacyRegistrationApiShim implements MinecraftVersionedApiShi
                 "java/lang/Object", new String[]{RESOURCE_CONDITION});
         cw.visitMethod(ACC_PUBLIC | ACC_ABSTRACT, "test", "(L" + HOLDER_PROVIDER + ";)Z", null, null)
                 .visitEnd();
-        MethodVisitor bridge = cw.visitMethod(ACC_PUBLIC, "test", "(L" + INFO_LOOKUP + ";)Z", null,
+        MethodVisitor bridge = cw.visitMethod(ACC_PUBLIC, "test", "(L" + conditionLookupType() + ";)Z", null,
                 null);
         bridge.visitCode();
         // The lookup is kept for the test's length, so an old tag check inside it can still read it.

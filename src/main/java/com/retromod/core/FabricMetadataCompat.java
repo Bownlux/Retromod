@@ -127,10 +127,10 @@ public final class FabricMetadataCompat {
     /**
      * The Fabric Loader each Minecraft line can count on: what Fabric API for that line requires in its
      * own fabric.mod.json (0.116.15+1.21.1, 0.141.4+1.21.11, 0.143.14+26.1 and 0.145.4+26.1.2,
-     * 0.152.2+26.2 and 0.158.0+26.2, 0.160.5+26.3). A line not listed relaxes no floor offline.
+     * 0.152.2+26.2 and 0.158.0+26.2, 0.160.5+26.3, 0.169.2+26.4). A line not listed relaxes no floor offline.
      */
     private static final Map<String, String> LOADER_FOR_LINE = Map.of(
-            "1.21.1", "0.15.11", "1.21.11", "0.17.3", "26.1", "0.18.4", "26.2", "0.18.4", "26.3", "0.19.3");
+            "1.21.1", "0.15.11", "1.21.11", "0.17.3", "26.1", "0.18.4", "26.2", "0.18.4", "26.3", "0.19.3", "26.4", "0.20.0");
 
     /** The newest Fabric Loader a translated mod may ask for: the running one, or offline the one its target line requires. */
     public static String loaderCeiling(String targetMcVersion) {

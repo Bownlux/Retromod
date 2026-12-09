@@ -11,6 +11,9 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
     static <A> Codec<A> of(Encoder<A> encoder, Decoder<A> decoder) { throw new UnsupportedOperationException(); }
     static <A> Codec<A> lazyInitialized(java.util.function.Supplier<Codec<A>> codec) { throw new UnsupportedOperationException(); }
     static Codec<Integer> intRange(int min, int max) { throw new UnsupportedOperationException(); }
+    static <E> Codec<E> stringResolver(Function<E, String> toString, Function<String, E> fromString) {
+        throw new UnsupportedOperationException();
+    }
     default MapCodec<A> fieldOf(String name) { throw new UnsupportedOperationException(); }
     default MapCodec<Optional<A>> optionalFieldOf(String name) { throw new UnsupportedOperationException(); }
     default MapCodec<A> optionalFieldOf(String name, A defaultValue) { throw new UnsupportedOperationException(); }

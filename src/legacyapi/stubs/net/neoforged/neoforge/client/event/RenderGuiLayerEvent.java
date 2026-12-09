@@ -8,4 +8,5 @@ public abstract class RenderGuiLayerEvent extends net.neoforged.bus.api.Event {
     protected RenderGuiLayerEvent() {}
     public DeltaTracker getPartialTick() { throw new UnsupportedOperationException(); }
     public Identifier getName() { throw new UnsupportedOperationException(); }
+    public net.minecraft.client.gui.GuiGraphicsExtractor getGuiGraphics() { throw new UnsupportedOperationException(); }
 }

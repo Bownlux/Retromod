@@ -6,8 +6,10 @@ package com.retromod.shim.forge;
 
 import com.retromod.core.ClassResourceInspector;
 import com.retromod.core.RetromodTransformer;
+import com.retromod.core.RetromodVersion;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
@@ -41,6 +43,7 @@ public final class LegacyEntityTemplateAdapter implements Opcodes {
     private static final String COMMANDS = "net/minecraft/commands/Commands";
     private static final String SOURCE = "Lnet/minecraft/commands/CommandSourceStack;";
     private static final String PARSE = "Lcom/mojang/brigadier/ParseResults;";
+    private static final String PARSE_RESULT = "net/minecraft/commands/ParseBox$Result";
     private static final String LIVING = "net/minecraft/world/entity/LivingEntity";
     private static final String ENTITY = "Lnet/minecraft/world/entity/Entity;";
     private static final String SERVER_LEVEL = "net/minecraft/server/level/ServerLevel";
@@ -152,10 +155,14 @@ public final class LegacyEntityTemplateAdapter implements Opcodes {
                 {"performCommand", PARSE + "Ljava/lang/String;"}}) {
             var mv = cw.visitMethod(ACC_PUBLIC | ACC_STATIC, command[0], "(L" + COMMANDS + ";" + command[1] + ")I", null, null);
             mv.visitCode();
-            mv.visitVarInsn(ALOAD, 0);
-            mv.visitVarInsn(ALOAD, 1);
-            mv.visitVarInsn(ALOAD, 2);
-            mv.visitMethodInsn(INVOKEVIRTUAL, COMMANDS, command[0], "(" + command[1] + ")V", false);
+            if (command[0].equals("performCommand") && commandsRunParseBoxes()) {
+                emitParseBoxCommand(mv);
+            } else {
+                mv.visitVarInsn(ALOAD, 0);
+                mv.visitVarInsn(ALOAD, 1);
+                mv.visitVarInsn(ALOAD, 2);
+                mv.visitMethodInsn(INVOKEVIRTUAL, COMMANDS, command[0], "(" + command[1] + ")V", false);
+            }
             mv.visitInsn(ICONST_0);
             mv.visitInsn(IRETURN);
             mv.visitMaxs(0, 0);
@@ -163,5 +170,30 @@ public final class LegacyEntityTemplateAdapter implements Opcodes {
         }
         cw.visitEnd();
         return cw.toByteArray();
+    }
+
+    /** 26.4 runs a parsed command through a static {@code performCommand(source, result, command)}. */
+    static boolean commandsRunParseBoxes() {
+        return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "26.4") >= 0;
+    }
+
+    /** {@code Commands.performCommand(parse's source, new ParseBox.Result(command, parse), command)}, which runs the parse unchanged. */
+    private static void emitParseBoxCommand(MethodVisitor mv) {
+        // The old method ran the command as the source it was parsed for.
+        mv.visitVarInsn(ALOAD, 1);
+        mv.visitMethodInsn(INVOKEVIRTUAL, "com/mojang/brigadier/ParseResults", "getContext",
+                "()Lcom/mojang/brigadier/context/CommandContextBuilder;", false);
+        mv.visitMethodInsn(INVOKEVIRTUAL, "com/mojang/brigadier/context/CommandContextBuilder", "getSource",
+                "()Ljava/lang/Object;", false);
+        mv.visitTypeInsn(CHECKCAST, "net/minecraft/commands/CommandSourceStack");
+        // The result validates, builds and flattens the parse exactly as the old method did.
+        mv.visitTypeInsn(NEW, PARSE_RESULT);
+        mv.visitInsn(DUP);
+        mv.visitVarInsn(ALOAD, 2);
+        mv.visitVarInsn(ALOAD, 1);
+        mv.visitMethodInsn(INVOKESPECIAL, PARSE_RESULT, "<init>", "(Ljava/lang/String;" + PARSE + ")V", false);
+        mv.visitVarInsn(ALOAD, 2);
+        mv.visitMethodInsn(INVOKESTATIC, COMMANDS, "performCommand",
+                "(" + SOURCE + "L" + PARSE_RESULT + ";Ljava/lang/String;)V", false);
     }
 }

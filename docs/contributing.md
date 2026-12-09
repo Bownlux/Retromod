@@ -144,7 +144,7 @@ mvn clean package -Dexec.skip=true
 bash build-all.sh --skip-build --require-self-hash
 ```
 
-The required matrix is 24 Fabric host jars for 1.20 through 26.3, 24 Forge host jars for 1.20 through 26.3, 23 NeoForge host jars for 1.20.1 through 26.3, and one standalone CLI jar. That is 71 loader jars plus the CLI, or 72 artifacts total. `dist/SHA256SUMS.txt` must have one row per artifact.
+The required matrix is 25 Fabric host jars for 1.20 through 26.4, 24 Forge host jars for 1.20 through 26.3, 24 NeoForge host jars for 1.20.1 through 26.4, and one standalone CLI jar. That is 73 loader jars plus the CLI, or 74 artifacts total. Forge has no 26.4 build yet. `dist/SHA256SUMS.txt` must have one row per artifact.
 
 Validate the complete tree before publishing:
 

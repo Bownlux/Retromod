@@ -22,4 +22,5 @@ public interface Registry<T> extends Iterable<T>, HolderOwner<T> {
     default T getValueOrThrow(ResourceKey<T> key) { throw new UnsupportedOperationException(); }
     // 1.20.5 to 1.21.1 shape, before a registry was its own lookup.
     default HolderLookup.RegistryLookup<T> asLookup() { throw new UnsupportedOperationException(); }
+    static <V, T extends V> T register(Registry<V> registry, Identifier id, T value) { throw new UnsupportedOperationException(); }
 }

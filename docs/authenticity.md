@@ -20,7 +20,7 @@ No status disables features.
 
 ## Verify a Download
 
-For stronger verification, compare the whole jar's SHA-256 with `SHA256SUMS.txt` from the same official GitHub release. The manifest covers all 71 loader jars and the standalone CLI artifact.
+For stronger verification, compare the whole jar's SHA-256 with `SHA256SUMS.txt` from the same official GitHub release. The manifest covers all 73 loader jars and the standalone CLI artifact.
 
 For a complete extracted `dist/` tree on Linux:
 

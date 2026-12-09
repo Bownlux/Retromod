@@ -5,4 +5,5 @@ import net.minecraft.client.DeltaTracker;
 
 public abstract class RenderGuiEvent {
     public DeltaTracker getPartialTick() { throw new UnsupportedOperationException(); }
+    public net.minecraft.client.gui.GuiGraphicsExtractor getGuiGraphics() { throw new UnsupportedOperationException(); }
 }

@@ -5,6 +5,7 @@
 package com.retromod.shim.common;
 
 import com.retromod.core.RetromodTransformer;
+import com.retromod.core.RetromodVersion;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
@@ -173,7 +174,10 @@ public final class LegacyVanillaMemberBridge {
         }
         // 26.1 made SpawnEggItem.getType static; an old call still names an egg.
         String type = "(L" + STACK + ";)Lnet/minecraft/world/entity/EntityType;";
-        if (isStaticOnHost(host, SPAWN_EGG, "getType", type, FIRST_HOST_26_1)) {
+        // Offline with no readable host, a 26.4 target has no getType at all; LegacyItems264 sends static calls on.
+        boolean removedOffline = host.apply(SPAWN_EGG) == null
+                && RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "26.4") >= 0;
+        if (!removedOffline && isStaticOnHost(host, SPAWN_EGG, "getType", type, FIRST_HOST_26_1)) {
             t.registerInheritedMethodRedirect(SPAWN_EGG, "getType", type, ITEM_MEMBERS, "spawnEggType",
                     "(Ljava/lang/Object;L" + STACK + ";)Lnet/minecraft/world/entity/EntityType;");
             t.limitRedirectToModsBefore(SPAWN_EGG, "getType", type, FIRST_HOST_26_1);

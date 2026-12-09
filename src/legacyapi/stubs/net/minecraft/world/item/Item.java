@@ -19,6 +19,8 @@ public class Item implements ItemLike {
         public <T> Properties component(net.minecraft.core.component.DataComponentType<T> type, T value) { throw new UnsupportedOperationException(); }
         public Properties signText() { throw new UnsupportedOperationException(); }
         public Properties useBlockDescriptionPrefix() { throw new UnsupportedOperationException(); }
+        // 26.4 and newer.
+        public Properties spawns(net.minecraft.world.entity.EntityType<?> type) { throw new UnsupportedOperationException(); }
     }
     public net.minecraft.core.component.DataComponentMap components() { throw new UnsupportedOperationException(); }
 

@@ -35,7 +35,9 @@ record PackFormat(int major, int minor) implements Comparable<PackFormat> {
         entry("26.2", 88, 0, 107, 1),
         // Read from the released 26.3 client's own version.json. The data format moved from 120 to
         // 121 between pre-2 and release, which is why a pre-release value is never left in place.
-        entry("26.3", 97, 1, 121, 0)
+        entry("26.3", 97, 1, 121, 0),
+        // Read from the released 26.4 client's own version.json.
+        entry("26.4", 104, 0, 129, 0)
     );
 
     // Data formats before 1.20, which TARGETS leaves out because Retromod does not run there. They

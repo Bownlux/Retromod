@@ -113,10 +113,18 @@ public final class RetroReloadScan {
             Object parsed = ((java.util.Optional<?>) result.getClass().getMethod("result").invoke(result)).orElse(null);
             // Conditions that do not parse keep the file, as the reload never drops data it could not judge.
             if (parsed == null) return true;
-            Class<?> lookup = Class.forName("net.minecraft.resources.RegistryOps$RegistryInfoLookup");
-            return (Boolean) condition.getMethod("test", lookup).invoke(parsed, (Object) null);
+            return (Boolean) condition.getMethod("test", conditionLookupType()).invoke(parsed, (Object) null);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unchecked) {
             return true;
+        }
+    }
+
+    // Fabric API tests a condition with RegistryInfoLookup on 26.1 to 26.3 and with HolderGetter.Provider from 26.4.
+    private static Class<?> conditionLookupType() throws ClassNotFoundException {
+        try {
+            return Class.forName("net.minecraft.resources.RegistryOps$RegistryInfoLookup");
+        } catch (ClassNotFoundException removed) {
+            return Class.forName("net.minecraft.core.HolderGetter$Provider");
         }
     }
 

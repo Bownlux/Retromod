@@ -120,6 +120,19 @@ public final class LegacyWorldRenderContext {
         }
     }
 
+    /**
+     * {@code LevelRenderContext.sectionsToRender()} on Fabric API 26.4, whose submit context has no sections. Every level
+     * event still passes Fabric API's one context object, which keeps the frame's sections.
+     */
+    public static Object sectionsToRender(Object context) {
+        try {
+            return LegacyPublicMethods.method(context.getClass(), "sectionsToRender").invoke(context);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            throw new IllegalStateException("Retromod could not reach the chunk sections for a legacy "
+                    + "world render callback", e);
+        }
+    }
+
     /** {@code WorldRenderContext.blockOutlines()}: whether the block outline draws this frame, which Fabric API left on by default. */
     public static boolean blockOutlines(Object context) {
         return true;
