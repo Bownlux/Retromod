@@ -2,6 +2,38 @@
 
 All user-facing changes to Retromod. The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are [semver](https://semver.org/). The 1.0.0 line ran `1.0.0-beta.N` → `1.0.0-rc.N` → stable `1.0.0`; from 1.1.0 on, minor/major releases use `snapshot.N` → `rc.N` → stable (patch releases ship directly).
 
+## [1.4.0-snapshot.8] - Unreleased
+
+Eighth 1.4.0 snapshot.
+
+### Added
+
+- Keeps most mods built for 26.3 working on 26.4 without an update, on Fabric, Quilt and NeoForge. Of the 400 most downloaded Modrinth mods for 26.3 on each loader, 313 Fabric and 306 NeoForge mods now link on 26.4 as fully as on 26.3, up from 198 and 195 (link survey, December 11, 2026). Most of the rest are rendering engines or need one or two members 26.4 removed.
+- Translates NeoForge mods built for 26.3 that open their Minecraft range on its prereleases, such as `[26.3-,26.4)`, or that name only their own version in the jar manifest. Balm, Waystones, Jade and other mods from those authors got no 26.3 to 26.4 repairs before.
+- Builds the commands of mods made for 26.3 and earlier in the forms 26.4 accepts, on every loader. Brigadier arguments become 26.4's argument wrappers with the same bounds, plain suggestion providers become suggestions the client asks the server for, and requirements that read only permissions become the same permission checks.
+- Registers custom command argument types from old Fabric API's `ArgumentTypeRegistry` and NeoForge's `registerByClass` on 26.4, and rebuilds `ArgumentTypeInfo`, `SingletonArgumentInfo` and `ArgumentTypeInfos`, which 26.4 removed.
+- Rebuilds 26.3's render passes, `RenderPipelines` constants, widened snippets, `register` calls and `OitPipelineSet` on 26.4, which builds its pipelines from variants and transparency stages. Color targets, descriptor builders, draw lists, texture copies and pipeline caches from 26.3 keep working.
+- Keeps GUI render states, item model, special renderer, item property and tint types, block entity and entity renderers, quad colors, animated textures, texture atlases and the removed `GlStateManager` calls from mods built for 26.3 working on 26.4.
+- Keeps old screens working on 26.4: widgets shown or hidden from outside, sounds that resolve themselves, narration overrides, container screen slots and tooltips, the recipe book, the inventory entity preview, and the old `CycleButton`, `TabButton`, `ScrollableLayout`, `ServerAddress` and `WeighedSoundEvents` constructors.
+- Keeps fluids from mods made for 26.3 and earlier working on 26.4, which made a fluid's source and flowing forms one fluid: `getSource`, `getFlowing`, fluid tag checks and the old `FALLING` property answer from the fluid state.
+- Rebuilds the item dispenser API, `LookControl` as a class, old game rule registration and the biome reads 26.4 removed, and keeps structure code, block overrides and many smaller game members working on 26.4.
+- Rebuilds NeoForge's client registration events on NeoForge 26.4, which replaced them with client registries: particles, renderers, menu screens, item model types, item tints and properties, special model renderers, sprite sources, model loaders, block state models, debug entries and environment renderers.
+- Rebuilds NeoForge's and Forge's fluid types and flowing fluids on NeoForge 26.4, which keeps a fluid's settings on the fluid. Fluid type lookups, client extensions, interactions and entity fluid checks keep working.
+- Keeps old HUD layers, item overlays, color handlers, item renderers and Forge 1.20.1 HUD overlays drawing on NeoForge 26.4.
+- Serves more of old Fabric API on Fabric 26.3 and 26.4: screen mouse and keyboard callbacks, the old screen handler and screen registries, loot table hooks, resource conditions and reload listeners, the transfer API, biome modifications, convention tags, custom ingredients, game rules, the sleep time event, pick block callbacks, block settings setters, wood and block set types, points of interest, trades, renderer quad calls, model loading plugins, cape callbacks, fluid variant rendering, and the networking v0, commands v0, client commands v1, lifecycle v0 and renderer registries v1 modules.
+- Keeps old Fabric API that 26.4's Fabric API removed or reshaped working on Fabric 26.4: entity and block entity renderer registries, argument types, points of interest, block sound builders, screen extract events, HUD elements, level render contexts and resource conditions.
+
+### Fixed
+
+- Fixes rebuilt code that read `Vec2` fields as 0, which also made old client input movement read as zero.
+- Prevents a stack overflow while chunks are built on 26.x with an old custom Fabric fluid handler that uses its own textures or calls `super.renderFluid`.
+- Repairs old raw channel packet factories passed as method references, such as `ServerPlayNetworking::createS2CPacket`.
+- Skips an old loot table callback that fails, with one warning, instead of stopping the server from loading its data packs.
+- Follows a method reference whose parameter 26.4 widened, such as `BlockEntity::getUpdateTag`.
+- Gives a jar whose declared Minecraft version has no translation path the same 26.4 changes in the CLI as in the game.
+
+A command requirement that checks more than permissions gets a fixed permission level on 26.4: the highest level it asks for, or the owners' level when it names none. 26.4 allows only permission checks in its command tree; a real fix moves the rest of the check into the command itself. A mod fluid that extends `FlowingFluid` itself still fails on 26.4; a real fix needs a generated fluid class per mod fluid. A mod that subclasses 26.3's `GlTexture` or `GlSampler` cannot load on 26.4, which made both classes private to its GL backend. Mods that replace a vanilla renderer, item model type or tint type through the old calls keep the vanilla one on 26.4, because 26.4's client registries cannot replace an entry. Schematic and editor mods that build block-format chunk meshes, such as Litematica and Axiom, link but cannot draw them. Old merchant and sign editing screen internals, old `BLOCK_OUTLINE` callbacks, the dimension rendering registry, old atlas callbacks that add sprites, and the item attribute modifier event are not rebuilt. Screens that handle their own slots, such as Sophisticated Core's, link on 26.4 but are not verified in game. None of these changes has run in a 26.4 client yet; they are verified by link surveys, unit tests and test-mod cases.
+
 ## [1.4.0-snapshot.7] - 2026-12-09
 
 Seventh 1.4.0 snapshot.

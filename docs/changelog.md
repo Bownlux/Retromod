@@ -10,6 +10,15 @@ This page keeps the release history readable. The [full technical changelog](htt
 
 ## 1.4.0 Snapshot Line
 
+### Snapshot 8, unreleased
+
+- Keeps most mods built for 26.3 working on 26.4 without an update, on Fabric, Quilt and NeoForge. Of the 400 most downloaded 26.3 mods per loader on Modrinth, 313 Fabric and 306 NeoForge mods now link on 26.4 as fully as on 26.3, up from 198 and 195.
+- Translates NeoForge mods built for 26.3 that name a prerelease Minecraft range or only their own version, such as Balm, Waystones and Jade.
+- Rebuilds what 26.4 removed or sealed for those mods: render passes and pipelines, NeoForge's client registration events and fluid types, the item dispenser API, command arguments and suggestions, and many screen, sound, fluid and world members.
+- Serves more of old Fabric API on Fabric 26.3 and 26.4, including loot hooks, resource conditions, reload listeners, the transfer API, biome modifications, screen input callbacks and the old v0 modules.
+
+Mods that extend `FlowingFluid` themselves, subclass 26.3's GL textures, or edit sign text through `TextFieldHelper` still need an update for 26.4. Rendering engines stay on the list of mods that cannot be translated.
+
 ### Snapshot 7, December 9, 2026
 
 - Adds Minecraft 26.4 for Fabric, Quilt and NeoForge, and carries mods built for 26.3 and older across the main 26.4 changes. Forge has no 26.4 build yet.
