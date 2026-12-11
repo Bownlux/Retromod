@@ -179,8 +179,30 @@ class NeoForgeLoaderRangeVersionTest {
         for (String host : new String[]{"1.21.1", "26.3"}) {
             RetromodVersion.TARGET_MC_VERSION = host;
             assertEquals("26.3.0", detect("[26.3.0.43-beta,)"), "host " + host);
-            assertNull(detect("[26.1.0-beta,)"), "host " + host);
+            assertEquals("26.1.0", detect("[26.1.0-beta,)"), "host " + host);
+            // Jade for 26.3 declares only this; the qualifier once left the mod's own version read as Minecraft's.
+            assertEquals("26.3", detect("[26.3-beta, )"), "host " + host);
         }
+    }
+
+    @Test
+    @DisplayName("a 26.x NeoForge range beats a guess from the jar's own Implementation-Version")
+    void unprefixedRangeBeatsTheModsOwnVersion() throws Exception {
+        RetromodVersion.TARGET_MC_VERSION = "26.4";
+        // Jade 26.3.5 for Minecraft 26.3: no minecraft dependency, a templated version and its own number in the manifest.
+        Path jar = neoForgeJar("[26.3-beta, )", "${file.jarVersion}");
+        Path withManifest = tmp.resolve("jade.jar");
+        try (java.util.jar.JarFile source = new java.util.jar.JarFile(jar.toFile());
+                JarOutputStream out = new JarOutputStream(Files.newOutputStream(withManifest))) {
+            out.putNextEntry(new JarEntry("META-INF/MANIFEST.MF"));
+            out.write("Manifest-Version: 1.0\r\nImplementation-Version: 26.3.5+neoforge\r\n\r\n".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+            out.putNextEntry(new JarEntry("META-INF/neoforge.mods.toml"));
+            out.write(source.getInputStream(source.getJarEntry("META-INF/neoforge.mods.toml")).readAllBytes());
+            out.closeEntry();
+        }
+        assertEquals("26.3", new ModVersionDetector().detectVersion(withManifest).targetMcVersion(),
+                "26.3.5 is the mod's version, and no shim path starts there");
     }
 
     @Test

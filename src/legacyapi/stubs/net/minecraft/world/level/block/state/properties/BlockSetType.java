@@ -8,6 +8,8 @@ import net.minecraft.world.level.block.sounds.BlockSoundSet;
 // A record on the host.
 public final class BlockSetType {
     public static final BlockSetType DEFAULT_WOOD = null;
+    // 26.3 and older; 26.4 calls it DEFAULT_WOOD.
+    public static final BlockSetType OAK = null;
     public static final BlockSetType IRON = null;
     public static final BlockSetType COPPER = null;
     public static final BlockSetType GOLD = null;

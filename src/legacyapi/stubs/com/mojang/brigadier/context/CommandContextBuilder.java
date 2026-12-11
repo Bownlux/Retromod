@@ -4,5 +4,8 @@ package com.mojang.brigadier.context;
 import com.mojang.brigadier.CommandDispatcher;
 
 public class CommandContextBuilder<S> {
+    public CommandContextBuilder(CommandDispatcher<S> dispatcher, S source, com.mojang.brigadier.tree.CommandNode<S> root, int start) {
+        throw new UnsupportedOperationException();
+    }
     public CommandDispatcher<S> getDispatcher() { throw new UnsupportedOperationException(); }
 }

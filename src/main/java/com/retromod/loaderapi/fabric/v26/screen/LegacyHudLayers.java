@@ -169,8 +169,8 @@ public final class LegacyHudLayers {
     static Object element(LegacyHudLayer layer) {
         Optional<Class<?>> type = HostGui.type(HostGui.HUD_ELEMENT);
         return HostGui.proxy(type.orElseThrow(), "legacy HUD layer", (proxy, method, args) -> {
-            if (method.getName().equals("extractRenderState") && args != null && args.length == 2) {
-                layer.renderLegacyHudLayer(args[0], args[1]);
+            if (HostGui.isHudExtract(method, args)) {
+                layer.renderLegacyHudLayer(args[0], HostGui.hudDeltaTracker(args));
                 return null;
             }
             return HostGui.defaultOf(proxy, method, args, "legacy HUD layer");
@@ -179,8 +179,7 @@ public final class LegacyHudLayers {
 
     /** An old layer that draws a host element, for a replacement that wraps the original. */
     static LegacyHudLayer hostLayer(Object element) {
-        return (graphics, deltaTracker) -> HostGui.call(HostLink.require(HostGui.HUD_EXTRACT),
-                element, graphics, deltaTracker);
+        return (graphics, deltaTracker) -> HostGui.extractHudElement(element, graphics, deltaTracker);
     }
 
     /** An old identified layer built from an id and a layer. */

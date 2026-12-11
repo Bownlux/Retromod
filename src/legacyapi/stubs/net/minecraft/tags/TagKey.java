@@ -3,4 +3,5 @@ package net.minecraft.tags;
 
 public final class TagKey<T> {
     public net.minecraft.resources.Identifier location() { throw new UnsupportedOperationException(); }
+    public net.minecraft.resources.ResourceKey<? extends net.minecraft.core.Registry<T>> registry() { throw new UnsupportedOperationException(); }
 }

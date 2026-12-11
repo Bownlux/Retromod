@@ -16,6 +16,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -77,6 +78,30 @@ class LegacyTradesTest {
             call(host, TRADES, "registerVillagerOffers", key, 2, offers);
 
             assertEquals(List.of("somemod:baker/level_2"), List.copyOf(((Map<?, ?>) call(host, TRADES, "collect")).keySet()));
+        }
+    }
+
+    @Test
+    @DisplayName("addOffersToPool joins a vanilla wandering trader list, while addAll makes a custom pool that is skipped")
+    void addAllMakesACustomPool() throws Throwable {
+        try (FakeHost host = FakeHost.start()) {
+            Object emerald = item(host, "minecraft", "emerald");
+            Object ruby = item(host, "somemod", "ruby");
+            Object buying = id(host, "minecraft:buy_items");
+            Class<?> trades = host.type(TRADES);
+            Object builder = new Object();
+
+            trades.getMethod("addOffersToPool", Object.class, Object.class, Collection.class)
+                    .invoke(null, builder, buying, List.of(listing(host, offer(host, ruby, 1, emerald, 3))));
+            // Fabric API 1.21's addAll made a new pool that offers every trade, even under a vanilla id.
+            Object returned = trades.getMethod("addAll", Object.class, Object.class, Object.class)
+                    .invoke(null, builder, buying, List.of(listing(host, offer(host, emerald, 1, ruby, 1))));
+
+            assertEquals(builder, returned, "the builder chains on");
+            Map<?, ?> byTag = (Map<?, ?>) call(host, TRADES, "collect");
+            assertEquals(List.of("minecraft:wandering_trader/buying"), List.copyOf(byTag.keySet()));
+            assertEquals(1, ((List<?>) byTag.get("minecraft:wandering_trader/buying")).size(),
+                    "only the addOffersToPool trade joins the buying list");
         }
     }
 

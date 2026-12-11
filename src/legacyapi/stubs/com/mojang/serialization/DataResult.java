@@ -14,4 +14,5 @@ public interface DataResult<R> {
     Optional<R> resultOrPartial(Consumer<String> onError);
     default R getOrThrow() { throw new UnsupportedOperationException(); }
     default <E extends Throwable> R getOrThrow(java.util.function.Function<String, E> exceptionSupplier) throws E { throw new UnsupportedOperationException(); }
+    default <E extends Throwable> R getPartialOrThrow(java.util.function.Function<String, E> exceptionSupplier) throws E { throw new UnsupportedOperationException(); }
 }

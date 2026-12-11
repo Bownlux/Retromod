@@ -16,5 +16,11 @@ public class FluidRenderer {
     @FunctionalInterface
     public interface Output {
         VertexConsumer getBuilder(ChunkSectionLayer layer);
+
+        // 26.4's only abstract method, which replaced getBuilder; a default here keeps 26.3-shaped lambdas compiling.
+        default void put(ChunkSectionLayer layer, float x, float y, float z,
+                net.minecraft.client.resources.model.geometry.BakedQuad quad, int color, int shade, int light) {
+            throw new UnsupportedOperationException();
+        }
     }
 }

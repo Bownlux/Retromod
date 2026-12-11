@@ -9,6 +9,11 @@ public abstract class ByteBuf {
     public abstract ByteBuf writeBytes(byte[] src);
     public abstract int readInt();
     public abstract ByteBuf writeInt(int value);
+    public ByteBuf writeBytes(ByteBuf src, int index, int length) {
+        byte[] bytes = new byte[length];
+        src.getBytes(index, bytes);
+        return writeBytes(bytes);
+    }
     public ByteBuf retain() { return this; }
     public boolean release() { return true; }
 }

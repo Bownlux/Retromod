@@ -3,4 +3,5 @@ package net.minecraft.client.gui.components.inventory;
 
 public class SlotWidget {
     public net.minecraft.world.inventory.Slot slot() { throw new UnsupportedOperationException(); }
+    public void onStopHovering() { throw new UnsupportedOperationException(); }
 }

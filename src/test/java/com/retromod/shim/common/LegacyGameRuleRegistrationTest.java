@@ -109,6 +109,7 @@ public class LegacyGameRuleRegistrationTest {
                         int colon = id.indexOf(':');
                         return colon < 0 ? new Identifier("minecraft", id) : new Identifier(id.substring(0, colon), id.substring(colon + 1));
                     }
+                    public static Identifier tryParse(String id) { return id.contains(" ") ? null : parse(id); }
                 }""");
         sources.put("net/minecraft/world/level/storage/LevelResource.java", """
                 package net.minecraft.world.level.storage;
@@ -389,6 +390,16 @@ public class LegacyGameRuleRegistrationTest {
     }
 
     @Test
+    @DisplayName("Fabric API's old hasRegistration finds a rule by the name it was registered under, and only then")
+    void hasRegistrationFindsRegisteredRules() throws Throwable {
+        Run run = transformed(true);
+        assertFalse((Boolean) run.call("hasFabricRule", "fabricBoundedRule"), "nothing is registered yet");
+        run.call("registerFabric", new Recorder());
+        assertTrue((Boolean) run.call("hasFabricRule", "fabricBoundedRule"), "the old name maps to the registered id");
+        assertFalse((Boolean) run.call("hasFabricRule", "someOtherRule"));
+    }
+
+    @Test
     @DisplayName("an old integer rule and Fabric API's bounded rule keep their defaults and bounds")
     void integerRulesKeepBounds() throws Throwable {
         Run run = transformed(true);
@@ -643,6 +654,12 @@ public class LegacyGameRuleRegistrationTest {
         mv.visitMethodInsn(INVOKESTATIC, fabricFactory, "createIntRule", "(IIILjava/util/function/BiConsumer;)" + type, false);
         mv.visitMethodInsn(INVOKESTATIC, LegacyGameRuleValueBridge.FABRIC_REGISTRY, "register", register, false);
         end(mv, ARETURN);
+
+        mv = cw.visitMethod(ACC_PUBLIC | ACC_STATIC, "hasFabricRule", "(Ljava/lang/String;)Z", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 0);
+        mv.visitMethodInsn(INVOKESTATIC, LegacyGameRuleValueBridge.FABRIC_REGISTRY, "hasRegistration", "(Ljava/lang/String;)Z", false);
+        end(mv, IRETURN);
 
         mv = cw.visitMethod(ACC_PUBLIC | ACC_STATIC, "registerNamed", "(Ljava/lang/String;)L" + RULE + ";", null, null);
         mv.visitCode();

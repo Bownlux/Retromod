@@ -4,6 +4,7 @@
  */
 package com.retromod.legacyapi.minecraft.client.renderer.texture;
 
+import com.retromod.shim.common.embedded.LegacyLog;
 import net.minecraft.client.renderer.texture.TextureContents;
 import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureProvider;
@@ -43,8 +44,16 @@ final class LegacyTextureProvider implements TextureProvider<TextureProvider.Int
         return texture;
     }
 
+    // The texture dump (F3 + S) reaches an old texture that could dump itself, as 26.3's did.
     @Override
-    public void dumpContents(Identifier id, Path dir, TextureHandle handle) {}
+    public void dumpContents(Identifier id, Path dir, TextureHandle handle) {
+        if (!(texture instanceof LegacyDumpable dumpable)) return;
+        try {
+            dumpable.dumpContents(id, dir);
+        } catch (IOException | RuntimeException failed) {
+            LegacyLog.warn("Retromod could not dump the old texture " + id + ": " + failed);
+        }
+    }
 
     // A reload asks to release before it creates again; the old texture lives on, as it did on 26.3, until the mod
     // or release(id) closes it. A reloadable texture replaces its GPU objects when the new contents apply.

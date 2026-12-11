@@ -4,6 +4,8 @@
  */
 package com.retromod.loaderapi.fabric.v26.net;
 
+import com.retromod.core.RetromodVersion;
+
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import java.io.ByteArrayOutputStream;
@@ -17,8 +19,10 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 
 /** A fake 26.x host in its own class loader. */
@@ -27,7 +31,9 @@ public final class FakeHost implements AutoCloseable {
     // Mirrors of the Minecraft, netty and Fabric API classes by their 26.x names, with only the
     // members Retromod's helpers and the fixtures call. FakeWire stands in for the connection.
     private static final Path SOURCES = Path.of("src/test/resources/loaderapi/fakehost");
-    private static Path compiled;
+    // A 26.4 host compiles these files in place of the ones at the same path, whose shape 26.4 changed.
+    private static final Path SOURCES_264 = Path.of("src/test/resources/loaderapi/fakehost-26.4");
+    private static final Map<Boolean, Path> COMPILED = new HashMap<>();
 
     private final URLClassLoader loader;
 
@@ -35,10 +41,15 @@ public final class FakeHost implements AutoCloseable {
         this.loader = loader;
     }
 
-    /** A fresh host: new class loader, so every static map starts empty. */
+    /** A fresh host in the 26.1 to 26.3 shape: new class loader, so every static map starts empty. */
     public static FakeHost start() throws IOException {
+        return start("26.3");
+    }
+
+    /** A fresh host in the shape of {@code host}. */
+    public static FakeHost start(String host) throws IOException {
         List<URL> urls = new ArrayList<>();
-        urls.add(compiledHost().toUri().toURL());
+        urls.add(compiledHost(RetromodVersion.compareMcVersions(host, "26.4") >= 0).toUri().toURL());
         // Retromod's classes load again in this loader, so their host lookups find the fakes.
         urls.add(Path.of("target/classes").toUri().toURL());
         for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) {
@@ -51,23 +62,32 @@ public final class FakeHost implements AutoCloseable {
                 ClassLoader.getPlatformClassLoader()));
     }
 
-    /** Compiles the fake host once per JVM. */
-    private static synchronized Path compiledHost() throws IOException {
-        if (compiled != null) return compiled;
+    /** Compiles each shape of the fake host once per JVM. */
+    private static synchronized Path compiledHost(boolean newest) throws IOException {
+        Path done = COMPILED.get(newest);
+        if (done != null) return done;
         // Compiled apart from the test class path, so no other test sees a net/minecraft class.
         Path out = Files.createTempDirectory("retromod-fakehost");
         List<String> args = new ArrayList<>(List.of("-d", out.toString(), "--release", "17",
                 "-nowarn", "-Xlint:none"));
-        try (Stream<Path> files = Files.walk(SOURCES)) {
-            files.filter(path -> path.toString().endsWith(".java"))
-                    .forEach(path -> args.add(path.toString()));
-        }
+        Map<Path, Path> sources = new TreeMap<>();
+        addSources(SOURCES, sources);
+        if (newest) addSources(SOURCES_264, sources);
+        sources.values().forEach(path -> args.add(path.toString()));
         JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
         ByteArrayOutputStream errors = new ByteArrayOutputStream();
         int status = javac.run(null, null, errors, args.toArray(new String[0]));
         if (status != 0) throw new IllegalStateException("The fake host did not compile:\n" + errors);
-        compiled = out;
+        COMPILED.put(newest, out);
         return out;
+    }
+
+    /** Adds every source under {@code root} by its path there, replacing a source already added at that path. */
+    private static void addSources(Path root, Map<Path, Path> sources) throws IOException {
+        try (Stream<Path> files = Files.walk(root)) {
+            files.filter(path -> path.toString().endsWith(".java"))
+                    .forEach(path -> sources.put(root.relativize(path), path));
+        }
     }
 
     public Class<?> type(String binaryName) throws ClassNotFoundException {

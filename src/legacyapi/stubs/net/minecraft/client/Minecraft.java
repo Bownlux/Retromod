@@ -56,6 +56,7 @@ public class Minecraft {
     public long getFrameTimeNs() { throw new UnsupportedOperationException(); }
     // Inherited from BlockableEventLoop on the host.
     public void execute(Runnable task) { throw new UnsupportedOperationException(); }
+    public void schedule(Runnable task) { throw new UnsupportedOperationException(); }
     public void setScreenAndShow(net.minecraft.client.gui.screens.Screen screen) { throw new UnsupportedOperationException(); }
     public static void fillReport(Minecraft minecraft, net.minecraft.client.resources.language.LanguageManager languages, String version, Options options, net.minecraft.CrashReport report) { throw new UnsupportedOperationException(); }
     public net.minecraft.client.resources.language.LanguageManager getLanguageManager() { throw new UnsupportedOperationException(); }

@@ -2,5 +2,6 @@
 package net.minecraft.world.attribute;
 
 public final class EnvironmentAttributeMap {
+    public boolean contains(EnvironmentAttribute<?> attribute) { throw new UnsupportedOperationException(); }
     public <Value> Value applyModifier(EnvironmentAttribute<Value> attribute, Value base) { throw new UnsupportedOperationException(); }
 }

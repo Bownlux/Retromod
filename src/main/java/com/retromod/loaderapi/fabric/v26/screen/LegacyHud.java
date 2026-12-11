@@ -95,8 +95,8 @@ public final class LegacyHud {
         }
         // Old Fabric API drew these callbacks after the vanilla HUD, so the element goes last.
         Object element = HostGui.proxy(elementType.get(), "legacy HUD render callbacks", (proxy, method, args) -> {
-            if (method.getName().equals("extractRenderState") && args != null && args.length == 2) {
-                event.invoker().renderLegacyHud(args[0], args[1]);
+            if (HostGui.isHudExtract(method, args)) {
+                event.invoker().renderLegacyHud(args[0], HostGui.hudDeltaTracker(args));
                 return null;
             }
             return HostGui.defaultOf(proxy, method, args, "legacy HUD render callbacks");

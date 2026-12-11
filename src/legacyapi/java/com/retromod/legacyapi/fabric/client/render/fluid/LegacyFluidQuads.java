@@ -42,6 +42,8 @@ final class LegacyFluidQuads implements VertexConsumer {
         }
         boolean dropped = whole != count;
         count = 0;
+        // 26.4's writer holds the last quad until it knows the quad is whole.
+        if (out instanceof LegacyFluidQuadWriter writer) writer.flush();
         return dropped;
     }
 
@@ -166,11 +168,19 @@ final class LegacyFluidQuads implements VertexConsumer {
             out.setUv(u, v);
             return;
         }
-        TextureAtlasSprite source = from[sprite];
-        TextureAtlasSprite target = to[sprite];
+        out.setUv(moveU(from[sprite], to[sprite], u), moveV(from[sprite], to[sprite], v));
+    }
+
+    /** The spot of {@code target} that {@code u} is of {@code source}. */
+    static float moveU(TextureAtlasSprite source, TextureAtlasSprite target, float u) {
         float x = (u - source.getU0()) / (source.getU1() - source.getU0());
+        return target.getU0() + (target.getU1() - target.getU0()) * x;
+    }
+
+    /** The spot of {@code target} that {@code v} is of {@code source}. */
+    static float moveV(TextureAtlasSprite source, TextureAtlasSprite target, float v) {
         float y = (v - source.getV0()) / (source.getV1() - source.getV0());
-        out.setUv(target.getU0() + (target.getU1() - target.getU0()) * x, target.getV0() + (target.getV1() - target.getV0()) * y);
+        return target.getV0() + (target.getV1() - target.getV0()) * y;
     }
 
     // One stand-in sprite per quad, the one holding the quad's center, so a corner on an edge two sprites share is not split.
@@ -184,8 +194,11 @@ final class LegacyFluidQuads implements VertexConsumer {
             withUv++;
         }
         if (withUv == 0) return -1;
-        u /= withUv;
-        v /= withUv;
+        return spriteHolding(from, to, u / withUv, v / withUv);
+    }
+
+    /** The stand-in sprite holding a quad's center that has an own sprite to move to, or -1. */
+    static int spriteHolding(TextureAtlasSprite[] from, TextureAtlasSprite[] to, float u, float v) {
         for (int i = 0; i < from.length && i < to.length; i++) {
             TextureAtlasSprite source = from[i];
             if (source == null || to[i] == null) continue;

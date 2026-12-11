@@ -60,11 +60,17 @@ import com.retromod.testmod.tests.Test89KeyBindingSubclass;
 import com.retromod.testmod.tests.Test91FollowOwnerGoal;
 import com.retromod.testmod.tests.Test94OldFabricBakedModel;
 import com.retromod.testmod.tests.Test95FabricBakedModelOnHost;
+import com.retromod.testmod.tests.Test124OldQuadVertexData;
+import com.retromod.testmod.tests.Test125OldFluidVariantSprites;
+import com.retromod.testmod.tests.Test126OldPreparablePlugin;
 import com.retromod.testmod.tests.Test100DecocraftShapes;
+import com.retromod.testmod.tests.Test112ClientEntityRenderer;
 import com.retromod.testmod.tests.Test101IconButtonBuilder;
 import com.retromod.testmod.tests.Test102OldPictureInPictureRenderer;
+import com.retromod.testmod.tests.Test149OldClientCommands;
 import com.retromod.testmod.tests.Test103OldParticleGroup;
 import com.retromod.testmod.tests.Test106OldExtractionMatrices;
+import com.retromod.testmod.tests.Test154OldWidgetVisibility;
 import com.retromod.testmod.tests.Test27OwnOverrideMob;
 import com.retromod.testmod.tests.Test28LegacyProcedureMembers;
 import com.retromod.testmod.tests.Test29OwnDamageOverride;
@@ -75,6 +81,8 @@ import com.retromod.testmod.tests.Test33EntityTypeBuildKey;
 import com.retromod.testmod.tests.Test19RemovedItemBase;
 import com.retromod.testmod.tests.Test43ClientHostTints;
 import com.retromod.testmod.tests.Test45ClientHudAndScreenEvents;
+import com.retromod.testmod.tests.Test130OldScreenInputCallbacks;
+import com.retromod.testmod.tests.Test132OldScreenRegistry;
 import com.retromod.testmod.tests.Test60SmallClientMembers;
 import com.retromod.testmod.tests.Test67EarlyEntityModels;
 import com.retromod.testmod.tests.TextTests;
@@ -155,8 +163,12 @@ public final class TestRunner {
         all.add(new Test32CrossClassRegistryId());
         all.add(new Test33EntityTypeBuildKey());
         all.add(new Test94OldFabricBakedModel());
+        // Registers an old preparable model loading plugin, which Fabric API runs while the client loads its models.
+        all.add(new Test126OldPreparablePlugin());
         // Registers its extraction callback before the first frame, which logs the matrices once.
         all.add(new Test106OldExtractionMatrices());
+        // Gives Test131's menu type a screen, as client entry points did.
+        all.add(new Test132OldScreenRegistry());
         return List.copyOf(all);
     }
 
@@ -173,7 +185,9 @@ public final class TestRunner {
         return List.of(new Test13WindowHandleShim(), new Test23GlfwPolls(), new Test43ClientHostTints(),
                 new Test45ClientHudAndScreenEvents(), new Test60SmallClientMembers(), new Test79LegacyItemProperties(),
                 new Test86OldGuiDrawing(), new Test89KeyBindingSubclass(), new Test101IconButtonBuilder(),
-                new Test102OldPictureInPictureRenderer());
+                new Test102OldPictureInPictureRenderer(), new Test154OldWidgetVisibility(),
+                new Test130OldScreenInputCallbacks(), new Test124OldQuadVertexData(), new Test125OldFluidVariantSprites(),
+                new Test149OldClientCommands());
     }
 
     private static List<Test> buildWorldJoinSuite() {
@@ -191,8 +205,12 @@ public final class TestRunner {
         all.add(new Test95FabricBakedModelOnHost());
         // Fabric API initializes model loading plugins while the client loads its models, before any world.
         all.add(Test100DecocraftShapes.checkOnWorldJoin());
+        // Entity renderers are built when the client loads its resources, so they are there once a world is joined.
+        all.add(new Test112ClientEntityRenderer());
         // Particles need a client world to be built in.
         all.add(new Test103OldParticleGroup());
+        // The old preparable plugin got its data while the client loaded its models.
+        all.add(Test126OldPreparablePlugin.checkOnWorldJoin());
         return List.copyOf(all);
     }
 

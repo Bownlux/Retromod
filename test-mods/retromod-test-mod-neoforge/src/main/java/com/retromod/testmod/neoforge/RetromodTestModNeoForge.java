@@ -128,6 +128,8 @@ public class RetromodTestModNeoForge {
         }
         // Old block and item color events, which NeoForge 26.1 replaced with tint sources. Client only.
         if (FMLEnvironment.dist.isClient()) ColorHandlersCase.register(modBus);
+        // Old particle, renderer and menu screen events, which NeoForge 26.4 replaced with client registries. Client only.
+        if (FMLEnvironment.dist.isClient()) ClientRegistrationEventsCase.register(modBus);
         // A COMMON and a SERVER config, which FancyModLoader 12.0.8 renamed to LOCAL and SYNCED.
         LegacyConfigCase.register(container, modBus);
         // A two-way payload handler, a chorus fruit teleport listener and a color command argument, all removed after 1.21.1.

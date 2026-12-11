@@ -43,6 +43,9 @@ class LegacyTabsRuntimeTest {
             "net/minecraft/client/gui/components/tabs/Tab.java", """
                     package net.minecraft.client.gui.components.tabs;
                     public interface Tab {}""",
+            "net/minecraft/client/gui/components/tabs/GridLayoutTab.java", """
+                    package net.minecraft.client.gui.components.tabs;
+                    public class GridLayoutTab implements Tab {}""",
             "net/minecraft/client/gui/components/tabs/MenuTabBar.java", """
                     package net.minecraft.client.gui.components.tabs;
                     public class MenuTabBar {
@@ -86,6 +89,20 @@ class LegacyTabsRuntimeTest {
             tabs.getMethod("stashTitle", component).invoke(null, stashed);
             tabs.getMethod("claimTitle", tabType).invoke(null, built);
             assertEquals("stashed", title(tabs, built), "the title passed to super(title) is the one read back");
+        }
+    }
+
+    @Test
+    void anOldGridTabBuiltWithATitleAnswersIt(@TempDir Path dir) throws Exception {
+        try (URLClassLoader loader = load(dir)) {
+            Class<?> tabs = loader.loadClass(TABS.replace('/', '.'));
+            Class<?> component = loader.loadClass("net.minecraft.network.chat.Component");
+            Object title = component.getMethod("literal", String.class).invoke(null, "general");
+
+            // new GridLayoutTab(title) becomes this call on 26.4, whose tab takes no title.
+            Object tab = tabs.getMethod("gridTab", component).invoke(null, title);
+
+            assertEquals("general", title(tabs, tab), "the tab bar reads the title the old constructor was given");
         }
     }
 

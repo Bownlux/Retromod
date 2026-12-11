@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 
 public class Entity {
+    public net.minecraft.world.item.ItemStack getPickResult() { throw new UnsupportedOperationException(); }
     public double distanceToSqr(double x, double y, double z) { throw new UnsupportedOperationException(); }
     public double xOld;
     public double yOld;
@@ -50,4 +51,5 @@ public class Entity {
     public boolean isCrouching() { throw new UnsupportedOperationException(); }
     public net.minecraft.world.damagesource.DamageSources damageSources() { throw new UnsupportedOperationException(); }
     public EntityAttachments getAttachments() { throw new UnsupportedOperationException(); }
+    public boolean isInWater() { throw new UnsupportedOperationException(); }
 }

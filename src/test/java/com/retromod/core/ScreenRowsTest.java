@@ -123,7 +123,7 @@ class ScreenRowsTest {
                 translated.put(fixture.getKey(), out);
             }
         }
-        problems.addAll(runOnFakeHost(translated, transformer.getSyntheticClasses(), fixtures));
+        problems.addAll(runOnFakeHost(translated, transformer.getSyntheticClasses(), fixtures, host));
         assertEquals(List.of(), problems, "on " + host);
     }
 
@@ -406,11 +406,11 @@ class ScreenRowsTest {
      * that it ran; an unserved one must not throw.
      */
     private static List<String> runOnFakeHost(Map<String, byte[]> classes, Map<String, byte[]> synthetics,
-            Fixtures fixtures) throws Exception {
+            Fixtures fixtures, String host) throws Exception {
         Map<String, byte[]> all = new HashMap<>(synthetics);
         all.putAll(classes);
         List<String> problems = new ArrayList<>();
-        try (FakeHost fake = FakeHost.start()) {
+        try (FakeHost fake = FakeHost.start(host)) {
             ClassLoader mod = fake.defineMod(all);
             List<?> events = (List<?>) fake.type("fixture.Recorder").getField("EVENTS").get(null);
             for (String name : classes.keySet()) {
@@ -420,7 +420,7 @@ class ScreenRowsTest {
                     Callback callback = fixtures.implementations().get(name);
                     if (callback == null) continue;
                     events.clear();
-                    callEntry(fake, instanceOf(type), callback);
+                    callEntry(fake, instanceOf(type), callback, host);
                     boolean ran = events.contains(name);
                     if (callback.served() && !ran) problems.add(name + ": did not run when the host called it");
                     if (!callback.served() && ran) problems.add(name + ": an unserved shape ran");
@@ -447,8 +447,8 @@ class ScreenRowsTest {
         return type.getConstructor().newInstance();
     }
 
-    /** Calls {@code instance} as the host reaches {@code callback}. */
-    private static void callEntry(FakeHost fake, Object instance, Callback callback) throws Exception {
+    /** Calls {@code instance} as {@code host} reaches {@code callback}. */
+    private static void callEntry(FakeHost fake, Object instance, Callback callback, String host) throws Exception {
         Object graphics = fake.type("net.minecraft.client.gui.GuiGraphicsExtractor")
                 .getConstructor(String.class).newInstance("frame");
         Object screen = fake.type("net.minecraft.client.gui.screens.Screen").getConstructor(String.class)
@@ -461,11 +461,16 @@ class ScreenRowsTest {
                 shared.getMethod("renderLegacyHud", Object.class, Object.class).invoke(instance, graphics, tracker);
             }
             case AFTER_SCREEN, BEFORE_SCREEN -> {
-                String host = callback.entry() == Entry.AFTER_SCREEN ? "AfterExtract" : "BeforeExtract";
-                Class<?> type = fake.type("net.fabricmc.fabric.api.client.screen.v1.ScreenEvents$" + host);
+                String event = callback.entry() == Entry.AFTER_SCREEN ? "AfterExtract" : "BeforeExtract";
+                Class<?> type = fake.type("net.fabricmc.fabric.api.client.screen.v1.ScreenEvents$" + event);
                 String method = callback.entry() == Entry.AFTER_SCREEN ? "afterExtract" : "beforeExtract";
-                type.getMethod(method, screen.getClass(), graphics.getClass(), int.class, int.class, float.class)
-                        .invoke(instance, screen, graphics, 1, 2, 0.5f);
+                // 26.4 passes the screen and graphics only; the cursor and frame time ride on the graphics.
+                if (RetromodVersion.compareMcVersions(host, "26.4") >= 0) {
+                    type.getMethod(method, screen.getClass(), graphics.getClass()).invoke(instance, screen, graphics);
+                } else {
+                    type.getMethod(method, screen.getClass(), graphics.getClass(), int.class, int.class, float.class)
+                            .invoke(instance, screen, graphics, 1, 2, 0.5f);
+                }
             }
             case TOOLTIP -> {
                 Class<?> type = fake.type("net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback");

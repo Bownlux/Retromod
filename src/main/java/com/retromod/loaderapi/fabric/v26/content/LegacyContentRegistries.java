@@ -43,6 +43,10 @@ public final class LegacyContentRegistries {
             "(" + BLOCK + STATE + ")V");
     static final Member REGISTER_FLATTENING = Member.staticMethod(TRANSFORMERS, "registerFlattening",
             "(" + BLOCK + STATE + ")V");
+    static final Member GET_BLOCK = Member.virtual("net/minecraft/world/level/block/state/BlockBehaviour$BlockStateBase",
+            "getBlock", "()" + BLOCK);
+    static final Member WITH_PROPERTIES_OF = Member.virtual("net/minecraft/world/level/block/Block", "withPropertiesOf",
+            "(" + STATE + ")" + STATE);
 
     // 26.3 keeps compost chances and fuel times in item components, set through Fabric API.
     private static final String COMPONENT_EVENTS = "net/fabricmc/fabric/api/item/v1/DefaultItemComponentEvents";
@@ -75,6 +79,8 @@ public final class LegacyContentRegistries {
     // What old mods asked for, kept as they passed it: a block's item may not exist yet when its
     // mod registers, so ItemLike is turned into an item when the components are built.
     private static final Map<Object, Float> COMPOST = new LinkedHashMap<>();
+    // The blocks old mods made strippable, input to output, which getStrippedBlockState answers from.
+    private static final Map<Object, Object> STRIPPED = new ConcurrentHashMap<>();
     private static final Map<Object, Integer> FUEL = new LinkedHashMap<>();
     private static final Map<Object, Integer> VILLAGER_FOODS = new LinkedHashMap<>();
     private static final Map<Object, Integer> FUEL_TAGS = new LinkedHashMap<>();
@@ -90,6 +96,16 @@ public final class LegacyContentRegistries {
     /** Old {@code StrippableBlockRegistry.register(Block, Block)} and {@code registerCopyState}. */
     public static void registerStrippable(Object input, Object stripped) {
         call(HostLink.require(REGISTER_STRIPPING), input, stripped);
+        STRIPPED.put(input, stripped);
+    }
+
+    /**
+     * Old {@code StrippableBlockRegistry.getStrippedBlockState(BlockState)}: the state an axe makes of a block an old mod
+     * registered, with the input's properties, or null. 26.3 keeps vanilla's stripping in data, which this cannot read.
+     */
+    public static Object getStrippedBlockState(Object state) {
+        Object stripped = state == null ? null : STRIPPED.get(call(HostLink.require(GET_BLOCK), state));
+        return stripped == null ? null : call(HostLink.require(WITH_PROPERTIES_OF), stripped, state);
     }
 
     /** Old {@code FlattenableBlockRegistry.register(Block, BlockState)}. */

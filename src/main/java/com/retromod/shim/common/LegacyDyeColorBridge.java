@@ -68,7 +68,11 @@ public final class LegacyDyeColorBridge {
         if (dye == null) return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "1.21") >= 0;
         boolean hasOld = dye.methods.stream().anyMatch(m -> m.name.equals(oldName) && m.desc.equals(OLD_DESC));
         boolean hasNew = dye.methods.stream().anyMatch(m -> m.name.equals(newName) && m.desc.equals("()I"));
-        return hasNew && !hasOld;
+        // 26.4 dropped the int getter too and keeps the colors in a table, which its own shim answers the int call from.
+        // Only a Mojang-named read shows that, since SRG and intermediary names never match these.
+        boolean mojangNamed = dye.methods.stream().anyMatch(m -> m.name.equals("getName") && m.desc.equals("()Ljava/lang/String;"));
+        boolean colorsInTable = mojangNamed && !hasNew && dye.fields.stream().noneMatch(f -> f.name.equals("textureDiffuseColor"));
+        return (hasNew || colorsInTable) && !hasOld;
     }
 
     /** Unconditional registration for transform-shape tests. */

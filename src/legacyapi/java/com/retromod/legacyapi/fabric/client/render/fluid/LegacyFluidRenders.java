@@ -58,6 +58,19 @@ public final class LegacyFluidRenders {
         }
     }
 
+    /** The 1.17 to 1.18 {@code renderFluid}, which answered whether it drew; the old handlers always drew. */
+    public static boolean renderFluidDrew(FluidRenderHandler handler, BlockPos pos, BlockAndTintGetter level, VertexConsumer consumer,
+            BlockState blockState, FluidState fluidState) {
+        renderFluid(handler, pos, level, consumer, blockState, fluidState);
+        return true;
+    }
+
+    /** The 1.16 {@code renderFluid}, which had no block state; the fluid's own block stands in. */
+    public static boolean renderFluidDrew(FluidRenderHandler handler, BlockPos pos, BlockAndTintGetter level, VertexConsumer consumer,
+            FluidState fluidState) {
+        return renderFluidDrew(handler, pos, level, consumer, fluidState.createLegacyBlock(), fluidState);
+    }
+
     /** The old default an override reaches through {@code super.renderFluid}, which never runs that override again. */
     public static void superRenderFluid(FluidRenderHandler handler, BlockPos pos, BlockAndTintGetter level, VertexConsumer consumer,
             BlockState blockState, FluidState fluidState) {

@@ -2,4 +2,5 @@
 package com.mojang.renderpearl.api.textures;
 
 public interface GpuTexture extends com.mojang.renderpearl.util.UncheckedAutoCloseable {
+    com.mojang.renderpearl.api.GpuFormat getFormat();
 }

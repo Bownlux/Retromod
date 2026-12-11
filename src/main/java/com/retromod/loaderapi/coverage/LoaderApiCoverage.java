@@ -38,8 +38,8 @@ import java.util.TreeSet;
 /** Builds the loader API coverage report by replaying registration per host with the runtime forced on. */
 public final class LoaderApiCoverage {
 
-    /** The default hosts reported. The newest indexed line is also checked, but not reported. */
-    public static final List<String> DEFAULT_HOSTS = List.of("26.1", "26.2", "26.3");
+    /** The default hosts reported: every indexed host line. */
+    public static final List<String> DEFAULT_HOSTS = List.of("26.1", "26.2", "26.3", "26.4");
 
     /**
      * One row of the hand-kept status table. {@code oldMods} counts mods that name the declaring
@@ -389,16 +389,31 @@ public final class LoaderApiCoverage {
     }
 
     /** The status from the hand-kept mark, for a row the runtime does not own. */
-    private static String todayStatus(StatusRow row, String host) {
-        String mark = row.marks().getOrDefault(HostSurface.lineFor(host), "");
-        if (mark.isEmpty()) mark = row.marks().getOrDefault("26.3", "missing");
-        return switch (mark) {
+    static String todayStatus(StatusRow row, String host) {
+        return switch (markFor(row, host)) {
             case "working" -> "shim";
             case "replace" -> "stand-in";
             case "impossible" -> "impossible:" + reasonCode(row.reason());
             case "dev-only" -> "dev-only";
             default -> "missing";
         };
+    }
+
+    /** The row's mark for the host's line. */
+    static String markFor(StatusRow row, String host) {
+        String line = HostSurface.lineFor(host);
+        String mark = row.marks().getOrDefault(line, "");
+        if (!mark.isEmpty()) return mark;
+        // A table without that line's column uses the newest column before it, as for a host newer than the table.
+        String newestBefore = null;
+        for (String column : row.marks().keySet()) {
+            boolean usable = !row.marks().get(column).isEmpty()
+                    && RetromodVersion.compareMcVersions(column, line) <= 0;
+            if (usable && (newestBefore == null || RetromodVersion.compareMcVersions(column, newestBefore) > 0)) {
+                newestBefore = column;
+            }
+        }
+        return newestBefore == null ? "missing" : row.marks().get(newestBefore);
     }
 
     private static String reasonCode(String reason) {

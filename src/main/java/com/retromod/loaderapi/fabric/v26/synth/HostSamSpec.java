@@ -8,7 +8,10 @@ import com.retromod.core.RedirectKey;
 import com.retromod.core.RetromodTransformer;
 import com.retromod.loaderapi.LoaderApiRegistration;
 import com.retromod.loaderapi.fabric.v26.synth.SamBridgeSpec.Arg;
+import com.retromod.loaderapi.fabric.v26.synth.SamBridgeSpec.ConvertedArg;
 import com.retromod.loaderapi.fabric.v26.synth.SamBridgeSpec.HostArg;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -30,15 +33,18 @@ import java.util.Set;
  * @param oldDesc     the old method descriptor, in 26.x names
  * @param hostSam     the host method name
  * @param hostDesc    the host method descriptor
- * @param args        for each old parameter, the host parameter it comes from
+ * @param args        for each old parameter, the host parameter it comes from, directly or through a
+ *                    converter
  * @param bridgeName  internal name of the per-mod bridge interface
  * @param typedCall   the static helper a call to the old method goes to, receiver first, or null
  *                    when the host method takes the old arguments in order
  * @param result      the static method that turns the old result into the host's, or null when it is the same type
+ * @param aliases     other names of the old method, with the same descriptor, that mods built for
+ *                    another version implement and call
  */
 public record HostSamSpec(List<String> oldNames, String hostName, String oldSam, String oldDesc,
         String hostSam, String hostDesc, List<Arg> args, String bridgeName, Target typedCall,
-        SamBridgeSpec.Converter result) {
+        SamBridgeSpec.Converter result, List<String> aliases) {
 
     /** A static method, as {@code owner.name(desc)}. */
     public record Target(String owner, String name, String desc) {}
@@ -49,19 +55,37 @@ public record HostSamSpec(List<String> oldNames, String hostName, String oldSam,
         this(oldNames, hostName, oldSam, oldDesc, hostSam, hostDesc, args, bridgeName, typedCall, null);
     }
 
+    /** A spec whose old method has no other name. */
+    public HostSamSpec(List<String> oldNames, String hostName, String oldSam, String oldDesc, String hostSam,
+            String hostDesc, List<Arg> args, String bridgeName, Target typedCall, SamBridgeSpec.Converter result) {
+        this(oldNames, hostName, oldSam, oldDesc, hostSam, hostDesc, args, bridgeName, typedCall, result, List.of());
+    }
+
     public HostSamSpec {
         oldNames = List.copyOf(oldNames);
         args = List.copyOf(args);
+        aliases = aliases == null ? List.of() : List.copyOf(aliases);
         Objects.requireNonNull(hostName, "hostName");
-        if (args.stream().anyMatch(arg -> !(arg instanceof HostArg))) {
+        if (args.stream().anyMatch(arg -> !(arg instanceof HostArg) && !(arg instanceof ConvertedArg))) {
             throw new IllegalArgumentException(bridgeName + ": every old argument must come from a "
-                    + "host argument, so a class can call its old method directly");
+                    + "host argument, directly or through a converter");
         }
         // The compact constructor reads its parameters; the fields are not assigned yet.
         if (!oldDesc.equals(hostDesc) && typedCall == null) {
             throw new IllegalArgumentException(bridgeName + ": the host method takes other arguments, "
                     + "so a typed call needs a helper");
         }
+        // An alias is built as the bridge, which only a reshaped callback has.
+        if (!aliases.isEmpty() && (oldDesc.equals(hostDesc) || aliases.contains(oldSam))) {
+            throw new IllegalArgumentException(bridgeName + ": aliases need a reshaped callback and a name "
+                    + "other than " + oldSam);
+        }
+    }
+
+    /** This spec with {@code names} as other names of the old method. */
+    public HostSamSpec withAliases(String... names) {
+        return new HostSamSpec(oldNames, hostName, oldSam, oldDesc, hostSam, hostDesc, args, bridgeName, typedCall,
+                result, List.of(names));
     }
 
     /** Whether the host method takes the old arguments unchanged. */
@@ -76,8 +100,47 @@ public record HostSamSpec(List<String> oldNames, String hostName, String oldSam,
 
     /** The per-mod bridge interface: the old method stays abstract and the host method calls it. */
     public byte[] generateBridge() {
-        return new SamBridgeSpec(bridgeName, List.of(hostName), oldSam, oldDesc, hostSam, hostDesc,
-                args, result == null ? SamBridgeSpec.Result.SAME : SamBridgeSpec.Result.CONVERTED, result).generate();
+        byte[] bridge = new SamBridgeSpec(bridgeName, List.of(hostName), oldSam, oldDesc, hostSam, hostDesc,
+                args, resultMode(), result).generate();
+        return aliases.isEmpty() ? bridge : withAliasDefaults(bridge);
+    }
+
+    /** Adds a default for each alias that calls the old method, so a class or caller that uses either name reaches it. */
+    private byte[] withAliasDefaults(byte[] bridge) {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        new ClassReader(bridge).accept(new ClassVisitor(Opcodes.ASM9, cw) {
+            @Override
+            public void visitEnd() {
+                for (String alias : aliases) aliasDefault(cv, alias);
+                super.visitEnd();
+            }
+        }, 0);
+        return cw.toByteArray();
+    }
+
+    private void aliasDefault(ClassVisitor cv, String alias) {
+        Type[] params = Type.getArgumentTypes(oldDesc);
+        int[] slots = SynthBytecode.slots(params, 1);
+        MethodVisitor mv = cv.visitMethod(Opcodes.ACC_PUBLIC, alias, oldDesc, null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        for (int i = 0; i < params.length; i++) mv.visitVarInsn(params[i].getOpcode(Opcodes.ILOAD), slots[i]);
+        mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, bridgeName, oldSam, oldDesc, true);
+        mv.visitInsn(Type.getReturnType(oldDesc).getOpcode(Opcodes.IRETURN));
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+    }
+
+    /** How the bridge returns: converted, the host's default where the old method returned nothing, or as is. */
+    private SamBridgeSpec.Result resultMode() {
+        if (result != null) return SamBridgeSpec.Result.CONVERTED;
+        return gainsResult() ? SamBridgeSpec.Result.DEFAULT : SamBridgeSpec.Result.SAME;
+    }
+
+    /** Whether the old method returned nothing and the host method returns a value. */
+    private boolean gainsResult() {
+        return Type.getReturnType(oldDesc).getSort() == Type.VOID
+                && Type.getReturnType(hostDesc).getSort() != Type.VOID;
     }
 
     /**
@@ -111,6 +174,9 @@ public record HostSamSpec(List<String> oldNames, String hostName, String oldSam,
         // method claim clears the lambda adapter on the same key.
         for (String name : names) registration.claim(RedirectKey.type(name));
         for (String name : names) registration.claim(RedirectKey.method(name, oldSam, oldDesc));
+        for (String name : names) {
+            for (String alias : aliases) registration.claim(RedirectKey.method(name, alias, oldDesc));
+        }
         registerOn(registration.transformer(), registration::registerPerModSynthetic);
     }
 
@@ -149,11 +215,26 @@ public record HostSamSpec(List<String> oldNames, String hostName, String oldSam,
             }
         }
 
-        // Each class gets its own host method, which wins over two jars' bridge defaults. A converted result has
-        // no such method yet, so its classes take the bridge's default.
-        if (result == null) {
+        // Each class gets its own host method, which wins over two jars' bridge defaults. A converted result, a
+        // converted argument or a gained result has no such method yet, so its classes take the bridge's default.
+        if (result == null && !gainsResult() && args.stream().allMatch(arg -> arg instanceof HostArg)) {
             transformer.registerImplementedMethodBridge(bridgeName, hostSam, hostDesc, oldSam, oldDesc,
                     sameShape() ? null : sources());
+        }
+        registerAliases(transformer, names);
+    }
+
+    /** Sends each alias where the old method goes: lambdas are built as the bridge and typed calls reach the helper. */
+    private void registerAliases(RetromodTransformer transformer, Set<String> names) {
+        for (String alias : aliases) {
+            for (String name : names) {
+                transformer.registerMethodRedirect(name, alias, oldDesc, typedCall.owner(), typedCall.name(),
+                        typedCall.desc(), true);
+                transformer.registerLambdaAdapter(name, alias, oldDesc, new RetromodTransformer.LambdaAdapter(
+                        bridgeName, oldSam, oldDesc, wrapName(), "wrap", wrapDesc()));
+            }
+            // A class that declares only the alias gets the old method, which calls it through the bridge's default.
+            transformer.registerImplementedMethodBridge(bridgeName, oldSam, oldDesc, alias, oldDesc);
         }
     }
 

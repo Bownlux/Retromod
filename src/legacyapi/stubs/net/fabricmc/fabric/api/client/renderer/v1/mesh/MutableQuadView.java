@@ -13,6 +13,8 @@ public interface MutableQuadView extends QuadView {
     MutableQuadView color(int vertexIndex, int color);
     default MutableQuadView color(int c0, int c1, int c2, int c3) { throw new UnsupportedOperationException(); }
     MutableQuadView uv(int vertexIndex, float u, float v);
+    MutableQuadView uvUnitSquare();
+    MutableQuadView lightmap(int vertexIndex, int lightmap);
     MutableQuadView cullFace(Direction face);
     MutableQuadView nominalFace(Direction face);
     MutableQuadView chunkLayer(ChunkSectionLayer layer);

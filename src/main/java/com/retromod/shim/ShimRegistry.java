@@ -168,18 +168,24 @@ public class ShimRegistry {
     
     /**
      * Resolve an intermediate MC version (1.16.2) to its milestone (1.16.5). Milestones and
-     * unknown versions pass through unchanged.
+     * unknown versions pass through unchanged, except an unlisted 26.x patch, which takes its line.
      */
     public static String resolveVersion(String version) {
         String alias = VERSION_ALIASES.get(version);
         if (alias != null || version == null) return alias != null ? alias : version;
         // A pre-release of a 1.x release, such as Chunky's 1.21-rc.1, starts from that release's chain.
         java.util.regex.Matcher prerelease = PRERELEASE.matcher(version);
-        return prerelease.matches() ? VERSION_ALIASES.getOrDefault(prerelease.group(1), prerelease.group(1)) : version;
+        if (prerelease.matches()) return VERSION_ALIASES.getOrDefault(prerelease.group(1), prerelease.group(1));
+        // A 26.x patch the table does not list starts from its release line, as the listed ones do. Jade's
+        // manifest names its own 26.3.5, read as the Minecraft version, which left it with no chain at all.
+        java.util.regex.Matcher patch = UNLISTED_PATCH.matcher(version);
+        return patch.matches() ? VERSION_ALIASES.getOrDefault(patch.group(1), patch.group(1)) : version;
     }
 
     private static final java.util.regex.Pattern PRERELEASE =
             java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+)+)-(?:rc|pre|beta|alpha)[.-]?\\d+");
+    private static final java.util.regex.Pattern UNLISTED_PATCH =
+            java.util.regex.Pattern.compile("(2[6-9]\\.\\d{1,2})\\.\\d{1,3}");
 
     /** Every version the registry handles: milestones with shims plus their intermediate aliases. */
     public Set<String> getAllKnownVersions() {

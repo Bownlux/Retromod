@@ -5,6 +5,7 @@ import com.mojang.datafixers.util.Pair;
 import java.util.stream.Stream;
 
 public interface DynamicOps<T> {
+    default DataResult<String> getStringValue(T input) { throw new UnsupportedOperationException(); }
     <U> U convertTo(DynamicOps<U> outOps, T input);
     T createMap(Stream<Pair<T, T>> map);
 }

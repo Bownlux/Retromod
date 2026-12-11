@@ -2763,7 +2763,13 @@ public class RetromodTransformer implements ClassFileTransformer {
      * class, so that cast would fail; old callers pass the result straight on as an {@code ArgumentType}.
      */
     public void registerUncastReturnRedirect(String owner, String name, String oldDesc, String newDesc) {
-        registerMethodRedirect(owner, name, oldDesc, owner, name, newDesc);
+        registerUncastReturnRedirect(owner, name, oldDesc, owner, name, newDesc);
+    }
+
+    /** The same to a static helper with other arguments, such as one that drops the build context 26.4's factories stopped taking. */
+    public void registerUncastReturnRedirect(String owner, String name, String oldDesc,
+            String newOwner, String newName, String newDesc) {
+        registerMethodRedirect(owner, name, oldDesc, newOwner, newName, newDesc);
         uncastReturnRedirects.add(new MethodKey(owner, name, oldDesc));
     }
 
@@ -4051,7 +4057,7 @@ public class RetromodTransformer implements ClassFileTransformer {
                 bridgeOwner, getterName, getterDesc, setterName, setterDesc));
     }
 
-    /** Applies the static field bridge of {@code owner.name} only to mods built before {@code firstVersionWithout}. */
+    /** Applies the static or instance field bridge of {@code owner.name} only to mods built before {@code firstVersionWithout}. */
     public void limitStaticFieldBridgeToModsBefore(String owner, String name, String firstVersionWithout) {
         if (!admitsField(owner, name)) return;
         // The host still has the field, and a mod written for it reads the host's own value.
@@ -5564,6 +5570,14 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (postProcessFlags.contains(com.retromod.shim.common.LegacyTabTitle264Adapter.FLAG)) {
             repaired = com.retromod.shim.common.LegacyTabTitle264Adapter.apply(repaired);
         }
+        // Only where the 26.4 shim turned it on: command requirement lambdas, after the permission level redirect.
+        if (postProcessFlags.contains(com.retromod.shim.common.LegacyCommandRequirement264Adapter.FLAG)) {
+            repaired = com.retromod.shim.common.LegacyCommandRequirement264Adapter.apply(repaired);
+        }
+        // Only where the 26.4 shim turned it on: widget visibility reads and self-resolving sounds.
+        if (postProcessFlags.contains(com.retromod.shim.common.LegacyOldClient264Adapter.FLAG)) {
+            repaired = com.retromod.shim.common.LegacyOldClient264Adapter.apply(repaired);
+        }
         // Only where the vanilla member bridge found the host reshaped fall damage or left hurtServer abstract.
         boolean fallFlag = postProcessFlags.contains(com.retromod.shim.common.LegacyEntityOverrideAdapter.FALL_FLAG);
         boolean hurtFlag = postProcessFlags.contains(com.retromod.shim.common.LegacyEntityOverrideAdapter.HURT_FLAG);
@@ -5599,6 +5613,8 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (postProcessFlags.contains(com.retromod.shim.common.LegacyBlockModelsBridge.FLAG)) {
             repaired = com.retromod.shim.common.LegacyBlockModelPartAdapter.apply(repaired, modSourceVersion);
         }
+        // Only where the 26.4 shim turned them on: old GUI render states and other low-level render classes.
+        repaired = com.retromod.shim.common.LegacyRenderLowLevel264Adapters.apply(repaired, postProcessFlags::contains);
         // Only where the layer bridge registered its helper (26.1+), so the submit it adds to an old layer can embed it.
         if (syntheticClasses.containsKey(com.retromod.shim.common.LegacyPlayerLayersBridge.LAYERS)) {
             repaired = com.retromod.shim.common.LegacyRenderLayerAdapter.apply(repaired, modSourceVersion);
@@ -5618,6 +5634,12 @@ public class RetromodTransformer implements ClassFileTransformer {
         }
         // Only where the vanilla gap bridge set a flag: old furnace burn time overrides and the GUI frame old tooltips use.
         repaired = com.retromod.shim.common.LegacyVanillaGapsAdapters.apply(repaired, postProcessFlags::contains, limitVersion());
+        // Only on hosts from 26.4: old beam color, liquid placement, drop, sound and biome overrides get the forms the game calls.
+        if (postProcessFlags.contains(com.retromod.shim.common.LegacyOverrides264Adapter.FLAG)) {
+            repaired = com.retromod.shim.common.LegacyOverrides264Adapter.apply(repaired,
+                    postProcessFlags.contains(com.retromod.shim.common.LegacyOverrides264Adapter.LEVEL_SOUNDS_FLAG),
+                    RetromodTransformer::currentJarClassInheritsFrom);
+        }
         // Only on a Forge-family 26.x host whose armor and disguise hooks changed shape: old extensions and items get the new ones.
         if (com.retromod.shim.forge.LegacyArmorOverrideAdapter.enabled(postProcessFlags::contains)) {
             repaired = com.retromod.shim.forge.LegacyArmorOverrideAdapter.apply(repaired, postProcessFlags::contains,
@@ -5648,6 +5670,8 @@ public class RetromodTransformer implements ClassFileTransformer {
         repaired = com.retromod.shim.common.FinalEyeHeightAdapter.apply(repaired);
         repaired = com.retromod.shim.common.FinalBaseConstructionAdapter.apply(repaired);
         repaired = com.retromod.shim.common.LegacyBreathingOverrideAdapter.apply(repaired);
+        // NeoForge 26.4 repairs to classes that extend or implement a changed NeoForge type, only where their shim turned them on.
+        repaired = com.retromod.shim.neoforge.LegacyNeoForge264Adapters.apply(repaired, postProcessFlags::contains);
         // A mod's own chunk generator gets the steps the host calls: 26.3's terrain step, or the 1.21 noise step.
         repaired = com.retromod.shim.common.LegacyChunkGeneratorAdapter.apply(repaired);
         // Only on a host whose playerWillDestroy returns the block state, so a 1.20.1 host keeps the void form.
@@ -7512,7 +7536,9 @@ public class RetromodTransformer implements ClassFileTransformer {
         Map.entry("net/minecraft/world/entity/InterpolationHandler", "26.3"),
         Map.entry("net/minecraft/gametest/framework/TestFunctionLoader", "26.3"),
         Map.entry("net/minecraft/data/worldgen/Carvers", "26.3"),
-        Map.entry("net/minecraft/core/RegistrySetBuilder$RegistryStub", "26.3")
+        Map.entry("net/minecraft/core/RegistrySetBuilder$RegistryStub", "26.3"),
+        // 26.4 kept the class as StandardLookControl (javap on the 26.3 and 26.4 client jars).
+        Map.entry("net/minecraft/world/entity/ai/control/LookControl", "26.4")
     );
 
     /**
@@ -9006,8 +9032,15 @@ public class RetromodTransformer implements ClassFileTransformer {
             if (target.devirtualize()) return null;
             // A static helper may take Object where the old method took a game type. The
             // metafactory widens a parameter, it only never narrows one, so that reference holds.
+            // It also casts an Object result back to the old reference type, as the direct call does.
             boolean widened = !instance && widensToObject(oldArgs, newArgs)
-                    && Type.getReturnType(h.getDesc()).equals(Type.getReturnType(target.desc()));
+                    && returnsSameOrObject(Type.getReturnType(h.getDesc()), Type.getReturnType(target.desc()));
+            // A parameter widened to a supertype, as 26.4 widened HolderLookup.Provider to HolderGetter.Provider,
+            // still takes every argument the old one did, so a reference such as BlockEntity::getUpdateTag holds.
+            if (!widened) {
+                widened = widensToSupertypes(oldArgs, newArgs)
+                        && Type.getReturnType(h.getDesc()).equals(Type.getReturnType(target.desc()));
+            }
             if (!Arrays.equals(oldArgs, newArgs) && !widened) return null;
             boolean targetIsInterface = !classShimTargets.contains(target.owner())
                     && (interfaceSyntheticTargets.contains(target.owner())
@@ -9019,6 +9052,19 @@ public class RetromodTransformer implements ClassFileTransformer {
                     target.desc(), targetIsInterface);
         }
 
+        /** Whether each parameter that differs is a class or interface the old parameter type provably inherits. */
+        private boolean widensToSupertypes(Type[] oldArgs, Type[] newArgs) {
+            if (oldArgs.length != newArgs.length) return false;
+            for (int i = 0; i < oldArgs.length; i++) {
+                if (oldArgs[i].equals(newArgs[i])) continue;
+                if (oldArgs[i].getSort() != Type.OBJECT || newArgs[i].getSort() != Type.OBJECT
+                        || !inheritsFrom(oldArgs[i].getInternalName(), newArgs[i].getInternalName())) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
         /** Whether each parameter that differs is a reference type the helper takes as Object. */
         private boolean widensToObject(Type[] oldArgs, Type[] newArgs) {
             if (oldArgs.length != newArgs.length) return false;
@@ -9028,6 +9074,12 @@ public class RetromodTransformer implements ClassFileTransformer {
                 if (!reference || !"java/lang/Object".equals(newArgs[i].getInternalName())) return false;
             }
             return true;
+        }
+
+        /** Whether the helper returns what the old method did, or Object where the old method returned a reference. */
+        private static boolean returnsSameOrObject(Type oldReturn, Type newReturn) {
+            if (oldReturn.equals(newReturn)) return true;
+            return isReferenceType(oldReturn) && newReturn.equals(Type.getType(Object.class));
         }
 
         /**
@@ -9806,7 +9858,7 @@ public class RetromodTransformer implements ClassFileTransformer {
             // Field state moved somewhere the receiver can't reach (26.2 Options.hideGui ->
             // Hud.isHidden): opcode-aware static bridge consuming the receiver as an ignored arg.
             FieldStaticBridge bridge = fieldStaticBridges.get(key);
-            if (bridge != null && !staticBridgeTakesType(key, descriptor)) bridge = null;
+            if (bridge != null && (!staticBridgeTakesType(key, descriptor) || skipsStaticFieldBridge(key))) bridge = null;
             if (bridge == null && !inheritedFieldStaticBridges.isEmpty()
                     && (opcode == Opcodes.GETFIELD || opcode == Opcodes.PUTFIELD)) {
                 bridge = inheritedFieldStaticBridge(owner, name, descriptor);

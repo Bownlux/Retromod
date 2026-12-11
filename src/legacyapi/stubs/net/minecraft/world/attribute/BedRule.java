@@ -5,6 +5,7 @@ package net.minecraft.world.attribute;
 public final class BedRule {
     public Rule canSetSpawn() { throw new UnsupportedOperationException(); }
     public boolean destroyOnUse() { throw new UnsupportedOperationException(); }
+    public boolean canSleep(net.minecraft.world.level.Level level) { throw new UnsupportedOperationException(); }
 
     public enum Rule { ALWAYS, WHEN_DARK, NEVER }
 }

@@ -10,6 +10,7 @@ import com.retromod.loaderapi.LoaderApiTestSupport;
 import com.retromod.loaderapi.fabric.v26.net.FakeHost;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -25,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Old sleep callbacks that answer with an InteractionResult run on 26.x hosts, whose Fabric API wants an EventResult, with or without the loader API runtime. */
@@ -33,6 +35,8 @@ class SleepEventsBridgeTest {
     private static final String EVENTS = "net/fabricmc/fabric/api/entity/event/v1/EntitySleepEvents";
     private static final String ALLOW_BED = EVENTS + "$AllowBed";
     private static final String NEARBY_MONSTERS = EVENTS + "$AllowNearbyMonsters";
+    private static final String SLEEP_TIME = EVENTS + "$AllowSleepTime";
+    private static final String SLEEP_TIME_EVENTS = "com/retromod/legacyapi/fabric/entity/LegacySleepTimeEvents";
     private static final String EVENT = "net/fabricmc/fabric/api/event/Event";
     private static final String OLD_RESULT = "Lnet/minecraft/class_1269;";
     private static final String BED_DESC = "(Lnet/minecraft/class_1309;Lnet/minecraft/class_2338;Lnet/minecraft/class_2680;Z)"
@@ -77,7 +81,54 @@ class SleepEventsBridgeTest {
                         .getField(answer.getKey()).get(null));
                 assertEquals(answer.getValue(), hostBed(fake), answer.getKey() + " from an old bed lambda on " + host);
                 assertEquals(answer.getValue(), hostMonsters(fake), answer.getKey() + " from an old monster lambda on " + host);
+                assertEquals(answer.getValue(), rebuiltSleepTime(fake, type), answer.getKey() + " from an old sleep time lambda on " + host);
             }
+        }
+    }
+
+    @ParameterizedTest(name = "on {0}, runtime {1}")
+    @CsvSource({"26.1, false", "26.4, false", "26.4, true"})
+    @DisplayName("An old sleep time callback refuses sleep through the host's ALLOW_SLEEPING, and cannot allow what the bed rule refuses")
+    void oldSleepTimeCallbackRefusesThroughTheHost(String host, boolean runtimeOn) throws Exception {
+        Map<String, byte[]> mod = translate(host, runtimeOn);
+        assertTrue(mod.containsKey(SLEEP_TIME_EVENTS), "the rebuilt event ships on " + host);
+        try (FakeHost fake = FakeHost.start()) {
+            Class<?> type = Class.forName(MOD.replace('/', '.'), true, fake.defineMod(mod));
+            type.getMethod("registerLambdas").invoke(null);
+            Class<?> results = fake.type("net.minecraft.world.InteractionResult");
+            Object player = entity(fake, "net.minecraft.world.entity.player.Player");
+
+            type.getField("answer").set(null, results.getField("FAIL").get(null));
+            assertEquals("block.minecraft.bed.no_sleep", String.valueOf(sleepProblemMessage(fake, player)),
+                    "FAIL refuses with vanilla's sleep time message on " + host);
+            type.getField("answer").set(null, results.getField("PASS").get(null));
+            assertEquals(null, sleepProblemMessage(fake, player), "PASS leaves the decision to the bed rule");
+            // The bed rule refuses now; an old SUCCESS cannot change that, and the host keeps its own answer.
+            Object level = player.getClass().getMethod("level").invoke(player);
+            level.getClass().getField("sleepTime").setBoolean(level, false);
+            type.getField("answer").set(null, results.getField("SUCCESS").get(null));
+            assertEquals(null, sleepProblemMessage(fake, player), "SUCCESS adds no problem of its own");
+        }
+    }
+
+    @Test
+    @DisplayName("A sleep time callback is told what the bed block's own rule says, as a 26.3 straw bed has one, else the rule at the position")
+    void theBedBlocksOwnRuleDecides() throws Exception {
+        try (FakeHost fake = FakeHost.start()) {
+            Class<?> levelType = fake.type("net.minecraft.world.level.Level");
+            Method bedRule = fake.type(SLEEP_TIME_EVENTS.replace('/', '.')).getDeclaredMethod("bedRule", levelType,
+                    fake.type("net.minecraft.core.BlockPos"));
+            bedRule.setAccessible(true);
+            Object level = levelType.getConstructor().newInstance();
+            assertSame(levelType.getField("BED_RULE").get(null), bedRule.invoke(null, level, pos(fake)),
+                    "a block with no rule of its own, as every bed before 26.3, reads the rule at the position");
+
+            Class<?> ruleType = fake.type("net.minecraft.world.attribute.BedRule");
+            Object strawRule = ruleType.getConstructor().newInstance();
+            Object strawBed = fake.type("net.minecraft.world.level.block.AbstractBedBlock").getConstructor(String.class, ruleType)
+                    .newInstance("straw_bed", strawRule);
+            levelType.getField("block").set(level, strawBed);
+            assertSame(strawRule, bedRule.invoke(null, level, pos(fake)), "a 26.3 bed block's own rule wins");
         }
     }
 
@@ -113,6 +164,10 @@ class SleepEventsBridgeTest {
                 assertEquals(answer.getValue(), bed.getClass().getSimpleName(), answer.getKey() + " back from the bed call on " + host);
                 assertEquals(answer.getValue(), monsters.getClass().getSimpleName(),
                         answer.getKey() + " back from the monster call on " + host);
+                Object sleepTime = type.getMethod("callSleepTime", Object.class, Object.class, boolean.class)
+                        .invoke(null, entity(fake, "net.minecraft.world.entity.player.Player"), pos(fake), true);
+                assertEquals(answer.getValue(), sleepTime.getClass().getSimpleName(),
+                        answer.getKey() + " back from the sleep time call on " + host);
             }
         }
     }
@@ -160,6 +215,26 @@ class SleepEventsBridgeTest {
         return allow.invoke(invoker, entity(fake, "net.minecraft.world.entity.player.Player"), pos(fake), false).toString();
     }
 
+    /** The answer of the rebuilt ALLOW_SLEEP_TIME the mod's copy holds, since 26.x Fabric API has no such event. */
+    private static String rebuiltSleepTime(FakeHost fake, Class<?> mod) throws Exception {
+        Object holder = Class.forName(SLEEP_TIME_EVENTS.replace('/', '.'), true, mod.getClassLoader())
+                .getField("ALLOW_SLEEP_TIME").get(null);
+        Object invoker = holder.getClass().getMethod("invoker").invoke(holder);
+        Class<?> callback = fake.type(SLEEP_TIME.replace('/', '.'));
+        Method allow = callback.getMethod("allowSleepTime", fake.type("net.minecraft.world.entity.player.Player"),
+                fake.type("net.minecraft.core.BlockPos"), boolean.class);
+        return allow.invoke(invoker, entity(fake, "net.minecraft.world.entity.player.Player"), pos(fake), false).toString();
+    }
+
+    /** The message of the problem the host's ALLOW_SLEEPING names for a sleep attempt, or null when it names none. */
+    private static Object sleepProblemMessage(FakeHost fake, Object player) throws Exception {
+        Object invoker = invoker(fake, "ALLOW_SLEEPING");
+        Method allow = fake.type(EVENTS.replace('/', '.') + "$AllowSleeping").getMethod("allowSleep",
+                fake.type("net.minecraft.world.entity.player.Player"), fake.type("net.minecraft.core.BlockPos"));
+        Object problem = allow.invoke(invoker, player, pos(fake));
+        return problem == null ? null : problem.getClass().getMethod("message").invoke(problem);
+    }
+
     private static Object invoker(FakeHost fake, String event) throws Exception {
         Object holder = fake.type(EVENTS.replace('/', '.')).getField(event).get(null);
         return holder.getClass().getMethod("invoker").invoke(holder);
@@ -185,6 +260,7 @@ class SleepEventsBridgeTest {
         mv.visitCode();
         registerLambda(mv, "ALLOW_BED", ALLOW_BED, "allowBed", BED_DESC, "bed");
         registerLambda(mv, "ALLOW_NEARBY_MONSTERS", NEARBY_MONSTERS, "allowNearbyMonsters", MONSTER_DESC, "monsters");
+        registerLambda(mv, "ALLOW_SLEEP_TIME", SLEEP_TIME, "allowSleepTime", MONSTER_DESC, "sleepTime");
         mv.visitInsn(Opcodes.RETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();
@@ -200,7 +276,7 @@ class SleepEventsBridgeTest {
         mv.visitMaxs(0, 0);
         mv.visitEnd();
 
-        for (String lambda : new String[]{"bed", "monsters"}) {
+        for (String lambda : new String[]{"bed", "monsters", "sleepTime"}) {
             String desc = lambda.equals("bed") ? BED_DESC : MONSTER_DESC;
             mv = cw.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_SYNTHETIC, "lambda$" + lambda, desc, null, null);
             mv.visitCode();
@@ -212,6 +288,7 @@ class SleepEventsBridgeTest {
 
         invokerCall(cw, "callBed", "ALLOW_BED", ALLOW_BED, "allowBed", BED_DESC);
         invokerCall(cw, "callMonsters", "ALLOW_NEARBY_MONSTERS", NEARBY_MONSTERS, "allowNearbyMonsters", MONSTER_DESC);
+        invokerCall(cw, "callSleepTime", "ALLOW_SLEEP_TIME", SLEEP_TIME, "allowSleepTime", MONSTER_DESC);
         cw.visitEnd();
         return cw.toByteArray();
     }

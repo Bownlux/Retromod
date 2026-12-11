@@ -5,6 +5,7 @@ import net.minecraft.core.DefaultedRegistry;
 import net.minecraft.world.level.block.Block;
 
 public class BuiltInRegistries {
+    public static final net.minecraft.core.Registry<net.minecraft.commands.arguments.SerializableArgument.Type<?>> COMMAND_ARGUMENT_TYPE = null;
     public static final DefaultedRegistry<net.minecraft.world.entity.npc.villager.VillagerType> VILLAGER_TYPE = null;
     public static final DefaultedRegistry<net.minecraft.world.entity.npc.villager.VillagerProfession> VILLAGER_PROFESSION = null;
     public static final DefaultedRegistry<Block> BLOCK = null;
@@ -19,4 +20,6 @@ public class BuiltInRegistries {
     public static final net.minecraft.core.Registry<net.minecraft.world.level.block.entity.BlockEntityType<?>> BLOCK_ENTITY_TYPE = null;
     public static final net.minecraft.core.DefaultedRegistry<net.minecraft.world.level.material.Fluid> FLUID = null;
     public static final net.minecraft.core.Registry<? extends net.minecraft.core.Registry<?>> REGISTRY = null;
+    public static final net.minecraft.core.Registry<net.minecraft.core.particles.ParticleType<?>> PARTICLE_TYPE = null;
+    public static final net.minecraft.core.Registry<net.minecraft.world.inventory.MenuType<?>> MENU = null;
 }

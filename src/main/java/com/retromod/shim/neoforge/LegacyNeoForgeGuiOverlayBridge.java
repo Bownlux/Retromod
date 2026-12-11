@@ -45,6 +45,7 @@ public final class LegacyNeoForgeGuiOverlayBridge {
     static final List<String> REBUILT = List.of("IGuiOverlay", "NamedGuiOverlay", "VanillaGuiOverlay", "ForgeGui", "GuiOverlayManager");
 
     private static final String IDENTIFIER = "Lnet/minecraft/resources/Identifier;";
+    private static final String EXTRACTOR = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;";
     private static final String OLD_LOCATION = "Lnet/minecraft/resources/ResourceLocation;";
     private static final String STRING = "Ljava/lang/String;";
     private static final String LEGACY_LOG = LegacyLog.class.getName().replace('.', '/');
@@ -106,16 +107,17 @@ public final class LegacyNeoForgeGuiOverlayBridge {
     }
 
     /**
-     * Whether the host's layer registration takes an Identifier and a GuiLayer that draws into a GuiGraphicsExtractor.
-     * NeoForge 1.21.11 has the same registration with a GuiGraphics layer, which the rebuilt classes do not draw into.
-     * Unreadable, a host from 26.1 has it.
+     * Whether the host's layer registration takes an Identifier and a GuiLayer that draws into a GuiGraphicsExtractor,
+     * with the delta tracker (26.1 to 26.3) or without it (26.4). NeoForge 1.21.11 has the same registration with a
+     * GuiGraphics layer, which the rebuilt classes do not draw into. Unreadable, a host from 26.1 has it.
      */
     static boolean hostHasLayers(ClassNode register, ClassNode guiLayer) {
         if (register == null || guiLayer == null) {
             return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "26.1") >= 0;
         }
         return declares(register, "registerAbove", "(" + IDENTIFIER + IDENTIFIER + "L" + GUI_LAYER + ";)V")
-                && declares(guiLayer, "render", "(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V");
+                && (declares(guiLayer, "render", "(" + EXTRACTOR + "Lnet/minecraft/client/DeltaTracker;)V")
+                        || declares(guiLayer, "render", "(" + EXTRACTOR + ")V"));
     }
 
     private static boolean declares(ClassNode owner, String name, String desc) {

@@ -366,6 +366,8 @@ public final class LegacySmallCallsBridge {
         for (String[] candidate : candidates) {
             if (!lacks(screen, candidate[0], candidate[1])) return candidate;
         }
+        // 26.4 dropped the mouse and tick; LegacyGuiExtract264Adapter turns the 26.3 form into the host's afterwards.
+        if (!lacks(screen, candidates[0][0], "(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V")) return candidates[0];
         return null;
     }
 

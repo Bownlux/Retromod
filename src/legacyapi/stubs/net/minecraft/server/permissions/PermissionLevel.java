@@ -2,7 +2,7 @@
 package net.minecraft.server.permissions;
 
 public enum PermissionLevel {
-    ALL;
+    ALL, GAMEMASTERS;
     public static PermissionLevel byId(int id) { throw new UnsupportedOperationException(); }
     public int id() { throw new UnsupportedOperationException(); }
 }

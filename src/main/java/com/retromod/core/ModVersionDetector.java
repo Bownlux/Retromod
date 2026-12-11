@@ -513,7 +513,16 @@ public class ModVersionDetector {
             mcVersion = inferMcVersionFromModVersion(modVersion);
         }
         if (mcVersion == null) {
-            mcVersion = inferMcVersionFromManifest(jar);
+            mcVersion = inferMcVersionFromManifest(jar, false);
+        }
+        if (mcVersion == null) {
+            // A 26.x NeoForge range names the Minecraft version in its leading numbers, so it beats a guess
+            // from the manifest's Implementation-Version, which is the mod's own: Jade 26.3.5 for 26.3
+            // declares only [26.3-beta, ).
+            mcVersion = unprefixedNeoForgeRange(tomlContent);
+        }
+        if (mcVersion == null) {
+            mcVersion = inferMcVersionFromManifest(jar, true);
         }
         if (mcVersion == null) {
             mcVersion = inferMcVersionFromNeoForgeRange(tomlContent);
@@ -745,12 +754,17 @@ public class ModVersionDetector {
         return null;
     }
 
-    /** On a 26.x host, a 1.x-line NeoForge bound without its qualifier; otherwise the bound as is. */
+    /** A NeoForge bound without its qualifier where that is safe: a 26.x one always, a 1.x-line one on a 26.x host. */
     private static String withoutPreReleaseOnUnprefixedHost(String bound) {
         int qualifier = qualifierStart(bound);
-        if (qualifier <= 0 || !hostIsUnprefixed()) return bound;
+        if (qualifier <= 0) return bound;
         String digits = bound.substring(0, qualifier);
         int major = parseVersionComponent(digits.split("\\.", 2)[0]);
+        // 26.x builds are betas too, and Jade for 26.3 declares only [26.3-beta, ). Their leading
+        // numbers are the Minecraft version, so the qualifier cannot mislead; kept, it left the
+        // bound unreadable and the mod's own version was taken for the Minecraft one.
+        if (major >= FIRST_UNPREFIXED_MC_MAJOR && major < FORGE_NUMBERING_FLOOR) return digits;
+        if (!hostIsUnprefixed()) return bound;
         // NeoForge's 20.x and 21.0 builds were betas, so a 1.21 library such as Cloth Config
         // declares only [21.0.110-beta,). No jar from that line runs as it is on 26.x. On a 1.x
         // host the bound can belong to a jar that runs there: EMI for 1.21.1 declares only
@@ -857,6 +871,18 @@ public class ModVersionDetector {
      * before this fallback existed.
      */
     private String inferMcVersionFromManifest(JarFile jar) {
+        return inferMcVersionFromManifest(jar, true);
+    }
+
+    /** The NeoForge range's Minecraft version when it is a 26.x one, else null. */
+    private String unprefixedNeoForgeRange(String tomlContent) {
+        String version = inferMcVersionFromNeoForgeRange(tomlContent);
+        if (version == null) return null;
+        return RetromodVersion.compareMcVersions(version, String.valueOf(FIRST_UNPREFIXED_MC_MAJOR)) >= 0 ? version : null;
+    }
+
+    /** The manifest's Build-On-Minecraft, or with {@code guess} a version leading its Implementation-Version. */
+    private String inferMcVersionFromManifest(JarFile jar, boolean guess) {
         JarEntry manifestEntry = jar.getJarEntry(JarFile.MANIFEST_NAME);
         if (manifestEntry == null) {
             return null;
@@ -879,7 +905,7 @@ public class ModVersionDetector {
                     + "metadata has no minecraft dependency", builtOn.trim());
             return builtOn.trim();
         }
-        String inferred = leadingMcVersion(implementationVersion);
+        String inferred = guess ? leadingMcVersion(implementationVersion) : null;
         if (inferred != null) {
             LOGGER.debug(RetromodLog.DETAIL, "Inferred Minecraft {} from the jar manifest's Implementation-Version "
                     + "because its metadata has no minecraft dependency", inferred);
@@ -1082,7 +1108,7 @@ public class ModVersionDetector {
         // The bound is a mod's own text. Everything downstream treats it as a version: it is
         // compared, logged, written into the AOT metadata, and pattern matched. An unbounded bound
         // made those consumers the slow part, so refuse anything that is not shaped like a version.
-        String lower = parts.length > 0 && isVersionLike(parts[0]) ? parts[0] : null;
+        String lower = parts.length > 0 && isVersionLike(parts[0]) ? withoutPrereleaseMarker(parts[0]) : null;
 
         String host = RetromodVersion.TARGET_MC_VERSION;
         if (host != null && lower != null && parts.length >= 2 && !parts[1].isEmpty()) {
@@ -1104,6 +1130,14 @@ public class ModVersionDetector {
             }
         }
         return lower;
+    }
+
+    // A trailing hyphen ("[26.3-,26.4)") only admits pre-releases, as in Fabric ranges (#281). Kept, it hid the
+    // version from the shim chain, so a mod built for 26.3 reached a 26.4 host with no 26.3 to 26.4 repairs.
+    private static String withoutPrereleaseMarker(String bound) {
+        int end = bound.length();
+        while (end > 0 && bound.charAt(end - 1) == '-') end--;
+        return end == 0 ? null : bound.substring(0, end);
     }
 
     private Map<String, String> parseSimpleToml(BufferedReader reader) throws IOException {

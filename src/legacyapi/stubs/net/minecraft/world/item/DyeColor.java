@@ -3,6 +3,7 @@ package net.minecraft.world.item;
 
 // An enum on the host; only its type matters to rebuilt code.
 public final class DyeColor {
+    public static final DyeColor WHITE = null;
     private DyeColor() {}
     public static DyeColor[] values() { throw new UnsupportedOperationException(); }
 }

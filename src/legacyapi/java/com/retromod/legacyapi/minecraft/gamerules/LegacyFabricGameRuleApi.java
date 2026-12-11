@@ -5,6 +5,8 @@
 package com.retromod.legacyapi.minecraft.gamerules;
 
 import java.util.function.BiConsumer;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.gamerules.GameRule;
 import net.minecraft.world.level.gamerules.GameRuleCategory;
 
@@ -16,6 +18,12 @@ public final class LegacyFabricGameRuleApi {
     /** Old {@code GameRuleRegistry.register(name, category, type)}. */
     public static GameRule<?> register(String name, GameRuleCategory category, LegacyGameRuleType type) {
         return LegacyGameRules.register(name, category, type);
+    }
+
+    /** Old {@code GameRuleRegistry.hasRegistration(name)}: whether a rule, vanilla or a mod's, holds the id the name maps to. */
+    public static boolean hasRegistration(String name) {
+        Identifier id = Identifier.tryParse(LegacyGameRules.id(name));
+        return id != null && BuiltInRegistries.GAME_RULE.containsKey(id);
     }
 
     // The old GameRuleFactory forms. A missing minimum or maximum is the int range's end.

@@ -62,6 +62,14 @@ final class HostGui {
             "(" + ID_DESC + "Ljava/util/function/Function;)V");
     static final Member HUD_EXTRACT = Member.virtual(HUD_ELEMENT, "extractRenderState",
             "(L" + GRAPHICS + ";L" + DELTA_TRACKER + ";)V");
+    // 26.4 splits a HUD element's draw into update(DeltaTracker) and extractRenderState(graphics).
+    static final Member HUD_EXTRACT_264 = Member.virtual(HUD_ELEMENT, "extractRenderState", "(L" + GRAPHICS + ";)V");
+    static final Member HUD_UPDATE = Member.virtual(HUD_ELEMENT, "update", "(L" + DELTA_TRACKER + ";)V");
+    // 26.4 graphics carry the frame's mouse position and timing, which older hosts passed as arguments.
+    static final Member GRAPHICS_DELTA_TRACKER = Member.virtual(GRAPHICS, "deltaTracker", "()L" + DELTA_TRACKER + ";");
+    static final Member GRAPHICS_MOUSE_X = Member.virtual(GRAPHICS, "mouseX", "()I");
+    static final Member GRAPHICS_MOUSE_Y = Member.virtual(GRAPHICS, "mouseY", "()I");
+    static final Member GRAPHICS_PARTIAL_TICKS = Member.virtual(GRAPHICS, "partialTicks", "()F");
     static final Member TOOLTIP_FOUR_ARGS = Member.virtual(TOOLTIP_CALLBACK, "getTooltip",
             "(Lnet/minecraft/world/item/ItemStack;L" + TOOLTIP_CONTEXT
                     + ";Lnet/minecraft/world/item/TooltipFlag;Ljava/util/List;)V");
@@ -101,6 +109,13 @@ final class HostGui {
     static final List<Member> DEBUG_REGISTRY_PATH = List.of(DEBUG_ENTRY_REGISTRY, REGISTER_BY_ID,
             DEBUG_GROUP_TITLELESS, DEBUG_GROUP_COLUMN, DEBUG_GROUP_BUILD, DEBUG_COLUMN_LEFT, DEBUG_COLUMN_RIGHT,
             DEBUG_ADD_TO_GROUP);
+
+    /** Members only 26.4 and newer have; the helpers call them there and use the older shape before it. */
+    static final Set<Member> FROM_264 = Set.of(HUD_EXTRACT_264, HUD_UPDATE, GRAPHICS_DELTA_TRACKER,
+            GRAPHICS_MOUSE_X, GRAPHICS_MOUSE_Y, GRAPHICS_PARTIAL_TICKS);
+
+    /** Members 26.4 removed; the helpers call them on 26.1 to 26.3 only. */
+    static final Set<Member> BEFORE_264 = Set.of(HUD_EXTRACT);
 
     private static final Set<String> REPORTED = ConcurrentHashMap.newKeySet();
 
@@ -159,6 +174,32 @@ final class HostGui {
         });
         call(HostLink.require(REGISTER_LISTENER), call(event.get()), listener);
         return true;
+    }
+
+    /** Whether a call on a host {@code HudElement} proxy is its draw in this host's shape. */
+    static boolean isHudExtract(Method method, Object[] args) {
+        // The draw takes graphics and delta tracker before 26.4, and graphics alone from 26.4.
+        return method.getName().equals("extractRenderState") && args != null
+                && (args.length == 2 || args.length == 1);
+    }
+
+    /** The delta tracker of a HUD element draw: its second argument before 26.4, the graphics' own from 26.4. */
+    static Object hudDeltaTracker(Object[] args) {
+        if (args.length == 2) return args[1];
+        Optional<MethodHandle> read = HostLink.handle(GRAPHICS_DELTA_TRACKER);
+        return args[0] == null || read.isEmpty() ? null : call(read.get(), args[0]);
+    }
+
+    /** Draws a host HUD element; on 26.4 it is updated with the frame's delta tracker first, as the host does. */
+    static void extractHudElement(Object element, Object graphics, Object deltaTracker) {
+        Optional<MethodHandle> beforeSplit = HostLink.handle(HUD_EXTRACT);
+        if (beforeSplit.isPresent()) {
+            call(beforeSplit.get(), element, graphics, deltaTracker);
+            return;
+        }
+        Optional<MethodHandle> update = HostLink.handle(HUD_UPDATE);
+        if (deltaTracker != null && update.isPresent()) call(update.get(), element, deltaTracker);
+        call(HostLink.require(HUD_EXTRACT_264), element, graphics);
     }
 
     /** Calls a host member, rethrowing what it threw as an unchecked exception. */

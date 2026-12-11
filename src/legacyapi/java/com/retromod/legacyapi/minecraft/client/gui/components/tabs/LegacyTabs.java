@@ -4,6 +4,7 @@
  */
 package com.retromod.legacyapi.minecraft.client.gui.components.tabs;
 
+import net.minecraft.client.gui.components.tabs.GridLayoutTab;
 import net.minecraft.client.gui.components.tabs.MenuTabBar;
 import net.minecraft.client.gui.components.tabs.Tab;
 import net.minecraft.network.chat.Component;
@@ -35,6 +36,13 @@ public final class LegacyTabs {
         Component title = PENDING.get();
         PENDING.remove();
         if (title != null) TITLES.put(tab, title);
+    }
+
+    /** {@code new GridLayoutTab(title)}: 26.4's untitled tab, with the title kept for the tab bar to read. */
+    public static GridLayoutTab gridTab(Component title) {
+        GridLayoutTab tab = new GridLayoutTab();
+        if (title != null) TITLES.put(tab, title);
+        return tab;
     }
 
     /** The title an old tab was built with; the {@code getTabTitle()} Retromod adds to the tab returns it. */

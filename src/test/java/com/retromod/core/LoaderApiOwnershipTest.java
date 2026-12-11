@@ -243,6 +243,13 @@ class LoaderApiOwnershipTest {
         assertEquals("com/retromod/loaderapi/fabric/v26/screen/shared/LegacyHudRenderCallback",
                 transformer.getClassRedirects().get("net/fabricmc/fabric/api/client/rendering/v1/HudRenderCallback"),
                 when + ": HudRenderCallback must stay on the runtime's shared type");
+        // The bundled provider serves the old renderer registries v1 through batch V3; the 1.21.2
+        // shim sends both to embedded stand-ins on every order.
+        for (String registry : new String[]{"EntityRendererRegistry", "BlockEntityRendererRegistry"}) {
+            assertEquals("com/retromod/loaderapi/fabric/v26/render/LegacyRendererRegistriesV1",
+                    transformer.getClassRedirects().get("net/fabricmc/fabric/api/client/rendereregistry/v1/" + registry),
+                    when + ": rendereregistry/v1/" + registry + " must stay on the runtime's registries");
+        }
         var beforeRender = transformer.getMethodRedirects().get(new RetromodTransformer.MethodKey(
                 "net/fabricmc/fabric/api/client/screen/v1/ScreenEvents", "beforeRender",
                 "(Lnet/minecraft/client/gui/screens/Screen;)Lnet/fabricmc/fabric/api/event/Event;"));

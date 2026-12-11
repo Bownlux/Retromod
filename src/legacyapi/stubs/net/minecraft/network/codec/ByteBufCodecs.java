@@ -10,6 +10,9 @@ public interface ByteBufCodecs {
     static <B, V, C extends java.util.Collection<V>> StreamCodec.CodecOperation<B, V, C> collection(java.util.function.IntFunction<C> factory) {
         throw new UnsupportedOperationException();
     }
+    static <T> StreamCodec<ByteBuf, T> idMapper(java.util.function.IntFunction<T> byId, java.util.function.ToIntFunction<T> toId) {
+        throw new UnsupportedOperationException();
+    }
     static <B, L, R> StreamCodec<B, com.mojang.datafixers.util.Either<L, R>> either(StreamCodec<? super B, L> left,
             StreamCodec<? super B, R> right) { throw new UnsupportedOperationException(); }
 }

@@ -79,6 +79,16 @@ public final class LegacyBlockSetTypes {
         return type;
     }
 
+    /** Fabric API 26.3's {@code BlockSetTypeBuilder.build(id)}: 26.4 builds a nameless type, so the name is kept here. */
+    public static BlockSetType named(BlockSetType type, String name) {
+        return remember(type, name, null);
+    }
+
+    /** Fabric API 26.3's {@code BlockSetTypeBuilder.register(id)}: the named type joins the shared registry. */
+    public static BlockSetType register(BlockSetType type, String name) {
+        return register(named(type, name));
+    }
+
     /** {@code type.name()}: the name it was built or registered with, 26.3's name for a vanilla type, else its sound set's id. */
     public static String name(BlockSetType type) {
         Origin origin = originOf(type);

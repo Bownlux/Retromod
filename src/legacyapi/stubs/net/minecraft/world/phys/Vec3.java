@@ -2,6 +2,7 @@
 package net.minecraft.world.phys;
 
 public class Vec3 {
+    public static Vec3 atCenterOf(net.minecraft.core.Vec3i pos) { throw new UnsupportedOperationException(); }
     // Not constants: a field read must stay a field read in the rebuilt classes.
     public final double x;
     public final double y;

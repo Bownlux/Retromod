@@ -12,7 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
 import net.neoforged.fml.ModLoadingContext;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
@@ -146,24 +148,27 @@ public final class LegacyGuiLayers {
     }
 
     private static GuiLayer layer(Identifier id, IGuiOverlay overlay) {
-        return (graphics, delta) -> {
-            if (DISABLED.contains(id)) return;
-            ForgeGui gui = ForgeGui.cast(Minecraft.getInstance().gui);
-            try {
-                overlay.render(gui, graphics, delta.getGameTimeDeltaPartialTick(false), graphics.guiWidth(), graphics.guiHeight());
-            } catch (LinkageError missing) {
-                // Every frame would fail the same way, so the overlay is left out from now on.
-                DISABLED.add(id);
-                LegacyLog.warn("Retromod stopped drawing the HUD overlay " + id + ", which uses " + missing
-                        + ". The rest of the HUD and the mod keep running. Report this line with the mod and its version.");
-            } catch (RuntimeException failure) {
-                // Forge 1.20.1 logged a failing overlay and went on with the rest of the HUD.
-                LegacyLog.warnOnce("neoforge hud overlay " + id, "The HUD overlay " + id + " threw while drawing: " + failure
-                        + ". Retromod went on with the rest of the HUD");
-            } finally {
-                ForgeGui.pushHeights();
-            }
-        };
+        return new LegacyOverlayLayer(id, overlay);
+    }
+
+    /** Draws one old overlay for a layer, with the frame's partial tick the old overlay took. */
+    static void draw(Identifier id, IGuiOverlay overlay, GuiGraphicsExtractor graphics, DeltaTracker delta) {
+        if (DISABLED.contains(id)) return;
+        ForgeGui gui = ForgeGui.cast(Minecraft.getInstance().gui);
+        try {
+            overlay.render(gui, graphics, delta.getGameTimeDeltaPartialTick(false), graphics.guiWidth(), graphics.guiHeight());
+        } catch (LinkageError missing) {
+            // Every frame would fail the same way, so the overlay is left out from now on.
+            DISABLED.add(id);
+            LegacyLog.warn("Retromod stopped drawing the HUD overlay " + id + ", which uses " + missing
+                    + ". The rest of the HUD and the mod keep running. Report this line with the mod and its version.");
+        } catch (RuntimeException failure) {
+            // Forge 1.20.1 logged a failing overlay and went on with the rest of the HUD.
+            LegacyLog.warnOnce("neoforge hud overlay " + id, "The HUD overlay " + id + " threw while drawing: " + failure
+                    + ". Retromod went on with the rest of the HUD");
+        } finally {
+            ForgeGui.pushHeights();
+        }
     }
 
     private static Map<Identifier, Identifier> toLayer() {

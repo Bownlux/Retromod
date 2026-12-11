@@ -2,4 +2,5 @@
 package net.minecraft.world.level.levelgen.structure;
 
 public final class StructureStart {
+    public java.util.List<?> getPieces() { throw new UnsupportedOperationException(); }
 }

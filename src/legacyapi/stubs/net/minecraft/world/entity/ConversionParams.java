@@ -2,6 +2,7 @@
 package net.minecraft.world.entity;
 
 public final class ConversionParams {
+    public boolean keepEquipment() { throw new UnsupportedOperationException(); }
     public static ConversionParams single(Mob mob, boolean keepEquipment, boolean preserveCanPickUpLoot) { throw new UnsupportedOperationException(); }
 
     public interface AfterConversion<T extends Mob> {

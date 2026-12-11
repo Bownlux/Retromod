@@ -7,4 +7,6 @@ public final class FluidState {
     public Fluid getType() { throw new UnsupportedOperationException(); }
     public net.minecraft.world.level.block.state.BlockState createLegacyBlock() { throw new UnsupportedOperationException(); }
     public boolean isEmpty() { throw new UnsupportedOperationException(); }
+    // 26.4's falling flag, which replaced the FALLING property.
+    public boolean isFalling() { throw new UnsupportedOperationException(); }
 }

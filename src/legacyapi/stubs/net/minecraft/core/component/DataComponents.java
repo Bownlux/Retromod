@@ -5,6 +5,8 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.component.CustomData;
 
 public final class DataComponents {
+    // 26.4's per-item dispense behaviors.
+    public static final DataComponentType<net.minecraft.core.Holder<java.util.List<net.minecraft.core.dispenser.DispenseBehavior>>> DISPENSE_BEHAVIOR = null;
     public static final DataComponentType<PotionContents> POTION_CONTENTS = null;
     public static final DataComponentType<CustomData> CUSTOM_DATA = null;
     public static final DataComponentType<net.minecraft.resources.Identifier> ITEM_MODEL = null;

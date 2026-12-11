@@ -24,6 +24,7 @@ public final class Mc26_3To26_4CoreMoves {
         // Retromod's own rebuilt classes are compiled against 26.3's members, so they take these repairs too.
         t.registerAlsoForHostCode(() -> registerAll(t));
         t.registerHostCodeAdapter(LegacyGuiExtract264Adapter.FLAG, LegacyGuiExtract264Adapter::apply);
+        LegacyCommands264.register(t);
     }
 
     private static void registerAll(RetromodTransformer t) {
@@ -45,16 +46,21 @@ public final class Mc26_3To26_4CoreMoves {
         LegacyTabTitle264Adapter.register(t);
         registerHoveredSlot(t);
         LegacyHostMembers264.register(t);
+        LegacyOldGui264.register(t);
+        LegacyRenderPipelines264.register(t);
+        LegacyWorldContent264.register(t);
+        LegacyRenderLowLevel264.register(t);
     }
 
-    // The hovered slot became a protected widget getter; reads of the old field go through the rebuilt reader.
+    // The hovered slot became a protected widget getter; the old field goes through the rebuilt reader, and a screen
+    // that works out its own hovered slot writes it there.
     private static void registerHoveredSlot(RetromodTransformer t) {
         String hovered = RebuiltApiClasses.ROOT + "minecraft/client/gui/screens/inventory/LegacyHoveredSlot";
         RebuiltApiClasses.registerTree(t, hovered);
         String screen = "net/minecraft/client/gui/screens/inventory/AbstractContainerScreen";
         String slot = "Lnet/minecraft/world/inventory/Slot;";
         t.registerTypedFieldStaticBridge(screen, "hoveredSlot", slot, hovered, "hoveredSlot", "(L" + screen + ";)" + slot,
-                null, null);
+                "setHoveredSlot", "(L" + screen + ";" + slot + ")V");
     }
 
     // DyeColor lost its color getters; 26.4 keeps the same values in tables keyed by dye.
@@ -120,8 +126,9 @@ public final class Mc26_3To26_4CoreMoves {
                 {rebuilt + "LegacyAbstractTexture", rebuilt + "LegacyReloadableTexture"}}) {
             String oldAbstract = "L" + names[0] + ";";
             String oldReloadable = "L" + names[1] + ";";
+            // Object, because the texture can be a TextureAtlas, which 26.4 made no texture.
             t.registerMethodRedirect(manager, "register", "(" + id + oldAbstract + ")V", textures, "register",
-                    "(" + lManager + id + abstractTexture + ")V", true);
+                    "(" + lManager + id + "Ljava/lang/Object;)V", true);
             t.registerMethodRedirect(manager, "getTexture", "(" + id + ")" + oldAbstract, textures, "getTexture",
                     "(" + lManager + id + ")" + abstractTexture, true);
             t.registerMethodRedirect(manager, "registerAndLoad", "(" + id + oldReloadable + ")V", textures, "registerAndLoad",

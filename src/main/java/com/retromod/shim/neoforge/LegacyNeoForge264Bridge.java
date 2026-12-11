@@ -5,6 +5,7 @@
 package com.retromod.shim.neoforge;
 
 import com.retromod.core.RetromodTransformer;
+import com.retromod.shim.common.RebuiltApiClasses;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 
@@ -16,6 +17,9 @@ public final class LegacyNeoForge264Bridge {
     static final String DEFERRED_HOLDER = "net/neoforged/neoforge/registries/DeferredHolder";
     static final String DEFERRED_REGISTER = "net/neoforged/neoforge/registries/DeferredRegister";
     static final String HELPER = "com/retromod/generated/LegacyDeferredRegistries264";
+    static final String DEFERRED_SOUND_TYPE = RebuiltApiClasses.ROOT + "neoforge/common/util/LegacyDeferredSoundType";
+    static final String MADE_REGISTRIES = RebuiltApiClasses.ROOT + "neoforge/registries/LegacyMadeRegistries";
+    static final String COMMAND_RESULTS = RebuiltApiClasses.ROOT + "neoforge/event/LegacyCommandEventResults";
     private static final String KEY = "net/minecraft/resources/ResourceKey";
     private static final String ID = "net/minecraft/resources/Identifier";
     private static final String L_KEY = "L" + KEY + ";";
@@ -46,6 +50,48 @@ public final class LegacyNeoForge264Bridge {
             t.registerClassRedirect("net/neoforged/fml/VersionChecker" + suffix,
                     "net/neoforged/neoforge/common/VersionChecker" + suffix);
         }
+        registerGameData(t);
+        // A register's own registry is built by the rebuilt makeRegistry and added when NeoForge collects new ones.
+        RebuiltApiClasses.registerTree(t, MADE_REGISTRIES);
+        t.registerMethodRedirect(DEFERRED_REGISTER, "makeRegistry", "(Ljava/util/function/Consumer;)Lnet/minecraft/core/Registry;",
+                MADE_REGISTRIES, "makeRegistry", "(" + L_REGISTER + "Ljava/util/function/Consumer;)Lnet/minecraft/core/Registry;", true);
+        // 26.4 removed the deferred sound type with SoundType; it is rebuilt on Retromod's SoundType.
+        RebuiltApiClasses.registerTree(t, DEFERRED_SOUND_TYPE);
+        t.registerClassRedirect("net/neoforged/neoforge/common/util/DeferredSoundType", DEFERRED_SOUND_TYPE);
+        t.registerClassRedirect("net/minecraftforge/common/util/ForgeSoundType", DEFERRED_SOUND_TYPE);
+        registerCommandResults(t);
+        // A resource handler slot names its screen section on 26.4, as a vanilla slot does; an old one is a container slot.
+        String section = "net/minecraft/world/inventory/Slot$Section";
+        String handlerSlot = "Lnet/neoforged/neoforge/transfer/ResourceHandler;Lnet/neoforged/neoforge/transfer/IndexModifier;III";
+        t.registerSuperConstructorRedirect("net/neoforged/neoforge/transfer/item/ResourceHandlerSlot", "(" + handlerSlot + ")V",
+                "(" + handlerSlot + "L" + section + ";)V", section, "CONTAINER", "L" + section + ";");
+    }
+
+    // The command event carries 26.4's parsed command, so old listeners read a view of it and cannot replace it.
+    private static void registerCommandResults(RetromodTransformer t) {
+        RebuiltApiClasses.registerTree(t, COMMAND_RESULTS);
+        String results = "Lcom/mojang/brigadier/ParseResults;";
+        for (String event : new String[] {"net/neoforged/neoforge/event/CommandEvent", "net/minecraftforge/event/CommandEvent"}) {
+            String neoEvent = "Lnet/neoforged/neoforge/event/CommandEvent;";
+            t.registerMethodRedirect(event, "getParseResults", "()" + results, COMMAND_RESULTS, "getParseResults",
+                    "(" + neoEvent + ")" + results, true);
+            t.registerMethodRedirect(event, "setParseResults", "(" + results + ")V", COMMAND_RESULTS, "setParseResults",
+                    "(" + neoEvent + results + ")V", true);
+        }
+    }
+
+    // GameData's static lookups moved to RegistryManager with the same shapes, and its vanilla snapshot was renamed.
+    private static void registerGameData(RetromodTransformer t) {
+        String gameData = "net/neoforged/neoforge/registries/GameData";
+        String manager = "net/neoforged/neoforge/registries/RegistryManager";
+        String[][] lookups = {
+            {"getBlockItemMap", "()Ljava/util/Map;"},
+            {"getBlockStateIDMap", "()Lnet/minecraft/core/IdMapper;"},
+            {"getBlockStatePointOfInterestTypeMap", "()Ljava/util/Map;"},
+            {"getFlowerPotBlockTable", "()Lcom/google/common/collect/Table;"},
+        };
+        for (String[] lookup : lookups) t.registerMethodRedirect(gameData, lookup[0], lookup[1], manager, lookup[0], lookup[1]);
+        t.registerMethodRedirect(gameData, "vanillaSnapshot", "()V", manager, "takeVanillaSnapshot", "()V");
     }
 
     /** The removed single-key and by-name factories, rebuilt on the two-key ones. */

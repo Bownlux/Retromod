@@ -101,9 +101,9 @@ class LegacyTransferApiTest {
 
     // Rebuilt NeoForge classes that other bridges register: the event members, the loot modifier base,
     // the item renderer installer, the old config type and mod file lookups, the two-way payload handler,
-    // the old brewing registration event, and Forge's custom ingredients.
+    // the old brewing registration event, Forge's custom ingredients, and the 26.4 fluid type rebuild.
     private static final List<String> OTHER_BRIDGES = List.of("event/", "common/", "client/", "fml/", "network/", "brewing/", "registries/",
-            "crafting/");
+            "crafting/", "fluids/LegacyF");
 
     /** The rebuilt transfer classes the build copied next to Retromod's own. */
     private static Set<String> builtClasses() throws Exception {

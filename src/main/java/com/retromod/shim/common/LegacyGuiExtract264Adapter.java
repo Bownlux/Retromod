@@ -11,6 +11,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
@@ -53,13 +54,29 @@ public final class LegacyGuiExtract264Adapter {
     }
 
     // No 26.4 class keeps any of these names with its old arguments, so an old call on a vanilla owner is always stale.
-    static final Map<String, Shape> OLD = Map.of(
-            "extractRenderState", Shape.MOUSE_AND_TICK,
-            "extractWidgetRenderState", Shape.MOUSE_AND_TICK,
-            "extractBackground", Shape.MOUSE_AND_TICK,
-            "extractRenderStateWithTooltipAndSubtitles", Shape.MOUSE_AND_TICK,
-            "extractTooltipForNextRenderPass", Shape.MOUSE,
-            "extractPanorama", Shape.TICK);
+    // Each 26.3 class that declared one declares or inherits the extractor-only form on 26.4.
+    static final Map<String, Shape> OLD = Map.ofEntries(
+            Map.entry("extractRenderState", Shape.MOUSE_AND_TICK),
+            Map.entry("extractWidgetRenderState", Shape.MOUSE_AND_TICK),
+            Map.entry("extractBackground", Shape.MOUSE_AND_TICK),
+            Map.entry("extractRenderStateWithTooltipAndSubtitles", Shape.MOUSE_AND_TICK),
+            Map.entry("extractTooltipForNextRenderPass", Shape.MOUSE),
+            Map.entry("extractPanorama", Shape.TICK),
+            // Button and container screen parts an old widget or screen overrides and calls as super.
+            Map.entry("extractContents", Shape.MOUSE_AND_TICK),
+            Map.entry("extractListItems", Shape.MOUSE_AND_TICK),
+            Map.entry("extractLabels", Shape.MOUSE),
+            Map.entry("extractSlots", Shape.MOUSE),
+            Map.entry("extractCarriedItem", Shape.MOUSE));
+
+    private static final String GUI_PACKAGE = "net/minecraft/client/gui/";
+    private static final String COMMAND_SUGGESTIONS = GUI_PACKAGE + "components/CommandSuggestions";
+    // The 26.3 classes whose extractRenderState(graphics, x, y) 26.4 cut to the extractor, read from both jars.
+    private static final java.util.Set<String> MOUSE_DROPPED = java.util.Set.of(COMMAND_SUGGESTIONS,
+            COMMAND_SUGGESTIONS + "$SuggestionsList", GUI_PACKAGE + "screens/inventory/EffectsInInventory");
+    private static final String CONTAINER_SCREENS = GUI_PACKAGE + "screens/inventory/";
+    private static final String SLOTS = "extractSlots";
+    private static final String POSE = "org/joml/Matrix3x2fStack";
 
     private LegacyGuiExtract264Adapter() {}
 
@@ -70,16 +87,16 @@ public final class LegacyGuiExtract264Adapter {
 
     /** Returns the original bytes when the class has no old render method or call, or when rewriting fails. */
     public static byte[] apply(byte[] classBytes) {
-        if (classBytes == null || !new String(classBytes, StandardCharsets.ISO_8859_1).contains(G)) {
-            return classBytes;
-        }
+        String text = classBytes == null ? "" : new String(classBytes, StandardCharsets.ISO_8859_1);
+        if (!text.contains(G)) return classBytes;
         try {
             ClassReader reader = new ClassReader(classBytes);
             ClassNode node = new ClassNode();
             reader.accept(node, 0);
             Function<String, byte[]> jarClasses = RetromodTransformer::readCurrentJarClassForAdapter;
-            int changes = rewriteCalls(node, jarClasses);
-            changes += addBridges(node);
+            boolean container = text.contains(SLOTS) && isContainerScreen(node, jarClasses);
+            int changes = rewriteCalls(node, jarClasses, container);
+            changes += addBridges(node, container);
             if (changes == 0) return classBytes;
             SafeClassWriter writer = new SafeClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
             node.accept(writer);
@@ -92,14 +109,19 @@ public final class LegacyGuiExtract264Adapter {
     }
 
     // A call to an old render method that ends at a vanilla class drops the arguments 26.4 no longer takes.
-    private static int rewriteCalls(ClassNode node, Function<String, byte[]> jarClasses) {
+    private static int rewriteCalls(ClassNode node, Function<String, byte[]> jarClasses, boolean container) {
         int changes = 0;
         for (MethodNode method : node.methods) {
             if (method.instructions == null) continue;
             for (AbstractInsnNode insn : method.instructions.toArray()) {
                 if (!(insn instanceof MethodInsnNode call) || call.getOpcode() == Opcodes.INVOKESTATIC) continue;
                 Shape shape = OLD.get(call.name);
-                if (shape == null || !shape.oldDesc.equals(call.desc)) continue;
+                String newName = call.name;
+                if (shape == null || !shape.oldDesc.equals(call.desc)) {
+                    shape = oldRender(call);
+                    if (shape == null) continue;
+                    newName = "extractRenderState";
+                }
                 if (modDeclares(call.owner, call.name, call.desc, node, jarClasses)) continue;
                 InsnList pops = new InsnList();
                 if (shape.tick) pops.add(new InsnNode(Opcodes.POP));
@@ -108,15 +130,31 @@ public final class LegacyGuiExtract264Adapter {
                     pops.add(new InsnNode(Opcodes.POP));
                 }
                 method.instructions.insertBefore(call, pops);
+                call.name = newName;
                 call.desc = NEW_DESC;
+                // 26.4 draws the slots in screen space, and an old override's super call runs in the container space
+                // its bridge sets up, so the call steps back out of it.
+                if (container && call.getOpcode() == Opcodes.INVOKESPECIAL && call.name.equals(SLOTS)) {
+                    method.instructions.insertBefore(call, enterScreenSpace(node.name));
+                    method.instructions.insert(call, popPose());
+                }
                 changes++;
             }
         }
         return changes;
     }
 
+    // 26.3 found an old render call through its extractRenderState twin, which on 26.4 takes the extractor alone.
+    private static Shape oldRender(MethodInsnNode call) {
+        boolean render = call.name.equals("render");
+        if (!(render || call.name.equals("extractRenderState")) || !call.owner.startsWith(GUI_PACKAGE)) return null;
+        if (render && call.desc.equals(Shape.MOUSE_AND_TICK.oldDesc)) return Shape.MOUSE_AND_TICK;
+        // Other 26.4 classes keep extractRenderState(graphics, x, y), so only those in MOUSE_DROPPED drop the mouse here.
+        return call.desc.equals(Shape.MOUSE.oldDesc) && MOUSE_DROPPED.contains(call.owner) ? Shape.MOUSE : null;
+    }
+
     // An override of an old render method gets the new one, which calls it with the extractor's own mouse and tick.
-    private static int addBridges(ClassNode node) {
+    private static int addBridges(ClassNode node, boolean container) {
         if ((node.access & Opcodes.ACC_INTERFACE) != 0 || StaticFieldIdStamper.isMixin(node)) return 0;
         List<MethodNode> bridges = new ArrayList<>();
         for (MethodNode method : node.methods) {
@@ -124,16 +162,18 @@ public final class LegacyGuiExtract264Adapter {
             if (shape == null || !shape.oldDesc.equals(method.desc)) continue;
             if ((method.access & Opcodes.ACC_STATIC) != 0 || (method.access & Opcodes.ACC_PRIVATE) != 0) continue;
             if (declares(node, method.name, NEW_DESC)) continue;
-            bridges.add(bridge(node.name, method, shape));
+            bridges.add(bridge(node.name, method, shape, container && method.name.equals(SLOTS)));
         }
         node.methods.addAll(bridges);
         return bridges.size();
     }
 
-    private static MethodNode bridge(String owner, MethodNode old, Shape shape) {
+    private static MethodNode bridge(String owner, MethodNode old, Shape shape, boolean containerSpace) {
         int access = old.access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED);
         MethodNode bridge = new MethodNode(access, old.name, NEW_DESC, null, null);
         InsnList code = bridge.instructions;
+        // 26.3 drew a container screen's slots after moving to the container's corner; 26.4 draws them in screen space.
+        if (containerSpace) code.add(enterContainerSpace(owner));
         code.add(new VarInsnNode(Opcodes.ALOAD, 0));
         code.add(new VarInsnNode(Opcodes.ALOAD, 1));
         if (shape.mouse) {
@@ -147,10 +187,81 @@ public final class LegacyGuiExtract264Adapter {
             code.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, GUI, "partialTicks", "()F", false));
         }
         code.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, owner, old.name, old.desc, false));
+        if (containerSpace) {
+            code.add(new VarInsnNode(Opcodes.ALOAD, 1));
+            code.add(popPose());
+        }
         code.add(new InsnNode(Opcodes.RETURN));
         bridge.maxLocals = 2;
         bridge.maxStack = 5;
         return bridge;
+    }
+
+    // graphics.pose().pushMatrix().translate(leftPos, topPos), with the graphics in local 1.
+    private static InsnList enterContainerSpace(String owner) {
+        InsnList code = new InsnList();
+        code.add(new VarInsnNode(Opcodes.ALOAD, 1));
+        code.add(pushPose());
+        code.add(new VarInsnNode(Opcodes.ALOAD, 1));
+        code.add(translateByCorner(owner, false));
+        return code;
+    }
+
+    // [.., screen, graphics] -> [.., graphics, screen, graphics], with a pose pushed and moved back by the corner, so the
+    // popPose after the call finds the graphics.
+    private static InsnList enterScreenSpace(String owner) {
+        InsnList code = new InsnList();
+        code.add(new InsnNode(Opcodes.DUP_X1));
+        code.add(new InsnNode(Opcodes.DUP));
+        code.add(pushPose());
+        code.add(new InsnNode(Opcodes.DUP));
+        code.add(translateByCorner(owner, true));
+        return code;
+    }
+
+    // [.., graphics] -> [..]: pose().pushMatrix(), its result dropped.
+    private static InsnList pushPose() {
+        InsnList code = new InsnList();
+        code.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, GUI, "pose", "()L" + POSE + ";", false));
+        code.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, POSE, "pushMatrix", "()L" + POSE + ";", false));
+        code.add(new InsnNode(Opcodes.POP));
+        return code;
+    }
+
+    // [.., graphics] -> [..]: pose().popMatrix(), its result dropped.
+    private static InsnList popPose() {
+        InsnList code = new InsnList();
+        code.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, GUI, "pose", "()L" + POSE + ";", false));
+        code.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, POSE, "popMatrix", "()L" + POSE + ";", false));
+        code.add(new InsnNode(Opcodes.POP));
+        return code;
+    }
+
+    // [.., graphics] -> [..]: pose().translate(leftPos, topPos), or by the negated corner, read from this screen.
+    private static InsnList translateByCorner(String owner, boolean back) {
+        InsnList code = new InsnList();
+        code.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, GUI, "pose", "()L" + POSE + ";", false));
+        for (String corner : new String[] {"leftPos", "topPos"}) {
+            code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+            code.add(new FieldInsnNode(Opcodes.GETFIELD, owner, corner, "I"));
+            if (back) code.add(new InsnNode(Opcodes.INEG));
+            code.add(new InsnNode(Opcodes.I2F));
+        }
+        code.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, POSE, "translate", "(FF)Lorg/joml/Matrix3x2f;", false));
+        code.add(new InsnNode(Opcodes.POP));
+        return code;
+    }
+
+    // Whether the class is a mod container screen: its first vanilla ancestor is one of 26.3's inventory screens.
+    private static boolean isContainerScreen(ClassNode self, Function<String, byte[]> jarClasses) {
+        String current = self.superName;
+        for (int depth = 0; current != null && depth < 32; depth++) {
+            if (current.startsWith("net/minecraft/") || current.startsWith("java/")) return current.startsWith(CONTAINER_SCREENS);
+            ClassNode node = read(current, jarClasses);
+            if (node == null) return false;
+            current = node.superName;
+        }
+        return false;
     }
 
     // Whether the call's owner, or a class above it in this jar, still declares the old method itself.

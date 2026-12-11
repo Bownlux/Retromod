@@ -4,6 +4,9 @@ package net.minecraft.world.attribute;
 import net.minecraft.world.level.MoonPhase;
 
 public final class EnvironmentAttributes {
+    public static final EnvironmentAttribute<AmbientSounds> AMBIENT_SOUNDS = null;
+    public static final EnvironmentAttribute<BackgroundMusic> BACKGROUND_MUSIC = null;
+    public static final EnvironmentAttribute<java.util.List<AmbientParticle>> AMBIENT_PARTICLES = null;
     public static final EnvironmentAttribute<Float> SUN_ANGLE = null;
     public static final EnvironmentAttribute<Float> SKY_LIGHT_FACTOR = null;
     public static final EnvironmentAttribute<MoonPhase> MOON_PHASE = null;

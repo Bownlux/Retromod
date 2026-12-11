@@ -12,6 +12,8 @@ public interface Registry<T> extends Iterable<T>, HolderOwner<T> {
     T getValue(Identifier id);
     default Optional<T> getOptional(Identifier id) { throw new UnsupportedOperationException(); }
     Identifier getKey(T value);
+    Optional<ResourceKey<T>> getResourceKey(T value);
+    ResourceKey<? extends Registry<T>> key();
     boolean containsKey(Identifier id);
     Set<Identifier> keySet();
     Set<Map.Entry<ResourceKey<T>, T>> entrySet();

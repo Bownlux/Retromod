@@ -6,6 +6,7 @@ package com.retromod.shim.neoforge;
 
 import com.retromod.core.RetromodTransformer;
 import com.retromod.core.VersionShim;
+import com.retromod.shim.common.LegacyOverrides264Adapter;
 import com.retromod.shim.common.Mc26_3To26_4CoreMoves;
 
 /** NeoForge 26.3 to 26.4: the vanilla moves and rebuilt members in {@link Mc26_3To26_4CoreMoves}. */
@@ -34,6 +35,12 @@ public class NeoForge_26_3_to_26_4 implements VersionShim {
     @Override
     public void registerRedirects(RetromodTransformer transformer) {
         Mc26_3To26_4CoreMoves.register(transformer);
+        LegacyNeoForgeClientRegistries264.register(transformer);
+        LegacyNeoForgePipelines264.register(transformer);
+        LegacyNeoForgeFluids264.register(transformer);
+        LegacyNeoForgeTrackers264.register(transformer);
+        LegacyScreenRenderEvents264.register(transformer);
+        LegacyOverrides264Adapter.registerLevelSounds(transformer);
         transformer.registerAlsoForHostCode(() -> {
             LegacyNeoForge264Bridge.register(transformer);
             LegacyNeoForgeClient264.register(transformer);

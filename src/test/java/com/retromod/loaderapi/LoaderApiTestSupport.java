@@ -92,7 +92,8 @@ public final class LoaderApiTestSupport {
     /**
      * A provider that takes over keys older shims already overwrite one another on 26.3, the case
      * that showed registering last is not enough. It keeps the ones no bundled batch serves yet;
-     * HudRenderCallback and ScreenEvents.beforeRender moved to batch S1.
+     * HudRenderCallback and ScreenEvents.beforeRender moved to batch S1, and the renderer registries
+     * v1 EntityRendererRegistry and BlockEntityRendererRegistry to batch V3.
      */
     public static final class OverlapProvider implements LoaderApiProvider {
         public static final String TARGET = "com/retromod/loaderapi/OwnershipTarget";
@@ -100,8 +101,6 @@ public final class LoaderApiTestSupport {
                 "net/fabricmc/fabric/api/item/v1/FabricItemSettings",
                 // Types only shims redirect, which the bundled provider does not serve.
                 "net/fabricmc/fabric/api/client/rendering/v1/CoreShaderRegistrationCallback",
-                "net/fabricmc/fabric/api/client/rendereregistry/v1/BlockEntityRendererRegistry",
-                "net/fabricmc/fabric/api/client/rendereregistry/v1/EntityRendererRegistry",
                 "net/fabricmc/fabric/api/client/rendering/v1/WorldRenderEvents",
                 "net/fabricmc/fabric/api/client/rendering/v1/WorldRenderContext");
         public static final RedirectKey ENTITY_BUILDER = RedirectKey.type(

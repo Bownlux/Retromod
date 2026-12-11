@@ -160,6 +160,12 @@ public final class OfflineRegistration {
             passes.add(new EdgePass("26.2", "26.3",
                     com.retromod.shim.common.Mc26_2To26_3CoreMoves::register));
         }
+        // A jar whose declared version has no chain, such as 1.16.*, still takes the 26.4 moves a running game gives it.
+        if (!RetromodVersion.mcVersionExceeds("26.4", target)
+                && RetromodVersion.mcVersionExceeds("26.4", sourceVersion)) {
+            passes.add(new EdgePass("26.3", "26.4",
+                    com.retromod.shim.common.Mc26_3To26_4CoreMoves::register));
+        }
         return passes;
     }
 

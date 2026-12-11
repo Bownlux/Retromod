@@ -8,4 +8,5 @@ public enum Direction {
     public int getStepX() { throw new UnsupportedOperationException(); }
     public int getStepY() { throw new UnsupportedOperationException(); }
     public int getStepZ() { throw new UnsupportedOperationException(); }
+    public static Direction getApproximateNearest(float x, float y, float z) { throw new UnsupportedOperationException(); }
 }

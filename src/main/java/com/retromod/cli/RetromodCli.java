@@ -3538,7 +3538,7 @@ public class RetromodCli {
                 case "--out" -> out = Path.of(args[++i]);
                 default -> {
                     System.err.println("Unknown option: " + args[i]);
-                    System.err.println("Usage: loader-api-coverage [--loader fabric] [--hosts 26.1,26.2,26.3] "
+                    System.err.println("Usage: loader-api-coverage [--loader fabric] [--hosts 26.1,26.2,26.3,26.4] "
                             + "[--status <status.tsv>] [--usage <ranked-members.tsv>] [--out <folder>]");
                     System.exit(1);
                 }

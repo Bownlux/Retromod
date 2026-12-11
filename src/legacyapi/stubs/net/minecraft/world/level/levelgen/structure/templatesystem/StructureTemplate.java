@@ -6,6 +6,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.state.BlockState;
 
 public class StructureTemplate {
+    // 26.4 and newer: the shared template a missing id answers with.
+    public static final StructureTemplate EMPTY = null;
     public static final class StructureBlockInfo {
         public StructureBlockInfo(BlockPos pos, BlockState state, CompoundTag nbt) { throw new UnsupportedOperationException(); }
         public BlockPos pos() { throw new UnsupportedOperationException(); }

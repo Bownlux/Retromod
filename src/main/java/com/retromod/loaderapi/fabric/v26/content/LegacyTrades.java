@@ -8,6 +8,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.retromod.loaderapi.fabric.v26.HostLink;
 import com.retromod.loaderapi.fabric.v26.HostLink.Member;
+import com.retromod.loaderapi.fabric.v26.content.shared.LegacyVillagerOffersAdder;
 import com.retromod.shim.common.embedded.LegacyPublicMethods;
 import com.retromod.shim.forge.embedded.LegacyDataPackSource;
 import com.retromod.util.RetromodLog;
@@ -18,6 +19,8 @@ import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,9 +39,12 @@ public final class LegacyTrades {
     static final String PACK_ID = "retromod-legacy-trades";
     static final String NAMESPACE = LegacyWorldPacks.NAMESPACE;
 
-    // The old wandering trader levels: 1 was the common list and 2 the rare one.
-    private static final Map<Integer, String> WANDERER_TAGS = Map.of(
+    // The old wandering trader levels: 1 was the common list and 2 the rare one. 0 stands for 1.21's buying pool.
+    private static final Map<Integer, String> WANDERER_TAGS = Map.of(0, "minecraft:wandering_trader/buying",
             1, "minecraft:wandering_trader/common", 2, "minecraft:wandering_trader/uncommon");
+    // Fabric API 1.21's rebalanced wandering trader pools by id, as the level whose 26.x list each one joins.
+    private static final Map<String, Integer> WANDERER_POOLS = Map.of("minecraft:buy_items", 0,
+            "minecraft:sell_common_items", 1, "minecraft:sell_special_items", 2);
 
     private static final String PROFESSION = "net/minecraft/world/entity/npc/villager/VillagerProfession";
     static final Member TRADE_SET = Member.virtual(PROFESSION, "getTrades",
@@ -74,6 +80,56 @@ public final class LegacyTrades {
     public static void registerWanderingTraderOffers(int level, Consumer<Object> factories) {
         REGISTRATIONS.add(new Registration(null, level, factories));
         listen();
+    }
+
+    /** 1.21's {@code registerVillagerOffers(profession, level, VillagerOffersAdder)}; 26.x trades are never rebalanced lists. */
+    public static void registerVillagerOffersAdder(Object profession, int level, Object adder) {
+        registerVillagerOffers(profession, level,
+                factories -> ((LegacyVillagerOffersAdder) adder).legacyOnRegister(factories, false));
+    }
+
+    /** The builder 1.21's wandering trader callbacks receive; its calls come to the static helpers below. */
+    public static final class WandererPools {
+        WandererPools() {}
+    }
+
+    /** 1.21's {@code registerWanderingTraderOffers(Consumer)} and {@code registerRebalancedWanderingTraderOffers}. */
+    public static void registerWandererPools(Consumer<Object> builder) {
+        builder.accept(new WandererPools());
+    }
+
+    /** {@code WanderingTraderOffersBuilder.addOffersToPool(pool, listings...)}. */
+    public static Object addOffersToPool(Object builder, Object pool, Object[] listings) {
+        return addOffersToPool(builder, pool, Arrays.asList(listings));
+    }
+
+    /** {@code addOffersToPool(pool, Collection)}: the pool's 26.x list gets them. */
+    public static Object addOffersToPool(Object builder, Object pool, Collection<?> listings) {
+        Integer level = WANDERER_POOLS.get(String.valueOf(pool));
+        if (level == null) {
+            LOGGER.warn("The wandering trader pool {} has no 26.x trade list, so the {} trade(s) an old mod added to it are not used",
+                    pool, listings.size());
+            return builder;
+        }
+        List<Object> copy = List.copyOf(listings);
+        registerWanderingTraderOffers(level, factories -> addAllTo(factories, copy));
+        return builder;
+    }
+
+    /** {@code pool(id, count, listings)}: a new pool of its own; 26.x has only its three wandering trader lists. */
+    public static Object pool(Object builder, Object pool, int count, Object listings) {
+        LOGGER.warn("26.x has no custom wandering trader pools, so the old pool {} and its trades are not used", pool);
+        return builder;
+    }
+
+    /** {@code addAll(id, listings)}: Fabric API 1.21 made it a new pool that offers every trade, which 26.x cannot serve either. */
+    public static Object addAll(Object builder, Object pool, Object listings) {
+        return pool(builder, pool, 0, listings);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void addAllTo(Object factories, List<Object> listings) {
+        ((List<Object>) factories).addAll(listings);
     }
 
     /** Old {@code refreshOffers()}: 26.x reads trades once per start, so there is nothing to refresh. */
