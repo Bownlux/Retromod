@@ -26,6 +26,7 @@ public final class Mc26_3To26_4CoreMoves {
         t.registerHostCodeAdapter(LegacyGuiExtract264Adapter.FLAG, LegacyGuiExtract264Adapter::apply);
         LegacyCommands264.register(t);
         LegacyLinkGaps264.register(t);
+        LegacyArgumentsAndFields264.register(t);
     }
 
     private static void registerAll(RetromodTransformer t) {

@@ -345,7 +345,11 @@ public final class MixinCompatibilityTransformer {
             byte[] classBytes, MixinRefmapRepairIndex refmapRepairs) {
         AutomaticMixinTranslator automatic =
                 new AutomaticMixinTranslator(transformer.getFuzzyResolver());
-        byte[] migrated = migrateRemovedFieldAccessors(declineTargetKindChanges(classBytes));
+        // 26.4 moved the built-in registry helpers and the client's command check to new owners; old mixins follow them.
+        com.retromod.core.FuzzyMethodResolver host = transformer.getFuzzyResolver();
+        byte[] moved = MixinCommandCheckRetarget.apply(MixinRegistryBuilderRetarget.apply(declineTargetKindChanges(classBytes),
+                host, transformer.getClassRedirectsForCurrentMod(), RetromodTransformer::readCurrentJarClassForAdapter), host);
+        byte[] migrated = migrateRemovedFieldAccessors(moved);
         byte[] translated = automatic.translate(migrated, refmapRepairs);
         // Curated bridges run before the generic host-drift repair, so an exact, verified repair
         // (such as the Double Hotbar HUD mixin) keeps its shape and the generic pass only fills in

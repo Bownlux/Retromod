@@ -170,7 +170,8 @@ public class ModVersionDetector {
 
         String modId = json.has("id") ? json.get("id").getAsString() : "unknown";
         String modVersion = json.has("version") ? json.get("version").getAsString() : "unknown";
-        String targetMcVersion = extractFabricMcVersion(json);
+        String targetMcVersion = fabricBuildInsideRange(Path.of(jar.getName()), fabricMinecraftConstraints(json),
+                extractFabricMcVersion(json));
         String fabricApiVersion = extractFabricApiVersion(json);
 
         Set<String> packages = scanModPackages(jar, modId);
@@ -205,7 +206,9 @@ public class ModVersionDetector {
         String modVersion = primitiveString(loader.get("version"), "unknown");
         String loaderVersion = quiltDependencyVersion(loader.get("depends"), "quilt_loader");
         String targetMcVersion = declaredMcVersion != null
-                ? parseFabricVersionRange(declaredMcVersion) : null;
+                ? fabricBuildInsideRange(Path.of(jar.getName()), List.of(declaredMcVersion),
+                        parseFabricVersionRange(declaredMcVersion))
+                : null;
 
         Set<String> packages = scanModPackages(jar, modId);
         Set<String> apiDeps = scanApiDependencies(jar);
@@ -262,6 +265,22 @@ public class ModVersionDetector {
         }
 
         return null;
+    }
+
+    /** The minecraft constraints of a fabric.mod.json, one per entry of a list, or none. */
+    private static List<String> fabricMinecraftConstraints(JsonObject json) {
+        JsonElement depends = json.get("depends");
+        JsonElement minecraft = depends != null && depends.isJsonObject() ? depends.getAsJsonObject().get("minecraft") : null;
+        List<String> constraints = new ArrayList<>();
+        if (minecraft != null && minecraft.isJsonPrimitive()) {
+            constraints.add(minecraft.getAsString());
+        } else if (minecraft != null && minecraft.isJsonArray()) {
+            for (JsonElement entry : minecraft.getAsJsonArray()) {
+                if (!entry.isJsonPrimitive() || !entry.getAsJsonPrimitive().isString()) return List.of();
+                constraints.add(entry.getAsString());
+            }
+        }
+        return constraints;
     }
 
     /** The newest version named by the ranges in a Fabric dependency array, or null when none is a string. */
@@ -328,7 +347,7 @@ public class ModVersionDetector {
                 toml.getOrDefault("modId", "unknown"));
         String modVersion = extractPrimaryModValue(tomlContent, "version",
                 toml.getOrDefault("version", "unknown"));
-        String mcVersion = extractMcVersionFromToml(tomlContent);
+        String mcVersion = builtVersionFromToml(jar, tomlContent);
         if (mcVersion == null) {
             mcVersion = inferMcVersionFromModVersion(modVersion);
         }
@@ -508,7 +527,7 @@ public class ModVersionDetector {
                 toml.getOrDefault("modId", "unknown"));
         String modVersion = extractPrimaryModValue(tomlContent, "version",
                 toml.getOrDefault("version", "unknown"));
-        String mcVersion = extractMcVersionFromToml(tomlContent);
+        String mcVersion = builtVersionFromToml(jar, tomlContent);
         if (mcVersion == null) {
             mcVersion = inferMcVersionFromModVersion(modVersion);
         }
@@ -643,8 +662,21 @@ public class ModVersionDetector {
         }
     }
 
+    /** The toml's minecraft version, or the release before the host when a range holding the host hides an older build. */
+    private String builtVersionFromToml(JarFile jar, String tomlContent) {
+        String older = olderBuildInsideRange(Path.of(jar.getName()), minecraftVersionRange(tomlContent),
+                RetromodVersion.TARGET_MC_VERSION);
+        return older != null ? older : extractMcVersionFromToml(tomlContent);
+    }
+
     /** Reads the minecraft versionRange out of the [[dependencies.xxx]] block whose modId is "minecraft". */
     private String extractMcVersionFromToml(String tomlContent) {
+        String range = minecraftVersionRange(tomlContent);
+        return range == null ? null : parseMavenVersionRange(range);
+    }
+
+    /** The versionRange text of the minecraft dependency block, or null. */
+    static String minecraftVersionRange(String tomlContent) {
         String[] blocks = tomlContent.split("(?=\\[\\[dependencies\\.)");
 
         for (String block : blocks) {
@@ -659,13 +691,48 @@ public class ModVersionDetector {
                         .matcher(block);
 
                     if (rangeMatcher.find()) {
-                        return parseMavenVersionRange(rangeMatcher.group(1));
+                        return rangeMatcher.group(1);
                     }
                 }
             }
         }
 
         return null;
+    }
+
+    /** The release before {@code host} when a finite Forge or NeoForge range holds the host and the jar uses that release. */
+    static String olderBuildInsideRange(Path jar, String range, String host) {
+        // Such a range otherwise reads as the host's own (#174), so a 26.3 build declaring [26.3,26.4] got no repairs.
+        String lower = range == null ? null : finiteRangeHoldingHost(range, host);
+        if (lower == null || RetromodVersion.compareMcVersions(lower, host) >= 0) return null;
+        return previousReleaseBuild(jar, lower, host);
+    }
+
+    /** The release before the host, or {@code declared} when newer on that release's line; null without evidence. */
+    private static String previousReleaseBuild(Path jar, String declared, String host) {
+        if (ReleaseBuildEvidence.judge(jar, host) != ReleaseBuildEvidence.Verdict.PREVIOUS) return null;
+        String previous = ReleaseBuildEvidence.previousRelease(host);
+        boolean newerOnPreviousLine = declared != null && RetromodVersion.sameMinorVersion(declared, previous)
+                && RetromodVersion.compareMcVersions(declared, previous) > 0;
+        LOGGER.debug(RetromodLog.DETAIL, "{} names what Minecraft {} had and {} does not, so it is read as built for {}",
+                fileName(jar.toString()), previous, host, newerOnPreviousLine ? declared : previous);
+        return newerOnPreviousLine ? declared : previous;
+    }
+
+    /** The build hidden by a Fabric or Quilt constraint from the previous release's line past the host, else {@code declared}. */
+    private static String fabricBuildInsideRange(Path jar, List<String> constraints, String declared) {
+        String host = RetromodVersion.TARGET_MC_VERSION;
+        String previous = host == null ? null : ReleaseBuildEvidence.previousRelease(host);
+        // Only a reading on the previous release's line moves. An older one, such as >=26.2 <27, was always translated
+        // from its lower bound, and the names table cannot tell its build from the previous release's: 26.4 brought
+        // back VertexFormat and RenderPipeline from 26.2, and 26.2's own names are not in it.
+        if (previous == null || declared == null || !RetromodVersion.sameMinorVersion(declared, previous)
+                || !FabricVersionPredicate.admitsFromLine(constraints, host, previous)) {
+            return declared;
+        }
+        if (ReleaseBuildEvidence.judge(jar, host) == ReleaseBuildEvidence.Verdict.HOST) return host;
+        String older = previousReleaseBuild(jar, declared, host);
+        return older != null ? older : declared;
     }
 
     /**
@@ -1114,25 +1181,33 @@ public class ModVersionDetector {
         String lower = parts.length > 0 && isVersionLike(parts[0]) ? withoutPrereleaseMarker(parts[0]) : null;
 
         String host = RetromodVersion.TARGET_MC_VERSION;
-        if (host != null && lower != null && parts.length >= 2 && !parts[1].isEmpty()) {
-            String upper = parts[1];
-            try {
-                boolean lowerOk = trimmed.startsWith("(")
-                        ? RetromodVersion.compareMcVersions(lower, host) < 0
-                        : RetromodVersion.compareMcVersions(lower, host) <= 0;
-                boolean upperOk = trimmed.endsWith(")")
-                        ? RetromodVersion.compareMcVersions(host, upper) < 0
-                        : RetromodVersion.compareMcVersions(host, upper) <= 0;
-                if (lowerOk && upperOk) {
-                    LOGGER.debug(RetromodLog.DETAIL, "Mod range {} includes host {}; treating it as "
-                            + "native, no transform (#174)", range, host);
-                    return host;
-                }
-            } catch (Exception e) {
-                // unparseable bound: fall through to the lower-bound behavior
-            }
+        if (finiteRangeHoldingHost(range, host) != null) {
+            LOGGER.debug(RetromodLog.DETAIL, "Mod range {} includes host {}; treating it as "
+                    + "native, no transform (#174)", range, host);
+            return host;
         }
         return lower;
+    }
+
+    /** The lower bound of {@code range} when the range has both bounds and holds {@code host}, else null. */
+    private static String finiteRangeHoldingHost(String range, String host) {
+        String trimmed = range.trim();
+        String[] parts = trimmed.replaceAll("[\\[\\]()\\s]", "").split(",", -1);
+        String lower = parts.length > 0 && isVersionLike(parts[0]) ? withoutPrereleaseMarker(parts[0]) : null;
+        if (host == null || lower == null || parts.length < 2 || parts[1].isEmpty()) return null;
+        String upper = parts[1];
+        try {
+            boolean lowerOk = trimmed.startsWith("(")
+                    ? RetromodVersion.compareMcVersions(lower, host) < 0
+                    : RetromodVersion.compareMcVersions(lower, host) <= 0;
+            boolean upperOk = trimmed.endsWith(")")
+                    ? RetromodVersion.compareMcVersions(host, upper) < 0
+                    : RetromodVersion.compareMcVersions(host, upper) <= 0;
+            return lowerOk && upperOk ? lower : null;
+        } catch (Exception e) {
+            // unparseable bound: the lower-bound behavior applies
+            return null;
+        }
     }
 
     // A trailing hyphen ("[26.3-,26.4)") only admits pre-releases, as in Fabric ranges (#281). Kept, it hid the

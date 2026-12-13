@@ -208,4 +208,43 @@ class ForgeEventMigrationTest {
         assertFalse(root.has("net/minecraftforge/event/TickEvent"),
                 "TickEvent has no clean NeoForge counterpart (phase→Pre/Post redesign)");
     }
+
+    @Test
+    @DisplayName("Forge's FMLLoader.versionInfo().mcVersion() reads NeoForge's version info through the loader instance")
+    void forgeVersionInfoReadsNeoForgesVersionInfo() {
+        RetromodTransformer t = RetromodTransformer.getInstance();
+        com.retromod.shim.forge.LegacyFmlEnvironmentBridge.registerForForgeMods(t);
+
+        ClassNode out = new ClassNode();
+        new ClassReader(t.transformClass(forgeVersionReader(), "test/VersionReader")).accept(out, 0);
+
+        java.util.List<String> calls = new java.util.ArrayList<>();
+        for (MethodNode method : out.methods) {
+            for (var insn : method.instructions) {
+                if (insn instanceof org.objectweb.asm.tree.MethodInsnNode call) calls.add(call.owner + "." + call.name + call.desc);
+            }
+        }
+        assertTrue(calls.contains("net/neoforged/fml/loading/FMLLoader.getVersionInfo()Lnet/neoforged/fml/loading/VersionInfo;"),
+                calls.toString());
+        assertTrue(calls.contains("net/neoforged/fml/loading/VersionInfo.mcVersion()Ljava/lang/String;"), calls.toString());
+        assertTrue(calls.stream().noneMatch(call -> call.contains("net/minecraftforge/")), calls.toString());
+    }
+
+    /** Reads the game version as a Forge mixin plugin does: FMLLoader.versionInfo().mcVersion(). */
+    private static byte[] forgeVersionReader() {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/VersionReader", null, "java/lang/Object", null);
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "mcVersion", "()Ljava/lang/String;", null, null);
+        mv.visitCode();
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, "net/minecraftforge/fml/loading/FMLLoader", "versionInfo",
+                "()Lnet/minecraftforge/fml/loading/VersionInfo;", false);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "net/minecraftforge/fml/loading/VersionInfo", "mcVersion",
+                "()Ljava/lang/String;", false);
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
 }

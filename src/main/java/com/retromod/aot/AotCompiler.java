@@ -1022,6 +1022,8 @@ public class AotCompiler {
         Objects.requireNonNull(nestedBudget, "nestedBudget");
         Objects.requireNonNull(syntheticKey, "syntheticKey");
 
+        // A bundled jar that lists an entry twice keeps one copy of each, so every step below can read it.
+        jarData = com.retromod.core.NestedJarEntries.withSingleEntries(jarData, syntheticKey);
         nestedBudget.reserve(0, syntheticKey);
         if (NestedArchivePolicy.shouldPreserve(jarData, nestedBudget, syntheticKey)) {
             return jarData;

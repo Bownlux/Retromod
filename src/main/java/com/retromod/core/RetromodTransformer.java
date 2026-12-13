@@ -1721,6 +1721,11 @@ public class RetromodTransformer implements ClassFileTransformer {
                 || ForgeBranchGuard.keepsForgeName(name, currentModJar());
     }
 
+    /** The classes of the current mod's Forge branch, which keep their Forge names on a NeoForge host. */
+    public java.util.Set<String> forgeBranchClasses() {
+        return ForgeBranchGuard.branchFor(currentModJar(), modSourceVersion());
+    }
+
     /** The jar the mod being transformed came from, or null when unknown. */
     private java.nio.file.Path currentModJar() {
         ModContext own = threadModContext.get();
@@ -5125,10 +5130,17 @@ public class RetromodTransformer implements ClassFileTransformer {
      * a single-pass visitor misses (it has moved past the instruction by the time it rewrites).
      */
     public byte[] transformClass(byte[] originalBytes, String className) {
-        // The loader API runtime registers again here when something cleared its rows.
+        // The loader API runtime registers again here when something cleared its rows, before anything reads them.
         PreTransformHook hook = preTransformHook;
         if (hook != null) hook.beforeTransform(this);
 
+        // The Forge branch of a jar built for Forge and NeoForge keeps its Forge names while it is translated for NeoForge.
+        try (ForgeBranchGuard.ClassScope branch = ForgeBranchGuard.enterClass(originalBytes, currentModJar(), modSourceVersion())) {
+            return transformClassInScope(originalBytes, className);
+        }
+    }
+
+    private byte[] transformClassInScope(byte[] originalBytes, String className) {
         // One-time safety sweep: drop any redirect whose target is a com/retromod/* class
         // that will never resolve at runtime (see dropPhantomComRetromodTargets).
         ensureTargetsValidated();

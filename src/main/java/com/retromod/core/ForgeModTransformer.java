@@ -343,7 +343,14 @@ public class ForgeModTransformer {
             ZipEntry entry = metadata == null ? null : jar.getEntry(metadata);
 
             if (entry != null) {
-                String declared = minecraftDependencyVersion(readUtf8Metadata(jar, entry));
+                String toml = readUtf8Metadata(jar, entry);
+                // A finite range that holds the host can hide a build for the release before it; the detector's rule decides.
+                String older = ModVersionDetector.olderBuildInsideRange(jarPath,
+                        ModVersionDetector.minecraftVersionRange(toml), targetMcVersion);
+                if (older != null) {
+                    return older;
+                }
+                String declared = minecraftDependencyVersion(toml);
                 if (declared != null) {
                     return declared;
                 }
@@ -750,6 +757,8 @@ public class ForgeModTransformer {
     private boolean patchSingleJijJar(Path jijJar, int depth,
             RetromodTransformer.NestedArchiveBudget budget, String archiveKey)
             throws IOException {
+        // A bundled jar that lists an entry twice keeps one copy of each, so every step below can read it.
+        NestedJarEntries.withSingleEntries(jijJar, archiveKey);
         budget.reserve(0, archiveKey);
         if (NestedArchivePolicy.shouldPreserve(jijJar, budget, archiveKey)) {
             LOGGER.debug("Keeping bundled provider JAR unchanged: {}", jijJar.getFileName());

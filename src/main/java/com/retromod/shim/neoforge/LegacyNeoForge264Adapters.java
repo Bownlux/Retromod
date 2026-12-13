@@ -16,6 +16,9 @@ public final class LegacyNeoForge264Adapters {
         if (enabled.test(LegacyFlowingFluidAdapter.FLAG)) classBytes = LegacyFlowingFluidAdapter.apply(classBytes);
         if (enabled.test(LegacyDroppedTrackerAdapter.FLAG)) classBytes = LegacyDroppedTrackerAdapter.apply(classBytes);
         if (enabled.test(LegacyFluidHookAdapter.FLAG)) classBytes = LegacyFluidHookAdapter.apply(classBytes);
+        if (enabled.test(LegacyScrollPanelAdapter.FLAG)) classBytes = LegacyScrollPanelAdapter.apply(classBytes);
+        if (enabled.test(LegacyLayerMixinHandlers264.FLAG)) classBytes = LegacyLayerMixinHandlers264.apply(classBytes);
+        if (enabled.test(LegacyCreativePagesAdapter.FLAG)) classBytes = LegacyCreativePagesAdapter.apply(classBytes);
         return classBytes;
     }
 }

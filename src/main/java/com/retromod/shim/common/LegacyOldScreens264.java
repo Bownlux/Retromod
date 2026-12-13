@@ -122,6 +122,11 @@ public final class LegacyOldScreens264 {
         t.registerTypedFieldStaticBridge(RECIPE_BOOK, "tabButtons", "Ljava/util/List;", RECIPE_TABS, "tabButtons",
                 "(L" + RECIPE_BOOK + ";)Ljava/util/List;", null, null);
         t.registerClassRedirect(SCREENS + "recipebook/RecipeBookTabButton", "net/minecraft/client/gui/components/TabButton");
+        // The old tab's private sprites, which tab buttons such as SkyBlocker's read through an access widener.
+        for (String owner : new String[] {SCREENS + "recipebook/RecipeBookTabButton", COMPONENTS + "TabButton"}) {
+            t.registerStandInStaticFieldBridge(owner, "SPRITES", RECIPE_TABS, "tabSprites",
+                    "()Lnet/minecraft/client/gui/components/WidgetSprites;");
+        }
         // The book works out whether the screen is too narrow for it.
         String minecraft = "Lnet/minecraft/client/Minecraft;";
         t.registerArgDropMethodRedirect(RECIPE_BOOK, "init", "(II" + minecraft + "Z)V", RECIPE_BOOK, "init", "(II" + minecraft + ")V");

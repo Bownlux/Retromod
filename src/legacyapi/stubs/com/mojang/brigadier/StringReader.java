@@ -8,4 +8,5 @@ public class StringReader implements ImmutableStringReader {
     public boolean canRead() { throw new UnsupportedOperationException(); }
     public char peek() { throw new UnsupportedOperationException(); }
     public String getString() { throw new UnsupportedOperationException(); }
+    public String readUnquotedString() { throw new UnsupportedOperationException(); }
 }

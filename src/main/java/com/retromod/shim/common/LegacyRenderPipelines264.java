@@ -69,7 +69,11 @@ public final class LegacyRenderPipelines264 {
         {"OIT_EYES", "oitEyes"}, {"OIT_PARTICLE", "oitParticle"}, {"OIT_WEATHER", "oitWeather"}, {"OIT_TEXT", "oitText"},
         {"OIT_TEXT_POLYGON_OFFSET", "oitTextPolygonOffset"}, {"OIT_LINES_TRANSLUCENT", "oitLinesTranslucent"},
         {"OIT_LIGHTNING", "oitLightning"}, {"OIT_DEBUG_QUADS", "oitDebugQuads"}, {"OIT_BEACON_BEAM", "oitBeaconBeam"},
-        {"OIT_ITEM", "oitItem"},
+        {"OIT_ITEM", "oitItem"}, {"OIT_TRANSLUCENT_BLOCK", "oitTranslucentBlock"}, {"OIT_DEBUG_FILLED_BOX", "oitDebugQuads"},
+        {"OIT_DEBUG_POINTS", "oitDebugPoints"}, {"OIT_DEBUG_TRIANGLE_FAN", "oitDebugTriangleFan"},
+        {"OIT_TEXT_GRAYSCALE", "oitTextGrayscale"}, {"OIT_TEXT_GRAYSCALE_POLYGON_OFFSET", "oitTextGrayscalePolygonOffset"},
+        {"OIT_BREEZE_WIND", "oitBreezeWind"}, {"OIT_ENERGY_SWIRL", "oitEnergySwirl"}, {"OIT_ENTITY_SHADOW", "oitEntityShadow"},
+        {"OIT_CRUMBLING", "oitCrumbling"}, {"OIT_WORLD_BORDER", "oitWorldBorder"}, {"OIT_DRAGON_RAYS", "oitDragonRays"},
     };
 
     // 26.3's shared snippets, which mods widened to build their own pipelines on.

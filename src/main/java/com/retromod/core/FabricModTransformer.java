@@ -1236,6 +1236,8 @@ public class FabricModTransformer {
             int depth, String syntheticKey,
             RetromodTransformer.NestedArchiveBudget nestedBudget) throws IOException {
         if (depth > MAX_JIJ_DEPTH) return false;
+        // A bundled jar that lists an entry twice keeps one copy of each, so every step below can read it.
+        NestedJarEntries.withSingleEntries(jarFile, syntheticKey);
         nestedBudget.reserve(0, syntheticKey);
         if (NestedArchivePolicy.shouldPreserve(jarFile, nestedBudget, syntheticKey)) {
             LOGGER.debug("Keeping bundled provider JAR unchanged: {}", jarFile.getFileName());
@@ -2157,6 +2159,8 @@ public class FabricModTransformer {
             RetromodTransformer.NestedArchiveBudget nestedBudget) throws IOException {
         if (depth > MAX_JIJ_DEPTH) return false;
         String name = jijJar.getFileName().toString();
+        // A bundled jar that lists an entry twice keeps one copy of each, so every step below can read it.
+        NestedJarEntries.withSingleEntries(jijJar, syntheticKey);
         nestedBudget.reserve(0, syntheticKey);
         if (NestedArchivePolicy.shouldPreserve(jijJar, nestedBudget, syntheticKey)) {
             LOGGER.debug("Keeping bundled provider JAR unchanged: {}", name);

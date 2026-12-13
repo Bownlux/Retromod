@@ -33,5 +33,7 @@ public interface HolderLookup<T> extends HolderGetter<T> {
     interface Provider extends HolderGetter.Provider {
         default <V> RegistryOps<V> createSerializationContext(DynamicOps<V> ops) { throw new UnsupportedOperationException(); }
         default <T> RegistryLookup<T> lookupOrThrow(ResourceKey<? extends Registry<? extends T>> key) { throw new UnsupportedOperationException(); }
+        // Abstract on the host.
+        default Stream<ResourceKey<? extends Registry<?>>> listRegistryKeys() { throw new UnsupportedOperationException(); }
     }
 }

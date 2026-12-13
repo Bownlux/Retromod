@@ -284,6 +284,23 @@ public final class LegacyRenderPipelines {
     public static LegacyOitPipelineSet oitItem() {
         return LegacyOitPipelineSet.of(stage -> RenderPipelines.item(new RenderPipelines.ItemParameters(ItemRenderPipelineVariant.TRANSLUCENT, stage)));
     }
+    public static LegacyOitPipelineSet oitTranslucentBlock() {
+        return LegacyOitPipelineSet.of(stage -> RenderPipelines.block(new RenderPipelines.BlockParameters(BlockRenderPipelineVariant.TRANSLUCENT, stage)));
+    }
+    public static LegacyOitPipelineSet oitDebugPoints() { return LegacyOitPipelineSet.of(stage -> debug(DebugPrimitiveRenderPipelineVariant.POINTS, stage)); }
+    public static LegacyOitPipelineSet oitDebugTriangleFan() {
+        return LegacyOitPipelineSet.of(stage -> debug(DebugPrimitiveRenderPipelineVariant.TRIANGLE_FAN, stage));
+    }
+    public static LegacyOitPipelineSet oitTextGrayscale() { return LegacyOitPipelineSet.of(stage -> text(TextRenderPipelineVariant.WORLD_GRAYSCALE, stage)); }
+    public static LegacyOitPipelineSet oitTextGrayscalePolygonOffset() {
+        return LegacyOitPipelineSet.of(stage -> text(TextRenderPipelineVariant.WORLD_GRAYSCALE_POLYGON_OFFSET, stage));
+    }
+    public static LegacyOitPipelineSet oitBreezeWind() { return LegacyOitPipelineSet.of(stage -> entity(EntityRenderPipelineVariant.BREEZE_WIND, stage)); }
+    public static LegacyOitPipelineSet oitEnergySwirl() { return LegacyOitPipelineSet.of(stage -> entity(EntityRenderPipelineVariant.ENERGY_SWIRL, stage)); }
+    public static LegacyOitPipelineSet oitEntityShadow() { return LegacyOitPipelineSet.of(RenderPipelines::entityShadow); }
+    public static LegacyOitPipelineSet oitCrumbling() { return LegacyOitPipelineSet.of(RenderPipelines::crumbling); }
+    public static LegacyOitPipelineSet oitWorldBorder() { return LegacyOitPipelineSet.of(RenderPipelines::worldBorder); }
+    public static LegacyOitPipelineSet oitDragonRays() { return LegacyOitPipelineSet.of(stage -> additive(PrimitiveTopology.TRIANGLES, stage)); }
 
     private static RenderPipeline entity(EntityRenderPipelineVariant variant, OitStage stage) {
         return RenderPipelines.entity(new RenderPipelines.EntityParameters(variant, stage));

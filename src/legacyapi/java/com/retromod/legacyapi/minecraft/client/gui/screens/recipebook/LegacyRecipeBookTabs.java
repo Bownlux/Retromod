@@ -8,7 +8,9 @@ import com.retromod.shim.common.embedded.LegacyLog;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.List;
+import net.minecraft.client.gui.components.WidgetSprites;
 import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
+import net.minecraft.resources.Identifier;
 
 /** 26.3's {@code RecipeBookComponent.tabButtons} on 26.4, whose category tabs are the buttons of a tab bar. */
 public final class LegacyRecipeBookTabs {
@@ -30,6 +32,12 @@ public final class LegacyRecipeBookTabs {
                     + "sees none: " + unreachable);
             return List.of();
         }
+    }
+
+    /** 26.3's {@code RecipeBookTabButton.SPRITES}: 26.4 keeps the same two sprites for the book's tabs. */
+    public static WidgetSprites tabSprites() {
+        return new WidgetSprites(Identifier.withDefaultNamespace("recipe_book/tab"),
+                Identifier.withDefaultNamespace("recipe_book/tab_selected"));
     }
 
     // The tab bar is private, and the mod reads the old field from its own classes.

@@ -160,6 +160,16 @@ public final class SyntheticEmbedder {
         return withClassMoves(relocation, movesTaken);
     }
 
+    /** The remapper for a class of the mod's Forge branch, which kept its Forge names in the class pass. */
+    private static Remapper forgeBranchRemapper(Set<String> forgeBranch, Remapper remapper,
+            Map<String, String> relocation, RetromodTransformer transformer, Set<String> ownClassNames) {
+        if (forgeBranch.isEmpty()) return remapper;
+        // The same rule as the class pass: inside the scope every Forge name is kept, and only stand-ins move.
+        try (ForgeBranchGuard.ClassScope branch = ForgeBranchGuard.enterBranch()) {
+            return new SimpleRemapper(modClassRemapping(relocation, transformer, ownClassNames));
+        }
+    }
+
     private static Map<String, String> withClassMoves(
             Map<String, String> relocation, Map<String, String> classMoves) {
         if (classMoves == null || classMoves.isEmpty()) return relocation;
@@ -235,6 +245,8 @@ public final class SyntheticEmbedder {
             Relocation relocation = relocate(base, referenced, ownClasses, synthetics, libraries);
             Map<String, String> rename = relocation.names();
             Remapper remapper = new SimpleRemapper(modClassRemapping(rename, transformer, ownClassNames));
+            Set<String> forgeBranch = transformer.forgeBranchClasses();
+            Remapper branchRemapper = forgeBranchRemapper(forgeBranch, remapper, rename, transformer, ownClassNames);
             Remapper syntheticRemapper = memberAware(
                     new SimpleRemapper(syntheticRemapping(rename, transformer)), synthetics, transformer);
 
@@ -245,7 +257,9 @@ public final class SyntheticEmbedder {
             for (Path cf : classFiles) {
                 byte[] in = Files.readAllBytes(cf);
                 byte[] source = adapters == null ? in : adapters.rewrite(in, ownClasses);
-                byte[] out = remap(source, remapper);
+                String relative = modDir.relativize(cf).toString().replace('\\', '/');
+                String className = relative.substring(0, relative.length() - ".class".length());
+                byte[] out = remap(source, forgeBranch.contains(className) ? branchRemapper : remapper);
                 if (!Arrays.equals(in, out)) rewrittenClasses.put(cf, out);
             }
             // The adapters are known once every class is rewritten, since only the ones in use are added.
@@ -474,6 +488,8 @@ public final class SyntheticEmbedder {
             relocation = relocate(base, referenced, ownClasses, synthetics, libraries);
             Map<String, String> rename = relocation.names();
             Remapper remapper = new SimpleRemapper(modClassRemapping(rename, transformer, ownClasses.keySet()));
+            Set<String> forgeBranch = transformer.forgeBranchClasses();
+            Remapper branchRemapper = forgeBranchRemapper(forgeBranch, remapper, rename, transformer, ownClasses.keySet());
             Remapper syntheticRemapper = memberAware(
                     new SimpleRemapper(syntheticRemapping(rename, transformer)), synthetics, transformer);
 
@@ -489,7 +505,8 @@ public final class SyntheticEmbedder {
                 byte[] v = en.getValue();
                 if (en.getKey().endsWith(".class")) {
                     if (adapters != null && !en.getKey().startsWith("META-INF/")) v = adapters.rewrite(v, ownClasses);
-                    v = remap(v, remapper);
+                    String className = en.getKey().substring(0, en.getKey().length() - ".class".length());
+                    v = remap(v, forgeBranch.contains(className) ? branchRemapper : remapper);
                 }
                 out.put(en.getKey(), v);
             }
