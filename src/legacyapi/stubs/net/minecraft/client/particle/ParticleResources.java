@@ -6,5 +6,6 @@ import net.minecraft.core.particles.ParticleOptions;
 public class ParticleResources {
     // NeoForge's access transformer makes this public.
     public interface SpriteParticleRegistration<T extends ParticleOptions> {
+        ParticleProvider<T> create(SpriteSet sprites);
     }
 }

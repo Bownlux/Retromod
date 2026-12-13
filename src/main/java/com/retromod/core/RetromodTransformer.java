@@ -5648,6 +5648,8 @@ public class RetromodTransformer implements ClassFileTransformer {
                     RetromodTransformer::currentJarClassInheritsFrom);
         }
         repaired = com.retromod.shim.common.LegacyEntityOverrides264Adapter.apply(repaired, postProcessFlags::contains, RetromodTransformer::currentJarClassInheritsFrom);
+        // Only on hosts from 26.4: old calls and overrides of host methods whose last parameter took a new type.
+        repaired = com.retromod.shim.common.LegacyRetypedMembers264.apply(repaired, postProcessFlags::contains);
         // Only on a Forge-family 26.x host whose armor and disguise hooks changed shape: old extensions and items get the new ones.
         if (com.retromod.shim.forge.LegacyArmorOverrideAdapter.enabled(postProcessFlags::contains)) {
             repaired = com.retromod.shim.forge.LegacyArmorOverrideAdapter.apply(repaired, postProcessFlags::contains,

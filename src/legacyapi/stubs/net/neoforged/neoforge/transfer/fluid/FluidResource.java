@@ -10,4 +10,6 @@ public final class FluidResource implements Resource {
     @Override public boolean isEmpty() { throw new UnsupportedOperationException(); }
     public boolean matches(FluidStack stack) { throw new UnsupportedOperationException(); }
     public FluidStack toStack(int amount) { throw new UnsupportedOperationException(); }
+    // 26.3 and 26.4.
+    public net.minecraft.world.level.material.Fluid getFluid() { throw new UnsupportedOperationException(); }
 }

@@ -12,6 +12,8 @@ import com.retromod.testmod.tests.Test108OldCreativeTabs;
 import com.retromod.testmod.tests.Test148OldNetworkingV0;
 import com.retromod.testmod.tests.Test150OldCommandsAndLifecycleV0;
 import com.retromod.testmod.tests.Test151OldMiningLevels;
+import com.retromod.testmod.tests.Test178OldServerLootManager;
+import com.retromod.testmod.tests.Test179OldGallopSoundOverride;
 import com.retromod.testmod.tests.Test109OldBlockSoundGroup;
 import com.retromod.testmod.tests.Test110OldDyeColors;
 import com.retromod.testmod.tests.Test111OldCommandArguments;
@@ -146,7 +148,7 @@ public class RetromodTestModServer implements ModInitializer {
                     new Test119OldLootEventsOnHost(), new Test121OldReloadListenerOnHost(),
                     new Test148OldNetworkingV0(server), Test150OldCommandsAndLifecycleV0.checkOnServer(server),
                     // Block tags are bound once the server has loaded its data.
-                    new Test151OldMiningLevels())));
+                    new Test151OldMiningLevels(), new Test178OldServerLootManager(server), new Test179OldGallopSoundOverride(server))));
             // Only GeckoLib 4 has the bone API this case turns; without it the case is left out.
             if (Test92GeckoLibBone.applies()) {
                 ServerLifecycleEvents.SERVER_STARTED.register(server -> TestPhases.run("server-started-geckolib",

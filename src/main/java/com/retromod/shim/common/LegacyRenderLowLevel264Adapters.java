@@ -14,6 +14,7 @@ public final class LegacyRenderLowLevel264Adapters {
     /** Returns {@code bytes} with each enabled repair applied, or unchanged when none is on or none applies. */
     public static byte[] apply(byte[] bytes, Predicate<String> enabled) {
         if (enabled.test(LegacyGuiRenderStates264.FLAG)) bytes = LegacyGuiRenderStates264.apply(bytes);
+        if (enabled.test(LegacyGlTextures264.FLAG)) bytes = LegacyGlTextures264.applyCasts(bytes);
         return bytes;
     }
 }

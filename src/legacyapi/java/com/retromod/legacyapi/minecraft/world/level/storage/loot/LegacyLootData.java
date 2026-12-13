@@ -59,6 +59,11 @@ public final class LegacyLootData {
         return server == null ? LootTable.EMPTY : server.reloadableRegistries().getLootTable(key(id));
     }
 
+    /** {@code get(id)}: 1.19's {@code LootTables} name for the same lookup, which old Fabric mods still reach by id. */
+    public LootTable get(Identifier id) {
+        return getLootTable(id);
+    }
+
     /** {@code getElement(type, id)}: the loot table, predicate or item modifier loaded under {@code id}, or null. */
     @SuppressWarnings({"rawtypes", "unchecked"})
     public Object getElement(LootDataType<?> type, Identifier id) {

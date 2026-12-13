@@ -41,6 +41,7 @@ public class NeoForge_26_3_to_26_4 implements VersionShim {
         LegacyNeoForgeTrackers264.register(transformer);
         LegacyScreenRenderEvents264.register(transformer);
         LegacyOverrides264Adapter.registerLevelSounds(transformer);
+        LegacyNeoForgeLinkGaps264.register(transformer);
         transformer.registerAlsoForHostCode(() -> {
             LegacyNeoForge264Bridge.register(transformer);
             LegacyNeoForgeClient264.register(transformer);
