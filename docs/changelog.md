@@ -17,9 +17,11 @@ This page keeps the release history readable. The [full technical changelog](htt
 - Rebuilds what 26.4 removed or sealed for those mods: render passes and pipelines, NeoForge's client registration events and fluid types, the item dispenser API, command arguments and suggestions, and many screen, sound, fluid and world members.
 - Keeps a mod's own fluids, old text fields, sign and merchant screens, list entries, commands and rule tests working on 26.4.
 - Translates mods built for both Forge and NeoForge, such as Collective, as NeoForge mods on NeoForge.
+- Keeps mods built for 26.3 that wrap their own OpenGL textures, register particles, or reload textures in the background working on 26.4.
+- Lets old Fabric mods read loot tables through the old loot manager on 26.x.
 - Serves more of old Fabric API on Fabric 26.3 and 26.4, including loot hooks, resource conditions, reload listeners, the transfer API, biome modifications, screen input callbacks and the old v0 modules.
 
-Mods that subclass 26.3's GL textures or patch the old login handshake still need an update for 26.4. Rendering engines stay on the list of mods that cannot be translated.
+Mods that build 26.3's GL samplers or patch the old login handshake still need an update for 26.4. Rendering engines stay on the list of mods that cannot be translated.
 
 ### Snapshot 7, December 9, 2026
 
