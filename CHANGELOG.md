@@ -8,7 +8,7 @@ Eighth 1.4.0 snapshot.
 
 ### Added
 
-- Keeps most mods built for 26.3 working on 26.4 without an update, on Fabric, Quilt and NeoForge. Of the 400 most downloaded Modrinth mods for 26.3 on each loader, 313 Fabric and 306 NeoForge mods now link on 26.4 as fully as on 26.3, up from 198 and 195 (link survey, December 11, 2026). Most of the rest are rendering engines or need one or two members 26.4 removed.
+- Keeps most mods built for 26.3 working on 26.4 without an update, on Fabric, Quilt and NeoForge. Of the 400 most downloaded Modrinth mods for 26.3 on each loader, 385 Fabric and 366 NeoForge mods now link on 26.4 as fully as on 26.3, up from 198 and 195 (link survey, December 12, 2026). Most of the rest are rendering engines, declare a Minecraft range that already reaches 26.4, or need a few members 26.4 removed.
 - Translates NeoForge mods built for 26.3 that open their Minecraft range on its prereleases, such as `[26.3-,26.4)`, or that name only their own version in the jar manifest. Balm, Waystones, Jade and other mods from those authors got no 26.3 to 26.4 repairs before.
 - Builds the commands of mods made for 26.3 and earlier in the forms 26.4 accepts, on every loader. Brigadier arguments become 26.4's argument wrappers with the same bounds, plain suggestion providers become suggestions the client asks the server for, and requirements that read only permissions become the same permission checks.
 - Registers custom command argument types from old Fabric API's `ArgumentTypeRegistry` and NeoForge's `registerByClass` on 26.4, and rebuilds `ArgumentTypeInfo`, `SingletonArgumentInfo` and `ArgumentTypeInfos`, which 26.4 removed.

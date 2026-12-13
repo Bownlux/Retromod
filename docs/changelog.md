@@ -12,7 +12,7 @@ This page keeps the release history readable. The [full technical changelog](htt
 
 ### Snapshot 8, unreleased
 
-- Keeps most mods built for 26.3 working on 26.4 without an update, on Fabric, Quilt and NeoForge. Of the 400 most downloaded 26.3 mods per loader on Modrinth, 313 Fabric and 306 NeoForge mods now link on 26.4 as fully as on 26.3, up from 198 and 195.
+- Keeps most mods built for 26.3 working on 26.4 without an update, on Fabric, Quilt and NeoForge. Of the 400 most downloaded 26.3 mods per loader on Modrinth, 385 Fabric and 366 NeoForge mods now link on 26.4 as fully as on 26.3, up from 198 and 195.
 - Translates NeoForge mods built for 26.3 that name a prerelease Minecraft range or only their own version, such as Balm, Waystones and Jade.
 - Rebuilds what 26.4 removed or sealed for those mods: render passes and pipelines, NeoForge's client registration events and fluid types, the item dispenser API, command arguments and suggestions, and many screen, sound, fluid and world members.
 - Keeps a mod's own fluids, old text fields, sign and merchant screens, list entries, commands and rule tests working on 26.4.
