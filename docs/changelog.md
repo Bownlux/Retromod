@@ -16,12 +16,15 @@ This page keeps the release history readable. The [full technical changelog](htt
 - Translates NeoForge mods built for 26.3 that name a prerelease Minecraft range or only their own version, such as Balm, Waystones and Jade.
 - Rebuilds what 26.4 removed or sealed for those mods: render passes and pipelines, NeoForge's client registration events and fluid types, the item dispenser API, command arguments and suggestions, and many screen, sound, fluid and world members.
 - Keeps a mod's own fluids, old text fields, sign and merchant screens, list entries, commands and rule tests working on 26.4.
-- Translates mods built for both Forge and NeoForge, such as Collective, as NeoForge mods on NeoForge.
+- Translates 26.3 mods that already claim 26.4 support, such as Particle Rain, Carry On and Ecologics, when they use something 26.4 removed.
+- Translates mods built for both Forge and NeoForge, such as Collective, as NeoForge mods on NeoForge, without touching their Forge code.
+- Keeps TerraBlender's registry hook, old item command arguments, ViaFabricPlus's command check, Polytone's dye color and block sound changes, and NeoForge 26.3's scroll panels, HUD layers and creative tab pages working on 26.4.
+- Translates SkyBlocker, whose bundled library lists one file twice.
 - Keeps mods built for 26.3 that wrap their own OpenGL textures, register particles, or reload textures in the background working on 26.4.
 - Lets old Fabric mods read loot tables through the old loot manager on 26.x.
 - Serves more of old Fabric API on Fabric 26.3 and 26.4, including loot hooks, resource conditions, reload listeners, the transfer API, biome modifications, screen input callbacks and the old v0 modules.
 
-Mods that build 26.3's GL samplers or patch the old login handshake still need an update for 26.4. Rendering engines stay on the list of mods that cannot be translated.
+Mods that build 26.3's GL samplers or patch the old login handshake still need an update for 26.4. Dye colors an old mod changes are not drawn by 26.4's own renderers. Rendering engines stay on the list of mods that cannot be translated.
 
 ### Snapshot 7, December 9, 2026
 
