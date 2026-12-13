@@ -7,4 +7,7 @@ public class MenuTabBar {
     public static class Builder {
         public Builder addTab(Component title, Tab tab) { throw new UnsupportedOperationException(); }
     }
+    // 26.4
+    public MenuTabBar(int x, int y, int width, int height, TabManager manager,
+            java.util.Map<TabNavigationBar.Align, TabNavigationBar.TabGroup> groups, Component name) { throw new UnsupportedOperationException(); }
 }

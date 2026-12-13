@@ -9,4 +9,8 @@ public abstract class RecipeBookComponent<T> {
     public void renderTooltip(net.minecraft.client.gui.GuiGraphics graphics, int left, int top, int mouseX, int mouseY) {
         throw new UnsupportedOperationException();
     }
+    // 26.4
+    public void slotClicked(net.minecraft.client.gui.components.inventory.SlotWidget widget) { throw new UnsupportedOperationException(); }
+    public boolean isActive() { throw new UnsupportedOperationException(); }
+    public boolean isWidthTooNarrow() { throw new UnsupportedOperationException(); }
 }

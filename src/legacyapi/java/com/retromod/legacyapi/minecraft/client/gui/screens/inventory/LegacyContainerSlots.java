@@ -89,7 +89,7 @@ public final class LegacyContainerSlots {
     }
 
     /** The widget 26.4 built for {@code slot}, or null when the screen shows none. */
-    static SlotWidget widgetFor(AbstractContainerScreen<?> screen, Slot slot) {
+    public static SlotWidget widgetFor(AbstractContainerScreen<?> screen, Slot slot) {
         if (slot == null) return null;
         Object children = invoke(declaredPublic(screen.getClass(), "children"), screen);
         for (Object child : (List<?>) children) {

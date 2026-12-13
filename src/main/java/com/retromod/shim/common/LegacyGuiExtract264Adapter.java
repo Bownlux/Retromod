@@ -9,6 +9,7 @@ import com.retromod.util.SafeClassWriter;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
@@ -67,7 +68,19 @@ public final class LegacyGuiExtract264Adapter {
             Map.entry("extractListItems", Shape.MOUSE_AND_TICK),
             Map.entry("extractLabels", Shape.MOUSE),
             Map.entry("extractSlots", Shape.MOUSE),
-            Map.entry("extractCarriedItem", Shape.MOUSE));
+            Map.entry("extractCarriedItem", Shape.MOUSE),
+            Map.entry("extractScrollbar", Shape.MOUSE));
+
+    private static final String ENTRY = "Lnet/minecraft/client/gui/components/AbstractSelectionList$Entry;";
+
+    /** A render method that kept other arguments around the ones 26.4 reads from the extractor. */
+    record Reshaped(String name, String oldDesc, String newDesc, String roles) {}
+
+    // A list's item draw and an entry's content draw, which every old selection list and entry overrides or calls.
+    // Each letter of a roles string is one old argument: k kept, x and y the mouse, t the tick.
+    static final List<Reshaped> RESHAPED = List.of(
+            new Reshaped("extractItem", "(" + G + "IIF" + ENTRY + ")V", "(" + G + ENTRY + ")V", "kxytk"),
+            new Reshaped("extractContent", "(" + G + "IIZF)V", "(" + G + "Z)V", "kxykt"));
 
     private static final String GUI_PACKAGE = "net/minecraft/client/gui/";
     private static final String COMMAND_SUGGESTIONS = GUI_PACKAGE + "components/CommandSuggestions";
@@ -115,6 +128,13 @@ public final class LegacyGuiExtract264Adapter {
             if (method.instructions == null) continue;
             for (AbstractInsnNode insn : method.instructions.toArray()) {
                 if (!(insn instanceof MethodInsnNode call) || call.getOpcode() == Opcodes.INVOKESTATIC) continue;
+                Reshaped reshaped = reshaped(call.name, call.desc);
+                if (reshaped != null) {
+                    if (modDeclares(call.owner, call.name, call.desc, node, jarClasses)) continue;
+                    dropArguments(method, call, reshaped);
+                    changes++;
+                    continue;
+                }
                 Shape shape = OLD.get(call.name);
                 String newName = call.name;
                 if (shape == null || !shape.oldDesc.equals(call.desc)) {
@@ -158,6 +178,12 @@ public final class LegacyGuiExtract264Adapter {
         if ((node.access & Opcodes.ACC_INTERFACE) != 0 || StaticFieldIdStamper.isMixin(node)) return 0;
         List<MethodNode> bridges = new ArrayList<>();
         for (MethodNode method : node.methods) {
+            Reshaped reshaped = reshaped(method.name, method.desc);
+            if (reshaped != null && (method.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) == 0
+                    && !declares(node, method.name, reshaped.newDesc())) {
+                bridges.add(reshapedBridge(node.name, method, reshaped));
+                continue;
+            }
             Shape shape = OLD.get(method.name);
             if (shape == null || !shape.oldDesc.equals(method.desc)) continue;
             if ((method.access & Opcodes.ACC_STATIC) != 0 || (method.access & Opcodes.ACC_PRIVATE) != 0) continue;
@@ -195,6 +221,66 @@ public final class LegacyGuiExtract264Adapter {
         bridge.maxLocals = 2;
         bridge.maxStack = 5;
         return bridge;
+    }
+
+    private static Reshaped reshaped(String name, String desc) {
+        for (Reshaped reshaped : RESHAPED) {
+            if (reshaped.name().equals(name) && reshaped.oldDesc().equals(desc)) return reshaped;
+        }
+        return null;
+    }
+
+    // The arguments sit on the stack in order; each is stored, then the kept ones are loaded back for the 26.4 call.
+    private static void dropArguments(MethodNode method, MethodInsnNode call, Reshaped reshaped) {
+        Type[] arguments = Type.getArgumentTypes(reshaped.oldDesc());
+        int[] slots = new int[arguments.length];
+        int next = method.maxLocals;
+        for (int i = 0; i < arguments.length; i++) {
+            slots[i] = next;
+            next += arguments[i].getSize();
+        }
+        method.maxLocals = next;
+        InsnList code = new InsnList();
+        for (int i = arguments.length - 1; i >= 0; i--) {
+            code.add(new VarInsnNode(arguments[i].getOpcode(Opcodes.ISTORE), slots[i]));
+        }
+        for (int i = 0; i < arguments.length; i++) {
+            if (reshaped.roles().charAt(i) == 'k') code.add(new VarInsnNode(arguments[i].getOpcode(Opcodes.ILOAD), slots[i]));
+        }
+        method.instructions.insertBefore(call, code);
+        call.desc = reshaped.newDesc();
+    }
+
+    // The 26.4 method an old override needs: it calls the old one with the mouse and tick the extractor holds.
+    private static MethodNode reshapedBridge(String owner, MethodNode old, Reshaped reshaped) {
+        int access = old.access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED);
+        MethodNode bridge = new MethodNode(access, old.name, reshaped.newDesc(), null, null);
+        InsnList code = bridge.instructions;
+        Type[] kept = Type.getArgumentTypes(reshaped.newDesc());
+        int[] slots = new int[kept.length];
+        for (int i = 0, slot = 1; i < kept.length; slot += kept[i].getSize(), i++) slots[i] = slot;
+        code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        // Kept arguments come from the bridge's own parameters in order; the extractor is the first of them.
+        int keptIndex = 0;
+        for (char role : reshaped.roles().toCharArray()) {
+            switch (role) {
+                case 'x' -> readFromExtractor(code, "mouseX", "()I");
+                case 'y' -> readFromExtractor(code, "mouseY", "()I");
+                case 't' -> readFromExtractor(code, "partialTicks", "()F");
+                default -> {
+                    code.add(new VarInsnNode(kept[keptIndex].getOpcode(Opcodes.ILOAD), slots[keptIndex]));
+                    keptIndex++;
+                }
+            }
+        }
+        code.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, owner, old.name, old.desc, false));
+        code.add(new InsnNode(Opcodes.RETURN));
+        return bridge;
+    }
+
+    private static void readFromExtractor(InsnList code, String getter, String desc) {
+        code.add(new VarInsnNode(Opcodes.ALOAD, 1));
+        code.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, GUI, getter, desc, false));
     }
 
     // graphics.pose().pushMatrix().translate(leftPos, topPos), with the graphics in local 1.

@@ -69,6 +69,7 @@ public final class LegacyWorldContent264 {
         LegacyContentMembers264.register(t);
         LegacyGameMembers264.register(t);
         LegacyWorldgenMembers264.register(t);
+        LegacyWorldCommands264.register(t);
     }
 
     // A fluid's source and flowing forms became one fluid with a source property.
@@ -92,6 +93,7 @@ public final class LegacyWorldContent264 {
             t.registerMethodRedirect(owner, "is", "(" + tag + ")Z", FLUIDS, "is", "(" + fluid + tag + ")Z", true);
         }
         t.registerMethodRedirect(FLUID, "is", "(" + tag + ")Z", FLUIDS, "is", "(" + fluid + tag + ")Z", true);
+        LegacyModFluids264.register(t);
     }
 
     // Biomes are stored per block on 26.4, and levels lost their biome manager.
@@ -143,10 +145,10 @@ public final class LegacyWorldContent264 {
             t.registerMethodRedirect(owner, "isHurt", "()Z", LEVEL_CALLS, "isHurt", "(L" + player + ";)Z", true);
         }
         t.registerInheritedMethodRedirect(player, "isHurt", "()Z", LEVEL_CALLS, "isHurt", "(L" + player + ";)Z");
-        // Reads only: a write to the old flag has nothing on 26.4 to change.
+        // A write to the old flag has nothing on 26.4 to change, so it is dropped.
         String entity = "net/minecraft/world/entity/Entity";
         t.registerTypedFieldStaticBridge(entity, "wasTouchingWater", "Z", LEVEL_CALLS, "wasTouchingWater",
-                "(L" + entity + ";)Z", null, null);
+                "(L" + entity + ";)Z", "setWasTouchingWater", "(L" + entity + ";Z)V");
     }
 
     private static void registerStructures(RetromodTransformer t) {

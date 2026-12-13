@@ -10,4 +10,5 @@ public class Button extends AbstractWidget {
         public Builder bounds(int x, int y, int width, int height) { throw new UnsupportedOperationException(); }
         public Button build() { throw new UnsupportedOperationException(); }
     }
+    public interface CreateNarration {}
 }

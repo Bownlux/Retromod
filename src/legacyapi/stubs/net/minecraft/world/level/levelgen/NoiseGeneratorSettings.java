@@ -5,5 +5,6 @@ import net.minecraft.core.Holder;
 import net.minecraft.world.level.levelgen.material.rule.MaterialRule;
 
 public final class NoiseGeneratorSettings {
+    public net.minecraft.world.level.block.state.BlockState defaultFluid() { throw new UnsupportedOperationException(); }
     public Holder<MaterialRule> materialRule() { throw new UnsupportedOperationException(); }
 }

@@ -71,6 +71,7 @@ import com.retromod.testmod.tests.Test149OldClientCommands;
 import com.retromod.testmod.tests.Test103OldParticleGroup;
 import com.retromod.testmod.tests.Test106OldExtractionMatrices;
 import com.retromod.testmod.tests.Test154OldWidgetVisibility;
+import com.retromod.testmod.tests.Test170OldTextFieldHelper;
 import com.retromod.testmod.tests.Test27OwnOverrideMob;
 import com.retromod.testmod.tests.Test28LegacyProcedureMembers;
 import com.retromod.testmod.tests.Test29OwnDamageOverride;
@@ -187,7 +188,7 @@ public final class TestRunner {
                 new Test86OldGuiDrawing(), new Test89KeyBindingSubclass(), new Test101IconButtonBuilder(),
                 new Test102OldPictureInPictureRenderer(), new Test154OldWidgetVisibility(),
                 new Test130OldScreenInputCallbacks(), new Test124OldQuadVertexData(), new Test125OldFluidVariantSprites(),
-                new Test149OldClientCommands());
+                new Test149OldClientCommands(), new Test170OldTextFieldHelper());
     }
 
     private static List<Test> buildWorldJoinSuite() {

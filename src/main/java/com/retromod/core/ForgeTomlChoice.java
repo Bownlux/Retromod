@@ -14,15 +14,7 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
 
-/**
- * Which of a jar's two loader metadata files describes its code.
- *
- * <p>MCreator has left a {@code META-INF/neoforge.mods.toml} from an earlier NeoForge export in
- * Forge 1.20.1 jars, beside the real {@code META-INF/mods.toml}. Read first, the stale file said
- * the mod was already built for the host, so a Forge mod was loaded unconverted and registered
- * nothing. When both files exist and the classes carry Forge's {@code @Mod} rather than
- * NeoForge's, {@code mods.toml} is the real one.
- */
+/** Which of a jar's two loader metadata files describes its code. */
 public final class ForgeTomlChoice {
 
     public static final String NEOFORGE_TOML = "META-INF/neoforge.mods.toml";
@@ -37,42 +29,59 @@ public final class ForgeTomlChoice {
     public static String metadataEntry(JarFile jar) throws IOException {
         boolean neo = jar.getEntry(NEOFORGE_TOML) != null;
         boolean forge = jar.getEntry(FORGE_TOML) != null;
-        if (neo && forge) return codeIsForge(jar) ? FORGE_TOML : NEOFORGE_TOML;
+        if (neo && forge) return scan(jar).forgeOnly() ? FORGE_TOML : NEOFORGE_TOML;
         return neo ? NEOFORGE_TOML : forge ? FORGE_TOML : null;
     }
 
     /** Whether an extracted jar's {@code neoforge.mods.toml} is a leftover beside Forge metadata. */
     public static boolean hasStaleNeoForgeToml(Path root) throws IOException {
         if (!Files.exists(root.resolve(NEOFORGE_TOML)) || !Files.exists(root.resolve(FORGE_TOML))) return false;
+        ModAnnotations found = ModAnnotations.NONE;
         try (Stream<Path> files = Files.walk(root)) {
             Iterable<Path> classes = files.filter(p -> p.toString().endsWith(".class"))::iterator;
             for (Path file : classes) {
                 if (Files.size(file) > MAX_CLASS_BYTES) continue;
-                Boolean forge = forgeMod(Files.readAllBytes(file));
-                if (forge != null) return forge;
+                found = found.with(Files.readAllBytes(file));
+                if (found.neoForge()) break;
             }
         }
-        return false;
+        return found.forgeOnly();
     }
 
-    private static boolean codeIsForge(JarFile jar) throws IOException {
+    /** Whether any class at the top level of the jar carries NeoForge's {@code @Mod}. */
+    public static boolean carriesNeoForgeMod(JarFile jar) throws IOException {
+        return scan(jar).neoForge();
+    }
+
+    private static ModAnnotations scan(JarFile jar) throws IOException {
+        ModAnnotations found = ModAnnotations.NONE;
         Enumeration<JarEntry> entries = jar.entries();
-        while (entries.hasMoreElements()) {
+        while (entries.hasMoreElements() && !found.neoForge()) {
             JarEntry entry = entries.nextElement();
             if (!entry.getName().endsWith(".class") || entry.getSize() > MAX_CLASS_BYTES) continue;
             try (InputStream in = jar.getInputStream(entry)) {
-                Boolean forge = forgeMod(in.readNBytes((int) MAX_CLASS_BYTES));
-                if (forge != null) return forge;
+                found = found.with(in.readNBytes((int) MAX_CLASS_BYTES));
             }
         }
-        return false;
+        return found;
     }
 
-    /** True for Forge's {@code @Mod}, false for NeoForge's, null when the class has neither. */
-    private static Boolean forgeMod(byte[] classBytes) {
-        String constants = new String(classBytes, StandardCharsets.ISO_8859_1);
-        if (constants.contains(NEOFORGE_MOD)) return false;
-        if (constants.contains(FORGE_MOD)) return true;
-        return null;
+    /** Which loaders' {@code @Mod} the classes read so far carry. */
+    private record ModAnnotations(boolean forge, boolean neoForge) {
+        static final ModAnnotations NONE = new ModAnnotations(false, false);
+
+        ModAnnotations with(byte[] classBytes) {
+            String constants = new String(classBytes, StandardCharsets.ISO_8859_1);
+            return new ModAnnotations(forge || constants.contains(FORGE_MOD),
+                    neoForge || constants.contains(NEOFORGE_MOD));
+        }
+
+        // MCreator left a neoforge.mods.toml from an earlier NeoForge export in Forge 1.20.1 jars (#330), and only
+        // the code tells it apart: Forge's @Mod and no NeoForge one. A jar built for both loaders, such as
+        // Collective, carries both annotations in any class order, and its neoforge.mods.toml is the real one.
+        // A jar with both tomls and only Forge's @Mod, such as From The Fog, reads as Forge too.
+        boolean forgeOnly() {
+            return forge && !neoForge;
+        }
     }
 }

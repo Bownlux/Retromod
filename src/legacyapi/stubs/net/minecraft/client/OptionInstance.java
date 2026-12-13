@@ -35,6 +35,18 @@ public final class OptionInstance<T> {
     }
 
     public interface SliderableValueSet<T> extends ValueSet<T> {
+        default boolean applyValueImmediately() { throw new UnsupportedOperationException(); }
+    }
+    // 26.4
+    public interface CycleableValueSet<T> extends ValueSet<T> {
+        net.minecraft.client.gui.components.AbstractCycleButton.ValueListSupplier<T> valueListSupplier();
+    }
+    // 26.4
+    public interface ButtonFactory<T> {
+        net.minecraft.client.gui.components.AbstractWidget createButton(OptionInstance<T> option, TooltipSupplier<T> tooltip,
+                Options options, int x, int y, int width, ValueUpdateListener<? super T> listener);
+        static <T> ButtonFactory<T> slider(SliderableValueSet<T> values, boolean applyImmediately) { throw new UnsupportedOperationException(); }
+        static <T> ButtonFactory<T> textCycleButton(CycleableValueSet<T> values) { throw new UnsupportedOperationException(); }
     }
 
     public interface IntRangeBase extends SliderableValueSet<Integer> {

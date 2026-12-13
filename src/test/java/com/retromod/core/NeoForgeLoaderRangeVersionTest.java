@@ -206,6 +206,20 @@ class NeoForgeLoaderRangeVersionTest {
     }
 
     @Test
+    @DisplayName("a 26.0 NeoForge floor names no Minecraft release, so the file name decides")
+    void aYearOnlyFloorFallsThroughToTheFileName() throws Exception {
+        RetromodVersion.TARGET_MC_VERSION = "26.4";
+        // ModernFix for 26.3 declares only neoforge [26.0,) and names its Minecraft version after its own.
+        Path jar = neoForgeJar("[26.0,)", "5.27.23+mc26.3");
+        Path named = Files.move(jar, tmp.resolve("modernfix-neoforge-5.27.23+mc26.3.jar"));
+
+        assertEquals("26.3", new ModVersionDetector().detectVersion(named).targetMcVersion(),
+                "26.0 was never a Minecraft version, and no shim path starts there");
+        assertNull(detect("[26.0,)"), "without other evidence the floor alone names nothing");
+        assertNull(detect("[26.0.0,)"));
+    }
+
+    @Test
     @DisplayName("an explicit minecraft dependency still wins")
     void explicitMinecraftBlockTakesPrecedence() throws Exception {
         String toml = """

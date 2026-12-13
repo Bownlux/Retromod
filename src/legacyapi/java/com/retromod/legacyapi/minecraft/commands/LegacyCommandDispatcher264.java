@@ -6,6 +6,7 @@ package com.retromod.legacyapi.minecraft.commands;
 
 import com.mojang.brigadier.CommandDispatcher;
 import java.lang.reflect.Field;
+import net.minecraft.commands.ParseBox;
 
 /** {@code Commands.getDispatcher()} on 26.4, which keeps the command tree only inside its parse box; it links only on 26.4 and newer. */
 public final class LegacyCommandDispatcher264 {
@@ -18,10 +19,11 @@ public final class LegacyCommandDispatcher264 {
     /** The parse box's command tree, whose nodes keep the commands, permission checks and usage text the old dispatcher held. */
     public static CommandDispatcher<?> getDispatcher(Object commands) {
         try {
-            // The tree is typed for 26.4's parse context, so reading nodes works but parsing through it needs that context.
+            // The view parses and runs a command source's command through the parse box, as 26.4 requires.
             // A command registered on it after the server built its trees reaches the parser only.
             Object box = commands.getClass().getMethod("parseBox").invoke(commands);
-            return (CommandDispatcher<?>) field(box.getClass()).get(box);
+            CommandDispatcher<?> tree = (CommandDispatcher<?>) field(box.getClass()).get(box);
+            return LegacyCommandDispatcherView264.over(tree, (ParseBox) box);
         } catch (ReflectiveOperationException | RuntimeException e) {
             throw new IllegalStateException("A mod built for 26.3 asked for the command dispatcher, which 26.4 no longer hands out, "
                     + "and Retromod could not read the server's command tree. Report this with the mod and the log.", e);

@@ -10,6 +10,7 @@ public interface HolderGetter<T> {
     Optional<HolderSet.Named<T>> get(TagKey<T> tag);
     // A default method on the host.
     default HolderSet.Named<T> getOrThrow(TagKey<T> tag) { throw new UnsupportedOperationException(); }
+    default Holder.Reference<T> getOrThrow(ResourceKey<T> key) { throw new UnsupportedOperationException(); }
 
     interface Provider {
         default <T> Optional<Holder.Reference<T>> get(ResourceKey<T> key) { throw new UnsupportedOperationException(); }

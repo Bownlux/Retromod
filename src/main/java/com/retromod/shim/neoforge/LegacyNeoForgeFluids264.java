@@ -67,7 +67,7 @@ public final class LegacyNeoForgeFluids264 {
         registerClientCalls(t);
         registerInteractions(t);
         // A 26.3 flowing subclass's source and level overrides would undo 26.4's single fluid.
-        t.enablePostProcess(LegacyFlowingFluidAdapter.FLAG);
+        LegacyFlowingFluidAdapter.register(t);
         if (hostHasFluidHooks(host)) {
             registerEntityHooks(t);
             t.enablePostProcess(LegacyFluidHookAdapter.FLAG);

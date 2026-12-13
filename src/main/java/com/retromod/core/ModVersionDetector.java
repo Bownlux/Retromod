@@ -747,6 +747,9 @@ public class ModVersionDetector {
             return "1." + number[0] + "." + number[1];
         }
         if (leading >= FIRST_UNPREFIXED_MC_MAJOR && leading < FORGE_NUMBERING_FLOOR) {
+            // Each year's Minecraft versions start at .1, so a 26.0 floor names the whole NeoForge 26 line and no
+            // release. ModernFix for 26.3 declares only [26.0,), which read as 26.0, a version no shim path starts at.
+            if (number[1] == 0) return null;
             return number.length >= 3
                     ? number[0] + "." + number[1] + "." + number[2]
                     : number[0] + "." + number[1];

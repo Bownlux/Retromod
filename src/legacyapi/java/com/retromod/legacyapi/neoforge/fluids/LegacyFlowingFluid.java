@@ -4,6 +4,7 @@
  */
 package com.retromod.legacyapi.neoforge.fluids;
 
+import com.retromod.legacyapi.minecraft.world.level.material.LegacyFluidSettings264;
 import com.retromod.shim.common.embedded.LegacyLog;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -20,8 +21,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.LevelReader;
-import net.minecraft.world.level.block.state.StateDefinition;
-import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.common.SoundAction;
 import net.neoforged.neoforge.common.SoundActions;
@@ -114,16 +113,9 @@ public abstract class LegacyFlowingFluid extends BaseFlowingFluid {
         return properties.tickRate;
     }
 
-    /** A 26.3 flowing subclass's state properties, without the ones 26.4's fluid already has. */
-    public static StateDefinition.Builder<?, ?> addMissing(StateDefinition.Builder<?, ?> builder, Property<?>[] properties) {
-        for (Property<?> property : properties) {
-            try {
-                builder.add(property);
-            } catch (IllegalArgumentException duplicate) {
-                // The old flowing form added the level property itself; 26.4's fluid has it already, so it is left out.
-            }
-        }
-        return builder;
+    /** 26.4's liquid block asks its fluid whether mobs may path through; 26.3's answered from the lava tag. */
+    public boolean isPathfindable() {
+        return LegacyFluidSettings264.pathfindable(self());
     }
 
     /** 26.3's source form of an old fluid. */

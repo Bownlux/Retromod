@@ -30,7 +30,7 @@ class LegacyFluidsRuntimeTest {
             ROOT + "LegacyFluidType$DripstoneDripInfo",
             ROOT + "LegacyFluidTypes", ROOT + "LegacyFluidTypeRegister", ROOT + "LegacyFluidTypeHolder", ROOT + "LegacyFlowingFluid",
             ROOT + "LegacyFlowingFluid$Source", ROOT + "LegacyFlowingFluid$Flowing", ROOT + "LegacyFlowingFluid$Properties",
-            "com/retromod/shim/common/embedded/LegacyLog");
+            "com/retromod/shim/common/embedded/LegacyLog", "com/retromod/legacyapi/minecraft/world/level/material/LegacyFluidSettings264");
 
     @Test
     void anOldFluidTypeSetsUpItsFluidAndAHostFluidReadsAsAType(@TempDir Path dir) throws Exception {
@@ -44,6 +44,7 @@ class LegacyFluidsRuntimeTest {
                     "flowing form shares the type true",
                     "lighter than air true",
                     "tick delay 20",
+                    "pathfindable true, in the lava tag false",
                     "listed oldmod:goo true",
                     "water block.minecraft.water vanilla true air false",
                     "empty air true"), log,
@@ -147,6 +148,11 @@ class LegacyFluidsRuntimeTest {
                     T value();
                     class Reference<T> implements Holder<T> {
                         public T value() { throw new IllegalStateException("unbound"); }
+                        public java.util.Set<String> tags;
+                        public boolean is(net.minecraft.tags.TagKey<T> tag) {
+                            if (tags == null) throw new IllegalStateException("Tags not bound");
+                            return tags.contains(tag.id());
+                        }
                         public net.minecraft.resources.ResourceKey<T> key() { throw new IllegalStateException("no key"); }
                     }
                 }""");
@@ -350,6 +356,10 @@ class LegacyFluidsRuntimeTest {
                         return Optional.ofNullable((net.minecraft.sounds.SoundEvent) settings.values.get("sound"));
                     }
                     public final FluidState defaultFluidState() { return new FluidState(this); }
+                    private final net.minecraft.core.Holder.Reference<Fluid> holder = new net.minecraft.core.Holder.Reference<>();
+                    public net.minecraft.core.Holder.Reference<Fluid> builtInRegistryHolder() { return holder; }
+                    // 26.4's default settings: no fluid but water may be pathed through.
+                    public boolean isPathfindable() { return false; }
                     public net.neoforged.neoforge.fluids.ExtendedFluidProperties getExtendedProperties() {
                         return new net.neoforged.neoforge.fluids.ExtendedFluidProperties((String) settings.values.get("descriptionId"));
                     }
@@ -361,6 +371,16 @@ class LegacyFluidsRuntimeTest {
                         public Properties explosionResistance(float r) { values.put("explosion", r); return this; }
                         public Properties fallDistanceMultiplier(float m) { return this; }
                     }
+                }""");
+        s.put("net/minecraft/world/level/material/FlowingFluid.java", """
+                package net.minecraft.world.level.material;
+                public abstract class FlowingFluid extends Fluid { protected FlowingFluid(Properties settings) { super(settings); } }""");
+        s.put("net/minecraft/tags/TagKey.java", "package net.minecraft.tags;\npublic record TagKey<T>(String id) {}");
+        s.put("net/minecraft/tags/FluidTags.java", """
+                package net.minecraft.tags;
+                public final class FluidTags {
+                    public static final TagKey<net.minecraft.world.level.material.Fluid> WATER = new TagKey<>("minecraft:water");
+                    public static final TagKey<net.minecraft.world.level.material.Fluid> LAVA = new TagKey<>("minecraft:lava");
                 }""");
         s.put("net/minecraft/world/level/material/FluidState.java", """
                 package net.minecraft.world.level.material;
@@ -374,6 +394,8 @@ class LegacyFluidsRuntimeTest {
                 package net.minecraft.world.level.material;
                 public class Fluids {
                     public static Fluid EMPTY;
+                    public static FlowingFluid WATER;
+                    public static FlowingFluid LAVA;
                 }""");
         s.put("net/neoforged/neoforge/fluids/BaseFlowingFluid.java", """
                 package net.neoforged.neoforge.fluids;
@@ -483,6 +505,9 @@ class LegacyFluidsRuntimeTest {
                         log.add("flowing form shares the type " + (LegacyFluidTypes.forFluid(flowing) == goo.get()));
                         log.add("lighter than air " + ((LegacyFluidType) goo.get()).isLighterThanAir());
                         log.add("tick delay " + source.getTickDelay(null));
+                        boolean untagged = source.isPathfindable();
+                        source.builtInRegistryHolder().tags = Set.of("minecraft:lava");
+                        log.add("pathfindable " + untagged + ", in the lava tag " + source.isPathfindable());
                         Identifier gooId = Identifier.fromNamespaceAndPath("oldmod", "goo");
                         log.add("listed " + gooId + " " + LegacyFluidTypes.fluidTypeRegistry().containsKey(gooId));
                         LegacyFluidType waterType = (LegacyFluidType) LegacyFluidTypes.waterType().value();

@@ -162,7 +162,7 @@ class LegacyNeoForge264ClientGatesTest {
     }
 
     @Test
-    @DisplayName("On 26.4, GameData's lookups, makeRegistry and the deferred sound types reach what replaced them")
+    @DisplayName("On 26.4, GameData's lookups, makeRegistry, getRegistry and the deferred sound types reach what replaced them")
     void registryRepairsOn264() {
         RetromodVersion.TARGET_MC_VERSION = "26.4";
         LegacyNeoForge264Bridge.register(transformer);
@@ -180,6 +180,12 @@ class LegacyNeoForge264ClientGatesTest {
         assertTrue(calls.contains(manager + ".takeVanillaSnapshot()V"), calls.toString());
         assertTrue(calls.contains(LegacyNeoForge264Bridge.MADE_REGISTRIES + ".makeRegistry(L" + LegacyNeoForge264Bridge.DEFERRED_REGISTER
                 + ";Ljava/util/function/Consumer;)Lnet/minecraft/core/Registry;"), calls.toString());
+        assertTrue(calls.contains(LegacyNeoForge264Bridge.MADE_REGISTRIES + ".getRegistry(L" + LegacyNeoForge264Bridge.DEFERRED_REGISTER
+                + ";)Ljava/util/function/Supplier;"), "Cobweb's getRegistry() reaches the rebuilt supplier: " + calls);
+        ClassNode rebuilt = node(transformer.getSyntheticClasses().get(LegacyNeoForge264Bridge.MADE_REGISTRIES));
+        assertTrue(rebuilt.methods.stream().anyMatch(m -> m.name.equals("getRegistry")
+                && m.desc.equals("(L" + LegacyNeoForge264Bridge.DEFERRED_REGISTER + ";)Ljava/util/function/Supplier;")),
+                "the rebuilt class declares the redirect's target");
     }
 
     @Test
@@ -229,6 +235,10 @@ class LegacyNeoForge264ClientGatesTest {
         mv.visitInsn(Opcodes.ACONST_NULL);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, LegacyNeoForge264Bridge.DEFERRED_REGISTER, "makeRegistry",
                 "(Ljava/util/function/Consumer;)Lnet/minecraft/core/Registry;", false);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, LegacyNeoForge264Bridge.DEFERRED_REGISTER, "getRegistry",
+                "()Ljava/util/function/Supplier;", false);
         mv.visitInsn(Opcodes.POP);
         mv.visitInsn(Opcodes.RETURN);
         mv.visitMaxs(0, 0);

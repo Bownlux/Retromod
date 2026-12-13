@@ -47,16 +47,19 @@ class LegacyCommandCalls264Test {
     }
 
     @Test
-    @DisplayName("Commands.getDispatcher() answers the parse box's tree, which 26.4 types for its parse context")
+    @DisplayName("Commands.getDispatcher() answers a view of the parse box's tree that parses with a command source")
     void dispatcherIsTheParseTree(@TempDir Path dir) throws Throwable {
         BridgeHarness.Run run = build(dir).run();
         Object commands = run.loadClass("net.minecraft.commands.Commands").getConstructor().newInstance();
         Object box = commands.getClass().getMethod("parseBox").invoke(commands);
         java.lang.reflect.Field field = run.loadClass("net.minecraft.commands.CommandBox").getDeclaredField("dispatcher");
         field.setAccessible(true);
-        assertSame(field.get(box), run.call("mod/Calls", "dispatcher", commands));
+        Object dispatcher = run.call("mod/Calls", "dispatcher", commands);
+        java.lang.reflect.Method root = run.loadClass("com.mojang.brigadier.CommandDispatcher").getMethod("getRoot");
+        assertSame(root.invoke(field.get(box)), root.invoke(dispatcher), "the old dispatcher is a view of the parse box's tree");
+        assertEquals("LegacyCommandDispatcherView264", dispatcher.getClass().getSimpleName());
         assertFalse(run.loadClass("net.minecraft.commands.ParseContext").isAssignableFrom(run.loadClass("net.minecraft.commands.CommandSourceStack")),
-                "the tree's source type is the parse context, so parsing through it with a command source is the stated limit");
+                "the tree's source type is the parse context, which the view makes from a command source");
     }
 
     @Test
@@ -143,7 +146,16 @@ class LegacyCommandCalls264Test {
                 package com.mojang.brigadier.arguments;
                 public class StringArgumentType implements ArgumentType<String> { public static StringArgumentType word() { return new StringArgumentType(); } }
                 """);
-        sources.put("com/mojang/brigadier/CommandDispatcher.java", "package com.mojang.brigadier; public class CommandDispatcher<S> {}");
+        sources.put("com/mojang/brigadier/CommandDispatcher.java", """
+                package com.mojang.brigadier;
+                public class CommandDispatcher<S> {
+                    private final com.mojang.brigadier.tree.RootCommandNode<S> root;
+                    public CommandDispatcher() { this(new com.mojang.brigadier.tree.RootCommandNode<>()); }
+                    public CommandDispatcher(com.mojang.brigadier.tree.RootCommandNode<S> root) { this.root = root; }
+                    public com.mojang.brigadier.tree.RootCommandNode<S> getRoot() { return root; }
+                }
+                """);
+        sources.put("com/mojang/brigadier/tree/RootCommandNode.java", "package com.mojang.brigadier.tree; public class RootCommandNode<S> {}");
         sources.put("com/mojang/brigadier/context/CommandContext.java", "package com.mojang.brigadier.context; public class CommandContext<S> {}");
         sources.put("net/minecraft/world/scores/ScoreHolder.java", """
                 package net.minecraft.world.scores;

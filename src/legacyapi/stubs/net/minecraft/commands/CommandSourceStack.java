@@ -2,5 +2,6 @@
 package net.minecraft.commands;
 
 public class CommandSourceStack {
+    public net.minecraft.server.MinecraftServer getServer() { throw new UnsupportedOperationException(); }
     public void sendSuccess(java.util.function.Supplier<net.minecraft.network.chat.Component> message, boolean broadcast) { throw new UnsupportedOperationException(); }
 }

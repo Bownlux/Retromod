@@ -13,6 +13,8 @@ public class BuiltInRegistries {
     public static final DefaultedRegistry<net.minecraft.world.entity.EntityType<?>> ENTITY_TYPE = null;
     public static final net.minecraft.core.component.DataComponentInitializers DATA_COMPONENT_INITIALIZERS = null;
     public static final net.minecraft.core.Registry<net.minecraft.world.level.gamerules.GameRule<?>> GAME_RULE = null;
+    // 26.4 and newer.
+    public static final net.minecraft.core.Registry<com.mojang.serialization.MapCodec<? extends net.minecraft.world.level.levelgen.structure.templatesystem.RuleTest>> RULE_TEST_TYPE = null;
     public static final net.minecraft.core.DefaultedRegistry<net.minecraft.world.level.gameevent.GameEvent> GAME_EVENT = null;
     public static <T> net.minecraft.core.HolderGetter<T> acquireBootstrapRegistrationLookup(net.minecraft.core.Registry<T> registry) { throw new UnsupportedOperationException(); }
     private BuiltInRegistries() {}

@@ -1717,7 +1717,14 @@ public class RetromodTransformer implements ClassFileTransformer {
     private boolean keepsOldNameBesidesFloor(String name, Predicate<String> jarDefines) {
         if (name == null) return false;
         return definesOwnLibraryClass(name, jarDefines) || yieldsToLibrary(name, jarDefines)
-                || limitedToOlderMods(name) || keptBySubclass(name);
+                || limitedToOlderMods(name) || keptBySubclass(name)
+                || ForgeBranchGuard.keepsForgeName(name, currentModJar());
+    }
+
+    /** The jar the mod being transformed came from, or null when unknown. */
+    private java.nio.file.Path currentModJar() {
+        ModContext own = threadModContext.get();
+        return own != null ? own.jar : modJar;
     }
 
     /** Whether the jar being translated defines a class a redirect would move away from it. */
@@ -5640,6 +5647,7 @@ public class RetromodTransformer implements ClassFileTransformer {
                     postProcessFlags.contains(com.retromod.shim.common.LegacyOverrides264Adapter.LEVEL_SOUNDS_FLAG),
                     RetromodTransformer::currentJarClassInheritsFrom);
         }
+        repaired = com.retromod.shim.common.LegacyEntityOverrides264Adapter.apply(repaired, postProcessFlags::contains, RetromodTransformer::currentJarClassInheritsFrom);
         // Only on a Forge-family 26.x host whose armor and disguise hooks changed shape: old extensions and items get the new ones.
         if (com.retromod.shim.forge.LegacyArmorOverrideAdapter.enabled(postProcessFlags::contains)) {
             repaired = com.retromod.shim.forge.LegacyArmorOverrideAdapter.apply(repaired, postProcessFlags::contains,

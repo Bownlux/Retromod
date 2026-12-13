@@ -5,10 +5,13 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.world.item.crafting.RecipeManager;
 
 public abstract class MinecraftServer {
+    public net.minecraft.commands.Commands getCommands() { throw new UnsupportedOperationException(); }
     public abstract boolean isSingleplayerOwner(net.minecraft.server.players.NameAndId owner);
     public Services services() { throw new UnsupportedOperationException(); }
     public RecipeManager getRecipeManager() { throw new UnsupportedOperationException(); }
     public RegistryAccess.Frozen registryAccess() { throw new UnsupportedOperationException(); }
+    // Inherited from BlockableEventLoop on the host.
+    public boolean isSameThread() { throw new UnsupportedOperationException(); }
     public ReloadableServerRegistries.Holder reloadableRegistries() { throw new UnsupportedOperationException(); }
     public net.minecraft.server.notifications.NotificationManager notificationManager() { throw new UnsupportedOperationException(); }
     public final net.minecraft.server.level.ServerLevel overworld() { throw new UnsupportedOperationException(); }

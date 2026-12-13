@@ -74,6 +74,7 @@ public final class LegacyOldClient264Adapter {
     /** Returns the original bytes when the class has nothing to rewrite or rewriting fails. */
     public static byte[] apply(byte[] classBytes) {
         if (classBytes == null) return null;
+        classBytes = LegacyClientGui264Adapter.apply(classBytes);
         String text = new String(classBytes, StandardCharsets.ISO_8859_1);
         boolean visible = text.contains("visible");
         boolean sound = text.contains("getOrResolve") || text.contains(SUPER_RESOLVE);

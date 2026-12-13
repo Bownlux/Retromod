@@ -53,6 +53,8 @@ public final class LegacyOldScreens264 {
         {"blitTiledSprite", SPRITE + "IIIIIIIIIII"},
         {"blitSprite", SPRITE + "IIIIIIIII"},
         {"innerBlit", ID + "IIIIFFFFI"},
+        {"innerBlit", "Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lcom/mojang/renderpearl/api/textures/GpuSampler;IIIIFFFFI"},
+        {"innerTiledBlit", "Lcom/mojang/renderpearl/api/textures/GpuTextureView;Lcom/mojang/renderpearl/api/textures/GpuSampler;IIIIIIFFFFI"},
         {"innerFill", "Lnet/minecraft/client/gui/render/TextureSetup;IIIIILjava/lang/Integer;"},
     };
 

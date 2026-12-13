@@ -4,5 +4,7 @@ package net.minecraft.advancements.predicates;
 // A record on the host.
 public final class StatePropertiesPredicate {
     public static class Builder {
+        // 26.4 shape.
+        public StatePropertiesPredicate build() { throw new UnsupportedOperationException(); }
     }
 }

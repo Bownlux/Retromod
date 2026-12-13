@@ -10,6 +10,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
@@ -73,6 +74,7 @@ public final class LegacyOverrides264Adapter {
     private static final String FALLING = RebuiltApiClasses.ROOT + "minecraft/world/level/material/LegacyFallingFluids264";
     private static final String FALLING_PROPERTY = "()Lnet/minecraft/world/level/block/state/properties/BooleanProperty;";
     private static final String GET_VALUE = "(Lnet/minecraft/world/level/block/state/properties/Property;)Ljava/lang/Comparable;";
+    private static final String SET_VALUE = "(Lnet/minecraft/world/level/block/state/properties/Property;Ljava/lang/Comparable;)Ljava/lang/Object;";
 
     private LegacyOverrides264Adapter() {}
 
@@ -150,16 +152,42 @@ public final class LegacyOverrides264Adapter {
 
     // A read of FALLING passed straight to getValue becomes one question to the state; other reads keep the stand-in.
     private static int convertFallingValue(MethodNode method, MethodInsnNode read) {
-        AbstractInsnNode next = read.getNext();
-        while (next != null && next.getOpcode() < 0) next = next.getNext();
+        AbstractInsnNode next = nextReal(read);
         if (!(next instanceof MethodInsnNode getValue) || getValue.getOpcode() == Opcodes.INVOKESTATIC
                 || !getValue.name.equals("getValue") || !getValue.desc.equals(GET_VALUE)) {
-            return 0;
+            return convertFallingSet(method, next);
         }
         method.instructions.remove(read);
         method.instructions.set(getValue, new MethodInsnNode(Opcodes.INVOKESTATIC, FALLING, "fallingValue",
                 "(Ljava/lang/Object;)Ljava/lang/Comparable;", false));
         return 1;
+    }
+
+    // A fluid state's setValue(FALLING, value) would throw, since no 26.4 state has the property; the helper makes the
+    // change 26.4 can. Only a value pushed in one step, or a boxed constant or local, is followed to its call.
+    private static int convertFallingSet(MethodNode method, AbstractInsnNode value) {
+        if (value == null) return 0;
+        AbstractInsnNode last = value;
+        int opcode = value.getOpcode();
+        if (opcode == Opcodes.ICONST_0 || opcode == Opcodes.ICONST_1 || opcode == Opcodes.ILOAD) {
+            last = nextReal(value);
+            if (!(last instanceof MethodInsnNode box) || !box.owner.equals("java/lang/Boolean") || !box.name.equals("valueOf")) return 0;
+        } else if (opcode != Opcodes.ALOAD && !(value instanceof FieldInsnNode constant && constant.owner.equals("java/lang/Boolean"))) {
+            return 0;
+        }
+        if (!(nextReal(last) instanceof MethodInsnNode setValue) || setValue.getOpcode() != Opcodes.INVOKEVIRTUAL
+                || !setValue.owner.equals(FLUID_STATE) || !setValue.name.equals("setValue") || !setValue.desc.equals(SET_VALUE)) {
+            return 0;
+        }
+        method.instructions.set(setValue, new MethodInsnNode(Opcodes.INVOKESTATIC, FALLING, "withFalling",
+                "(Ljava/lang/Object;" + SET_VALUE.substring(1), false));
+        return 1;
+    }
+
+    private static AbstractInsnNode nextReal(AbstractInsnNode insn) {
+        AbstractInsnNode next = insn.getNext();
+        while (next != null && next.getOpcode() < 0) next = next.getNext();
+        return next;
     }
 
     // A super call reads the superclass's sound set itself; any other call asks the state, whose getSounds() is public.

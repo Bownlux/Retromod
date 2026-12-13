@@ -7,6 +7,8 @@ package com.retromod.legacyapi.minecraft.client.gui;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.font.GlyphRenderTypes;
+import net.minecraft.client.gui.font.TextRenderable;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.Identifier;
@@ -43,6 +45,16 @@ public final class LegacyGuiPipelines {
             if (gui.pipeline() == pipeline) return gui;
         }
         return WRAPPED.computeIfAbsent(pipeline, own -> GuiPipeline.of(() -> own));
+    }
+
+    /** {@code renderable.guiPipeline()} as 26.3 returned it, the pipeline itself rather than 26.4's GUI wrapper. */
+    public static RenderPipeline guiPipeline(TextRenderable renderable) {
+        return renderable.guiPipeline().pipeline();
+    }
+
+    /** {@code types.guiPipeline()} as 26.3 returned it. */
+    public static RenderPipeline guiPipeline(GlyphRenderTypes types) {
+        return types.guiPipeline().pipeline();
     }
 
     public static void blit(GuiGraphicsExtractor g, RenderPipeline p, Identifier t, int a, int b, float c, float d, int e, int f,

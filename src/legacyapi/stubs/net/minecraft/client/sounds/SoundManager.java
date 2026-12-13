@@ -3,4 +3,6 @@ package net.minecraft.client.sounds;
 
 public class SoundManager {
     private SoundManager() {}
+    // 26.4
+    public void fillChannelDebug(net.minecraft.client.gui.components.debug.DebugFact fact) { throw new UnsupportedOperationException(); }
 }

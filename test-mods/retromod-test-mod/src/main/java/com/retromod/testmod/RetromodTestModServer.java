@@ -16,6 +16,7 @@ import com.retromod.testmod.tests.Test109OldBlockSoundGroup;
 import com.retromod.testmod.tests.Test110OldDyeColors;
 import com.retromod.testmod.tests.Test111OldCommandArguments;
 import com.retromod.testmod.tests.Test113OldCommandTree;
+import com.retromod.testmod.tests.Test174OldDispatcherRuns;
 import com.retromod.testmod.tests.Test118OldLootEvents;
 import com.retromod.testmod.tests.Test119OldLootEventsOnHost;
 import com.retromod.testmod.tests.Test120OldResourceConditionsAndKeys;
@@ -107,13 +108,14 @@ public class RetromodTestModServer implements ModInitializer {
                 new Test104OldMobBuilder(), new Test105OldContextMapBuilder(), new Test110OldDyeColors(),
                 new Test111OldCommandArguments(),
                 // Registers an argument type and a command callback, so before the registries freeze.
-                new Test113OldCommandTree(),
+                new Test113OldCommandTree(), new Test174OldDispatcherRuns(),
                 // Registers a block with an old sound group, so before the registries freeze.
                 new Test109OldBlockSoundGroup(),
                 // Registers two menu types through the old screen handler registry, so before the registries freeze.
                 new Test131OldScreenHandlerRegistry(),
                 // Registers wood and block set types and a point of interest, so before the registries freeze.
                 new Test142OldBlockSettingsAndWoodTypes(), new Test143OldPointOfInterest(),
+                new com.retromod.testmod.tests.Test182OldFlowingFluid(), new com.retromod.testmod.tests.Test183OldWaterAndLavaForms(),
                 // Loot hooks and a reload listener must be in place before the server loads its data.
                 new Test118OldLootEvents(), new Test120OldResourceConditionsAndKeys(),
                 // Registers a commands v0 command and v0 server callbacks before the server builds its commands.
@@ -140,7 +142,7 @@ public class RetromodTestModServer implements ModInitializer {
                     // Players hold an inventory, so a dedicated server applies this mixin too.
                     new Test88ConstructorInjectFollowsHost(), new Test97GrownShadows(server),
                     Test100DecocraftShapes.checkOnServer(server), Test100DecocraftShapes.checkSleepOnServer(server),
-                    Test104OldMobBuilder.checkOnServer(server), Test113OldCommandTree.checkOnServer(server),
+                    Test104OldMobBuilder.checkOnServer(server), Test113OldCommandTree.checkOnServer(server), Test174OldDispatcherRuns.checkOnServer(server),
                     new Test119OldLootEventsOnHost(), new Test121OldReloadListenerOnHost(),
                     new Test148OldNetworkingV0(server), Test150OldCommandsAndLifecycleV0.checkOnServer(server),
                     // Block tags are bound once the server has loaded its data.

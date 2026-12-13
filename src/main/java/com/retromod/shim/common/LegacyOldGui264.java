@@ -47,6 +47,7 @@ public final class LegacyOldGui264 {
     public static void register(RetromodTransformer t) {
         t.registerSyntheticClass(HELPER, generateHelper());
         LegacyOldScreens264.register(t);
+        LegacyClientGui264.register(t);
         registerMenuScreens(t);
         // The camera keeps the fog type it worked out at its last update; 26.3 worked the same value out on each call.
         String fogType = "()Lnet/minecraft/world/level/material/FogType;";

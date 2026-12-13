@@ -8,4 +8,6 @@ public class CommandContextBuilder<S> {
         throw new UnsupportedOperationException();
     }
     public CommandDispatcher<S> getDispatcher() { throw new UnsupportedOperationException(); }
+    public S getSource() { throw new UnsupportedOperationException(); }
+    public CommandContextBuilder<S> withSource(S source) { throw new UnsupportedOperationException(); }
 }

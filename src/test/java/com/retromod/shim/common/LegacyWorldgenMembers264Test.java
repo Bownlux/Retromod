@@ -151,6 +151,13 @@ class LegacyWorldgenMembers264Test {
                     public static BooleanProperty create(String name) { return new BooleanProperty(name); }
                 }
                 """);
+        // The falling helper's level change names it, so the verifier loads it with the helper.
+        sources.put("net/minecraft/world/level/block/state/properties/IntegerProperty.java", """
+                package net.minecraft.world.level.block.state.properties;
+                public final class IntegerProperty extends Property<Integer> {
+                    private IntegerProperty(String name) { super(name); }
+                }
+                """);
         String falling = is264 ? "" : "public static final BooleanProperty FALLING = BooleanProperty.create(\"falling\");";
         sources.put("net/minecraft/world/level/block/state/properties/BlockStateProperties.java",
                 "package net.minecraft.world.level.block.state.properties; public class BlockStateProperties { %s }".formatted(falling));

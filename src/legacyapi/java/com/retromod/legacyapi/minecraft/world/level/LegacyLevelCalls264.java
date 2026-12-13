@@ -32,6 +32,10 @@ public final class LegacyLevelCalls264 {
         return entity.isInWater();
     }
 
+    /** A write of {@code entity.wasTouchingWater}: 26.4 works the flag out from the fluids around the entity, so nothing changes. */
+    public static void setWasTouchingWater(Entity entity, boolean value) {
+    }
+
     /** {@code start.isValid()}: 26.4 answers a missing structure with null, where 26.3 gave an empty start. */
     public static boolean isValid(StructureStart start) {
         return start != null && !start.getPieces().isEmpty();

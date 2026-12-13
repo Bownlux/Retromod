@@ -9,4 +9,9 @@ public final class FluidState {
     public boolean isEmpty() { throw new UnsupportedOperationException(); }
     // 26.4's falling flag, which replaced the FALLING property.
     public boolean isFalling() { throw new UnsupportedOperationException(); }
+    public boolean isSource() { throw new UnsupportedOperationException(); }
+    // Declared on StateHolder on the host.
+    public boolean hasProperty(net.minecraft.world.level.block.state.properties.Property<?> property) { throw new UnsupportedOperationException(); }
+    // Returns the generic S of StateHolder, erased to Object on the host.
+    public <T extends Comparable<T>, V extends T> Object setValue(net.minecraft.world.level.block.state.properties.Property<T> property, V value) { throw new UnsupportedOperationException(); }
 }

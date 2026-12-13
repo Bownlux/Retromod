@@ -17,5 +17,6 @@ public class DataComponentInitializers {
     @FunctionalInterface
     public interface Initializer<T> {
         void run(DataComponentMap.Builder builder, HolderLookup.Provider lookup, ResourceKey<T> key);
+        default Initializer<T> andThen(Initializer<T> next) { throw new UnsupportedOperationException(); }
     }
 }

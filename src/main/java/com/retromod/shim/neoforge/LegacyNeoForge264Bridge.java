@@ -55,6 +55,9 @@ public final class LegacyNeoForge264Bridge {
         RebuiltApiClasses.registerTree(t, MADE_REGISTRIES);
         t.registerMethodRedirect(DEFERRED_REGISTER, "makeRegistry", "(Ljava/util/function/Consumer;)Lnet/minecraft/core/Registry;",
                 MADE_REGISTRIES, "makeRegistry", "(" + L_REGISTER + "Ljava/util/function/Consumer;)Lnet/minecraft/core/Registry;", true);
+        // getRegistry() went with it; the rebuilt supplier finds the made registry, else the root registry's entry.
+        t.registerMethodRedirect(DEFERRED_REGISTER, "getRegistry", "()Ljava/util/function/Supplier;",
+                MADE_REGISTRIES, "getRegistry", "(" + L_REGISTER + ")Ljava/util/function/Supplier;", true);
         // 26.4 removed the deferred sound type with SoundType; it is rebuilt on Retromod's SoundType.
         RebuiltApiClasses.registerTree(t, DEFERRED_SOUND_TYPE);
         t.registerClassRedirect("net/neoforged/neoforge/common/util/DeferredSoundType", DEFERRED_SOUND_TYPE);
