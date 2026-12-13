@@ -255,6 +255,21 @@ When you fix a user-reported issue, add a regression case for it to the **Retrom
 2. **Then test Retromod end-to-end with BOTH** the test mod (the new case must pass) **and the actual mod that wasn't working** (it must now load/run). Deploy the proper per-loader dist jar from `build-all.sh` (NOT the raw `-all.jar`, which bundles ASM and hits a `LinkageError` on Fabric; build-all strips it). **A passing test-mod SUMMARY is NOT a passing launch:** the summary prints at mod-init, and the game can still crash a second later in a later entrypoint/boot phase (bitten on 26.2-rc-1: 214/214 printed, then the client entrypoint died on absent Fabric API; killing the game right after the summary masked the crash across two runs). Verify the game *outlives* init: wait for window/title-screen log lines, then `ls -t crash-reports/` and confirm no new file from this run.
 3. **Still add a JUnit unit test** for the fix at the transform level (it's the authoritative, host-independent guarantee). Some issues are host-version- or mappings-specific (e.g. a pre-26.1-only model-bridge bug) and can't be faithfully reproduced by the modern-MC test mod alone. For those, the JUnit test plus launching the failing mod is the real coverage, and the test-mod case is a smoke check.
 
+## Branches, Commits, and Pull Requests
+
+- **Three branches.** `dev` collects every change. The maintainer's work lands there as signed commits pushed straight to `dev`, with no feature branches and no pull requests into it; outside contributors open their pull requests against `dev` (`docs/contributing.md`). `snapshot` receives `dev` through a few grouped pull requests per snapshot, each carrying a group of commits. `main` receives `snapshot` as exactly one pull request per release.
+- **`dev` to `snapshot` pull requests.** The title takes a lowercase conventional prefix with an optional loader scope (`feat:`, `fix:`, `chore:`, `refactor:`, `fix(neoforge):`), then a short plain summary with no trailing period. Leave the body empty. Aim for about 3 per snapshot, more only for a very large one.
+- **`snapshot` to `main` belongs to the maintainer.** Open or merge that pull request only when asked, and each go-ahead covers one merge. Its title is `<version> coming up` and its body is the release's `docs/changelog.md` section plus a link to `CHANGELOG.md`. The maintainer commits docs to `main` directly, so check `git merge-tree` against `main` first and resolve by merging `main` into `snapshot`, keeping main's text. Never commit or push to `main` yourself.
+- **Review fixes on `snapshot`.** A fix found while reviewing the `snapshot` branch is committed straight to `snapshot`, unless it changes a big feature, which goes to `dev` and a pull request. Afterwards fast-forward `dev` to `snapshot`.
+- **Commit messages** are plain lowercase text with no prefix of any kind: no `feat:`, `fix:`, `docs:`, scope, or anything ending in a colon. Prefixes are for pull request titles only. Example: `lootr, penumbra and old render calls on 1.21.x and 26.x`.
+- **Sign every commit** with the maintainer's SSH key (`git commit -S`). Re-sign a commit that went out unsigned.
+- **No `Co-Authored-By` lines or AI attribution** in commits or pull requests. Do not say who wrote a pull request either way.
+- **No commits between 8pm and 8am Central Time** (America/Chicago), for both the author and the commit date. Check `TZ=America/Chicago date` first and hold the commit until 8am.
+- **Group work into few commits**, about 8 to `dev` per snapshot. Keep finished batches in the working copy and commit several together, rather than committing each batch the moment its tests pass.
+- **Issue replies** are one line: `Fixed in <version>.` or `Not planned as <one-sentence reason>.`
+- The ruleset "Keep dev and snapshot" keeps GitHub's automatic head-branch deletion from removing `dev` or `snapshot` after a merge. If either branch is missing, check that ruleset first.
+- CI on `main` can fail after a merge whose pull request passed. Rerun a Maven Central 429. A test that breaks only in another surefire class order usually means a static host-answer cache leaked between test classes; add any new one to the test extension `HostAnswerIsolation`.
+
 ## CI/CD
 
 - **File:** `.github/workflows/ci.yml`
