@@ -7,6 +7,7 @@ import java.util.concurrent.CompletableFuture;
 
 public class AskServer implements SerializableCustomSuggestion {
     public static final AskServer INSTANCE = new AskServer();
+    public static final SerializableCustomSuggestion.Type<AskServer> TYPE = SerializableCustomSuggestion.singletonType(INSTANCE);
     @Override public CompletableFuture<Suggestions> generate(CommandContext<? extends SuggestionContext> context, SuggestionsBuilder builder) { return Suggestions.empty(); }
-    @Override public SerializableCustomSuggestion serializable() { return this; }
+    @Override public SerializableCustomSuggestion.Type<AskServer> type() { return TYPE; }
 }

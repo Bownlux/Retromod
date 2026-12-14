@@ -7,6 +7,7 @@ package com.retromod.mixin;
 import com.retromod.core.FuzzyMethodResolver;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InsnList;
@@ -20,10 +21,13 @@ import org.objectweb.asm.tree.VarInsnNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** Gives each accessor or invoker of an interface mixin whose game member is gone a body of its own, so the rest of the mixin still applies. */
 public final class MixinMissingAccessorFallback {
@@ -52,6 +56,9 @@ public final class MixinMissingAccessorFallback {
             new Replacement("net/minecraft/server/level/ChunkMap", true, "getChunks", "()Ljava/lang/Iterable;",
                     CHUNKS_BRIDGE, "chunks", "the chunk map's loaded chunks"));
 
+    /** Lets a missing name prove a member gone, except a name {@code addedByMixins} says the mod's own mixins add. */
+    record ExactNames(Predicate<String> addedByMixins) {}
+
     private MixinMissingAccessorFallback() {}
 
     /**
@@ -59,6 +66,12 @@ public final class MixinMissingAccessorFallback {
      * nothing changed. It runs after every other mixin repair, so only what they left unresolved is judged.
      */
     static List<String> apply(ClassNode mixin, FuzzyMethodResolver host) {
+        return apply(mixin, host, null, null);
+    }
+
+    /** As above, reading a bridged member through its bridge; {@code exactNames} is null where only a missing type is proof. */
+    static List<String> apply(ClassNode mixin, FuzzyMethodResolver host, MixinBridgedMembers.Bridges memberBridges,
+            ExactNames exactNames) {
         // A default method needs class file version 52, and only an indexed host can prove a member is gone.
         if (host == null || !host.isIndexed() || (mixin.access & Opcodes.ACC_INTERFACE) == 0
                 || (mixin.version & 0xFFFF) < Opcodes.V1_8) {
@@ -67,18 +80,45 @@ public final class MixinMissingAccessorFallback {
         List<String> targets = hostTargets(mixin, host);
         if (targets.isEmpty()) return List.of();
         Set<String> bridges = new LinkedHashSet<>();
+        List<MethodNode> added = new ArrayList<>();
         for (MethodNode method : mixin.methods) {
             AnnotationNode accessor = annotation(method, ACCESSOR_DESC);
             AnnotationNode invoker = annotation(method, INVOKER_DESC);
             if (accessor == null && invoker == null) continue;
             String member = memberType(method, invoker != null);
-            if (member == null || targets.stream().anyMatch(target -> declares(host, target, method, member, invoker != null))) {
+            String name = targetName(method, invoker != null ? invoker : accessor, invoker != null);
+            // An invoker of a method the host replaced with another shape calls the replacement through a new invoker.
+            boolean visible = method.visibleAnnotations != null && method.visibleAnnotations.contains(invoker);
+            MethodNode rebound = invoker == null || targets.size() != 1 || name == null ? null
+                    : MixinRebuiltInvokers.rebind(mixin.name, method, visible, targets.get(0), name, host, bridges);
+            if (rebound != null) {
+                makeConcrete(method);
+                added.add(rebound);
+                LOGGER.info("Mixin invoker {}.{} calls {}.{}, which this Minecraft version replaced; it now calls the replacement.",
+                        mixin.name.replace('/', '.'), method.name, targets.get(0).substring(targets.get(0).lastIndexOf('/') + 1), name);
                 continue;
             }
-            String name = targetName(method, invoker != null ? invoker : accessor, invoker != null);
+            // A bridge registered for exactly this member proves it is gone, so it is used even where another member has its type.
+            InsnList bridged = member == null || targets.size() != 1 || name == null
+                    || declaresNamed(host, targets.get(0), name, member, invoker != null)
+                    ? null : MixinBridgedMembers.accessorBody(method, targets.get(0), name, invoker != null, host, memberBridges);
+            if (bridged != null) {
+                bridges.add(useBridge(mixin, method, targets.get(0), name, bridged));
+                continue;
+            }
+            // A mod built for an unobfuscated host has no refmap to rename the member, so a missing name is proof there.
+            boolean byName = exactNames != null && name != null;
+            if (member == null || targets.stream().anyMatch(target -> byName
+                    ? declaresNamed(host, target, name, member, invoker != null) || isFactory(method, target)
+                    : declares(host, target, method, member, invoker != null))) {
+                continue;
+            }
+            // Mixin binds an accessor after every other mixin applied, so a member the mod's own mixin adds is there.
+            if (byName && exactNames.addedByMixins().test(name)) continue;
             Replacement replacement = replacement(targets, invoker != null, name, member);
             bridges.add(replaceBody(mixin, method, targets.get(0), name, replacement));
         }
+        mixin.methods.addAll(added);
         return List.copyOf(bridges);
     }
 
@@ -119,15 +159,48 @@ public final class MixinMissingAccessorFallback {
         return null;
     }
 
+    /** A static invoker returning its target is a constructor factory, which the name check does not cover. */
+    private static boolean isFactory(MethodNode method, String target) {
+        return (method.access & Opcodes.ACC_STATIC) != 0 && Type.getReturnType(method.desc).getDescriptor().equals("L" + target + ";");
+    }
+
+    /** Whether the target or an ancestor declares a member of the accessor's type whose name matches, ignoring case as Mixin does. */
+    private static boolean declaresNamed(FuzzyMethodResolver host, String target, String name, String member, boolean invoker) {
+        ArrayDeque<String> pending = new ArrayDeque<>(List.of(target));
+        Set<String> seen = new HashSet<>();
+        while (!pending.isEmpty()) {
+            String type = pending.poll();
+            if (!seen.add(type) || seen.size() > 64) continue;
+            boolean found = invoker
+                    ? host.getDeclaredMethods(type).stream().anyMatch(m -> m.descriptor().equals(member) && m.name().equalsIgnoreCase(name))
+                    : host.getDeclaredFields(type).stream().anyMatch(f -> f.descriptor().equals(member) && f.name().equalsIgnoreCase(name));
+            if (found) return true;
+            pending.addAll(host.directSupertypes(type));
+        }
+        return false;
+    }
+
+    /** Gives the accessor the bridged body, as {@link #replaceBody} does, and returns the class that body calls. */
+    private static String useBridge(ClassNode mixin, MethodNode method, String target, String name, InsnList body) {
+        String bridge = null;
+        for (AbstractInsnNode insn : body) {
+            if (insn instanceof MethodInsnNode call) bridge = call.owner;
+        }
+        makeConcrete(method);
+        method.instructions = body;
+        // The sizes count an implicit this; the body loads the receiver and the arguments and pushes one result.
+        int slots = Type.getArgumentsAndReturnSizes(method.desc) >> 2;
+        method.maxLocals = slots - ((method.access & Opcodes.ACC_STATIC) != 0 ? 1 : 0);
+        method.maxStack = slots + 2;
+        LOGGER.info("Mixin accessor {}.{} reads {}.{}, which this Minecraft version no longer has; it now goes through {}.",
+                mixin.name.replace('/', '.'), method.name, target.substring(target.lastIndexOf('/') + 1), name,
+                bridge == null ? "a bridge" : bridge.substring(bridge.lastIndexOf('/') + 1));
+        return bridge;
+    }
+
     /** Turns the accessor into a public synthetic method with a body, and returns the bridge that body calls. */
     private static String replaceBody(ClassNode mixin, MethodNode method, String target, String name, Replacement replacement) {
-        // Mixin leaves synthetic methods out when it decides whether an interface is an accessor mixin, so the
-        // interface stays loadable and its other accessors still apply; the target inherits or receives this body.
-        method.access = (method.access & ~Opcodes.ACC_ABSTRACT) | Opcodes.ACC_SYNTHETIC;
-        stripAnnotations(method.visibleAnnotations);
-        stripAnnotations(method.invisibleAnnotations);
-        method.tryCatchBlocks.clear();
-        if (method.localVariables != null) method.localVariables.clear();
+        makeConcrete(method);
         String owner = target.substring(target.lastIndexOf('/') + 1);
         String accessor = "Mixin accessor " + mixin.name.replace('/', '.') + "." + method.name + " reads "
                 + (name == null ? "a member of " + owner : owner + "." + name);
@@ -154,6 +227,16 @@ public final class MixinMissingAccessorFallback {
         method.maxLocals = Type.getArgumentsAndReturnSizes(method.desc) >> 2;
         if ((method.access & Opcodes.ACC_STATIC) != 0) method.maxLocals--;
         return bridge;
+    }
+
+    private static void makeConcrete(MethodNode method) {
+        // Mixin leaves synthetic methods out when it decides whether an interface is an accessor mixin, so the
+        // interface stays loadable and its other accessors still apply; the target inherits or receives this body.
+        method.access = (method.access & ~Opcodes.ACC_ABSTRACT) | Opcodes.ACC_SYNTHETIC;
+        stripAnnotations(method.visibleAnnotations);
+        stripAnnotations(method.invisibleAnnotations);
+        method.tryCatchBlocks.clear();
+        if (method.localVariables != null) method.localVariables.clear();
     }
 
     /** Pushes the empty value of a type and returns it: zero, an empty array or collection, Optional.empty(), or null. */
@@ -287,6 +370,8 @@ public final class MixinMissingAccessorFallback {
         for (String prefix : invoker ? new String[] {"call", "invoke"} : new String[] {"get", "set", "is"}) {
             if (name.length() > prefix.length() && name.startsWith(prefix) && Character.isUpperCase(name.charAt(prefix.length()))) {
                 String rest = name.substring(prefix.length());
+                // Mixin keeps a name that is all upper case, a constant such as getFOOD_EMPTY_SPRITE, as written.
+                if (rest.toUpperCase(java.util.Locale.ROOT).equals(rest)) return rest;
                 return Character.toLowerCase(rest.charAt(0)) + rest.substring(1);
             }
         }

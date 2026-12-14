@@ -35,6 +35,11 @@ public class NeoForge_26_3_to_26_4 implements VersionShim {
     @Override
     public void registerRedirects(RetromodTransformer transformer) {
         Mc26_3To26_4CoreMoves.register(transformer);
+        // Mixins of what NeoForge 26.4 removed may use these bridges too, as with the vanilla ones above.
+        transformer.registerAlsoForMixins(() -> registerNeoForge(transformer));
+    }
+
+    private static void registerNeoForge(RetromodTransformer transformer) {
         LegacyNeoForgeClientRegistries264.register(transformer);
         LegacyNeoForgePipelines264.register(transformer);
         LegacyNeoForgeFluids264.register(transformer);

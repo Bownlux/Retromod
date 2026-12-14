@@ -21,6 +21,7 @@ public final class LegacyWorldCommands264 {
     static final String PARSERS = RebuiltApiClasses.ROOT + "minecraft/commands/LegacyCommandParsers264";
     static final String CONSUME_SOUNDS = RebuiltApiClasses.ROOT + "minecraft/world/item/component/LegacyConsumeSounds264";
     static final String NOISE = RebuiltApiClasses.ROOT + "minecraft/world/level/levelgen/LegacyNoiseDefaults264";
+    static final String DEBUG_LINES = RebuiltApiClasses.ROOT + "minecraft/world/level/biome/LegacyBiomeDebugLines";
     static final String PRIVATE_CALLS = RebuiltApiClasses.ROOT + "minecraft/LegacyPrivateCalls264";
     static final String RULES = RebuiltApiClasses.ROOT + "minecraft/world/level/levelgen/structure/templatesystem/";
     static final String RULE_TEST = "net/minecraft/world/level/levelgen/structure/templatesystem/RuleTest";
@@ -132,6 +133,8 @@ public final class LegacyWorldCommands264 {
         String debugArgs = "Ljava/util/List;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/biome/Climate$Sampler;)V";
         t.registerInheritedMethodRedirect(source, "addDebugInfo", "(" + debugArgs, WORLD, "addDebugInfo", "(L" + source + ";" + debugArgs);
         t.registerMethodRedirect(source, "addDebugInfo", "(" + debugArgs, WORLD, "addDebugInfo", "(L" + source + ";" + debugArgs, true);
+        // A mixin handler on the new addDebugInfo appends its 26.3 lines to this list instead (MixinSuppliedArguments).
+        RebuiltApiClasses.registerTree(t, DEBUG_LINES);
         String chunk = "L" + NOISE_CHUNK + ";";
         t.registerConstructorRedirect(NOISE_CHUNK, OLD_NOISE_CHUNK + "V", HELPER, "newNoiseChunk", OLD_NOISE_CHUNK + chunk);
         String upscale = "L" + UPSCALE + ";";
@@ -449,6 +452,14 @@ public final class LegacyWorldCommands264 {
         end(level, ARETURN);
         String pieces = MC + "world/level/levelgen/structure/pieces/PiecesContainer";
         MethodVisitor empty = method(cw, "piecesEmpty", "(L" + pieces + ";)Z");
+        // 26.4's builder answers null for no pieces, where 26.3 built an empty container.
+        org.objectweb.asm.Label some = new org.objectweb.asm.Label();
+        empty.visitVarInsn(ALOAD, 0);
+        empty.visitJumpInsn(IFNONNULL, some);
+        empty.visitInsn(ICONST_1);
+        empty.visitInsn(IRETURN);
+        empty.visitLabel(some);
+        empty.visitFrame(F_SAME, 0, null, 0, null);
         empty.visitVarInsn(ALOAD, 0);
         empty.visitMethodInsn(INVOKEVIRTUAL, pieces, "pieces", "()Ljava/util/List;", false);
         empty.visitMethodInsn(INVOKEINTERFACE, "java/util/List", "isEmpty", "()Z", true);

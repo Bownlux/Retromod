@@ -26,6 +26,7 @@ import net.minecraft.commands.arguments.LongArgument;
 import net.minecraft.commands.arguments.SerializableArgument;
 import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.commands.suggestions.CustomSuggestion;
+import net.minecraft.commands.suggestions.SuggestLiteralString;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.permissions.Permission;
 import net.minecraft.server.permissions.PermissionLevel;
@@ -37,6 +38,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.util.List;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -50,17 +52,37 @@ public final class LegacyCommandNodes {
     private static final String PERMISSION_FORM = "retromod$testPermissions";
     // Brigadier's own requirement on a new node, which 26.4 accepts as it is.
     private static final Predicate DEFAULT_REQUIREMENT = LiteralArgumentBuilder.literal("retromod").getRequirement();
+    // The NeoForge class that registers client commands and hands out their source.
+    private static final String NEOFORGE_CLIENT_COMMANDS = "net.neoforged.neoforge.client.ClientCommandHandler";
 
     private LegacyCommandNodes() {}
 
     /** {@code Commands.argument}, with a 26.3 argument type wrapped first. */
     public static RequiredArgumentBuilder argument(String name, ArgumentType type) {
-        return Commands.argument(name, wrap(type));
+        ArgumentType wrapped = wrap(type);
+        return withOwnSuggestions(Commands.argument(name, wrapped), wrapped);
     }
 
     /** Brigadier's {@code RequiredArgumentBuilder.argument}, with a 26.3 argument type wrapped first. */
     public static RequiredArgumentBuilder brigadierArgument(String name, ArgumentType type) {
-        return RequiredArgumentBuilder.argument(name, wrap(type));
+        ArgumentType wrapped = wrap(type);
+        return withOwnSuggestions(RequiredArgumentBuilder.argument(name, wrapped), wrapped);
+    }
+
+    // Clients read such an argument as a plain string, which suggests nothing, so the node lists its choices instead.
+    // Minecraft's literal suggestion carries them to every client and runs there, so client commands need no server.
+    // A suggestion the mod sets on the node afterwards replaces this one, as it would have replaced the argument's.
+    private static RequiredArgumentBuilder withOwnSuggestions(RequiredArgumentBuilder builder, ArgumentType type) {
+        if (!sentAsString(type)) return builder;
+        return builder.suggests(new SuggestLiteralString(List.copyOf(type.getExamples())).toBrigadier());
+    }
+
+    /** Whether clients receive {@code type} as a host string argument; such a stand-in lists every choice as an example. */
+    static boolean sentAsString(ArgumentType type) {
+        // The host's own string wrappers suggest nothing either way; only a stand-in such as NeoForge's enum argument counts.
+        return type instanceof SerializableArgument.BrigadierWrapper wrapper
+                && !type.getClass().getName().startsWith("net.minecraft.")
+                && wrapper.argument() instanceof StringArgument;
     }
 
     /** {@code RequiredArgumentBuilder.suggests}, with a plain suggestion provider wrapped first. */
@@ -122,10 +144,27 @@ public final class LegacyCommandNodes {
         return null;
     }
 
-    /** The 26.4 form of a suggestion provider: a custom suggestion that the client asks the server for. */
+    /** The 26.4 form of a suggestion provider: the client asks the server for it, or runs it itself on a NeoForge client command. */
     public static SuggestionProvider suggestion(SuggestionProvider provider) {
         if (provider == null || provider instanceof CustomSuggestion.BrigadierWrapper) return provider;
+        // NeoForge cannot ask a server for a client command's suggestions, so those run on the client with its source.
+        Method clientSource = neoForgeClientSource();
+        if (clientSource != null) return new LegacyClientSuggestion(provider, clientSource).toBrigadier();
         return new LegacySuggestion(provider).toBrigadier();
+    }
+
+    // NeoForge's client command handler posts the event that registers client commands, so it is on the stack meanwhile.
+    private static Method neoForgeClientSource() {
+        Class<?> handler = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).walk(frames -> frames
+                .map(StackWalker.StackFrame::getDeclaringClass)
+                .filter(type -> type.getName().equals(NEOFORGE_CLIENT_COMMANDS))
+                .findFirst().orElse(null));
+        if (handler == null) return null;
+        try {
+            return handler.getMethod("getSource");
+        } catch (NoSuchMethodException changedHandler) {
+            return null;
+        }
     }
 
     /** {@code ArgumentBuilder.requires}, with a requirement 26.4 refuses in its command tree turned into a permission check. */

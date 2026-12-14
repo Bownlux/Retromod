@@ -21,12 +21,19 @@ public final class Mc26_3To26_4CoreMoves {
 
     /** Registers every 26.4 change, through each loader's own shim since ShimRegistry searches per loader. */
     public static void register(RetromodTransformer t) {
+        // A mod's mixin of a member 26.4 removed may reach it through the same bridge as the mod's own code.
+        t.registerAlsoForMixins(() -> registerStep(t));
+    }
+
+    private static void registerStep(RetromodTransformer t) {
         // Retromod's own rebuilt classes are compiled against 26.3's members, so they take these repairs too.
         t.registerAlsoForHostCode(() -> registerAll(t));
         t.registerHostCodeAdapter(LegacyGuiExtract264Adapter.FLAG, LegacyGuiExtract264Adapter::apply);
         LegacyCommands264.register(t);
         LegacyLinkGaps264.register(t);
         LegacyArgumentsAndFields264.register(t);
+        LegacySilentRenames264.register(t);
+        LegacyPrivateFieldRenames264.register(t);
     }
 
     private static void registerAll(RetromodTransformer t) {

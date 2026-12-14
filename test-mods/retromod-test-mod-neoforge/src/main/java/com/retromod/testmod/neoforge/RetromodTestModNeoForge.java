@@ -681,6 +681,7 @@ public class RetromodTestModNeoForge {
         n++; passed += check(n, "a class extending 1.21.1's ArmorMaterials builds", ArmorHolderCase::holderClassBuilds);
         // Falling Leaves: NeoForge's enum command argument, which 26.4 removed.
         n++; passed += check(n, "EnumArgument parses a Direction by name and rejects an unknown one", LegacyEnumArgumentCase::parsesConstants);
+        n++; passed += check(n, "an EnumArgument command node reaches clients as a word and lists its constants there", LegacyEnumArgumentCase::reachesClientsAsAWord);
 
         LOG.info("{} SUMMARY: {}/{} passed", PREFIX, passed, n);
     }

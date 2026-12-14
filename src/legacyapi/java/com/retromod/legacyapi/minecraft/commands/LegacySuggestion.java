@@ -29,6 +29,13 @@ final class LegacySuggestion implements ServerOnlyCustomSuggestion {
     }
 
     @Override
+    public CompletableFuture<Suggestions> generate(CommandContext<? extends SuggestionContext> context,
+            SuggestionsBuilder builder) throws CommandSyntaxException {
+        // A Fabric client command suggests on the client, which has no server; the inherited form would stop there.
+        return generate(context.getSource().server(), context, builder);
+    }
+
+    @Override
     public CompletableFuture<Suggestions> generate(MinecraftServer server, CommandContext<? extends SuggestionContext> context,
             SuggestionsBuilder builder) throws CommandSyntaxException {
         // 26.4 suggests on a player's suggestion context; the old provider was written for the player's command source.

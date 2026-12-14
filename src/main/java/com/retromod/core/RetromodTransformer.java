@@ -182,6 +182,11 @@ public class RetromodTransformer implements ClassFileTransformer {
     // name -> {source bytes, rewritten bytes}, so each synthetic is rewritten once per registration set.
     private final Map<String, byte[][]> hostCodeRewrites = new ConcurrentHashMap<>();
 
+    // Field bridges and method redirects registered inside registerAlsoForMixins, by identity, so a later registration
+    // of the same member by another shim is not taken for one of them.
+    private final Set<Object> mixinBridges = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
+    private final AtomicInteger mixinBridgeCapture = new AtomicInteger();
+
     // A bundled compatibility provider must keep its own implementation links intact. Redirects
     // into these packages still apply to mod callers, but references between classes inside the
     // same registered package are preserved.
@@ -1422,6 +1427,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         MethodTarget target = new MethodTarget(newOwner, newName, newDesc);
         methodRedirects.put(key, target);
         if (hostCodeCapture.get() > 0) hostCodeMethodRedirects.add(key);
+        if (mixinBridgeCapture.get() > 0) mixinBridges.add(target);
         methodRedirectOwners.add(oldOwner); // track owners for the fast-path skip
         registerRemappedMethodAlias(oldOwner, oldName, oldDesc, target);
         recordHelperOwnerKind(newOwner);
@@ -1727,6 +1733,10 @@ public class RetromodTransformer implements ClassFileTransformer {
     }
 
     /** The jar the mod being transformed came from, or null when unknown. */
+    public java.nio.file.Path getModSourceJar() {
+        return currentModJar();
+    }
+
     private java.nio.file.Path currentModJar() {
         ModContext own = threadModContext.get();
         return own != null ? own.jar : modJar;
@@ -1908,6 +1918,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         MethodTarget target = new MethodTarget(newOwner, newName, newDesc, devirtualize);
         methodRedirects.put(key, target);
         if (hostCodeCapture.get() > 0) hostCodeMethodRedirects.add(key);
+        if (mixinBridgeCapture.get() > 0) mixinBridges.add(target);
         methodRedirectOwners.add(oldOwner);
         registerRemappedMethodAlias(oldOwner, oldName, oldDesc, target);
         recordHelperOwnerKind(newOwner);
@@ -3874,6 +3885,22 @@ public class RetromodTransformer implements ClassFileTransformer {
         return types == null || types.contains(descriptor) || types.contains(resolveDescriptor(descriptor));
     }
 
+    /** The static bridge an instance field access {@code owner.name:descriptor} of the current mod goes through, or null. */
+    public FieldStaticBridge instanceFieldBridgeFor(String owner, String name, String descriptor) {
+        FieldKey key = new FieldKey(owner, name);
+        FieldStaticBridge bridge = fieldStaticBridges.get(key);
+        if (bridge != null && (!staticBridgeTakesType(key, descriptor) || skipsStaticFieldBridge(key))) bridge = null;
+        if (bridge == null && !inheritedFieldStaticBridges.isEmpty()) bridge = inheritedFieldStaticBridge(owner, name, descriptor);
+        return bridge;
+    }
+
+    /** The bridge a static field access {@code owner.name} of the current mod goes through, or null. */
+    public FieldStaticBridge staticFieldBridgeFor(String owner, String name) {
+        FieldKey key = new FieldKey(owner, name);
+        FieldStaticBridge bridge = staticFieldBridges.isEmpty() ? null : staticFieldBridges.get(key);
+        return bridge == null || skipsStaticFieldBridge(key) ? null : bridge;
+    }
+
     /** The one proven inherited static bridge for an access whose owner is a subclass of the field's owner. */
     private FieldStaticBridge inheritedFieldStaticBridge(String owner, String name, String descriptor) {
         Set<InheritedFieldStaticBridge> candidates = inheritedFieldStaticBridges.get(name + ':' + descriptor);
@@ -4048,8 +4075,9 @@ public class RetromodTransformer implements ClassFileTransformer {
             String getterName, String getterDesc,
             String setterName, String setterDesc) {
         if (!admitsField(owner, name)) return;
-        fieldStaticBridges.put(new FieldKey(owner, name), new FieldStaticBridge(
-                bridgeOwner, getterName, getterDesc, setterName, setterDesc));
+        FieldStaticBridge bridge = new FieldStaticBridge(bridgeOwner, getterName, getterDesc, setterName, setterDesc);
+        fieldStaticBridges.put(new FieldKey(owner, name), bridge);
+        if (mixinBridgeCapture.get() > 0) mixinBridges.add(bridge);
         LOGGER.debug("Registered field static bridge: {}.{} -> {}.{}/{}",
                 owner, name, bridgeOwner, getterName, setterName);
     }
@@ -4065,8 +4093,9 @@ public class RetromodTransformer implements ClassFileTransformer {
             String getterName, String getterDesc, String setterName, String setterDesc) {
         if (!admitsField(owner, name)) return;
         yieldStandIn(new FieldKey(owner, name));
-        staticFieldBridges.put(new FieldKey(owner, name), new FieldStaticBridge(
-                bridgeOwner, getterName, getterDesc, setterName, setterDesc));
+        FieldStaticBridge bridge = new FieldStaticBridge(bridgeOwner, getterName, getterDesc, setterName, setterDesc);
+        staticFieldBridges.put(new FieldKey(owner, name), bridge);
+        if (mixinBridgeCapture.get() > 0) mixinBridges.add(bridge);
     }
 
     /** Applies the static or instance field bridge of {@code owner.name} only to mods built before {@code firstVersionWithout}. */
@@ -4096,7 +4125,9 @@ public class RetromodTransformer implements ClassFileTransformer {
             LOGGER.debug("Skipped stand-in for {}.{}: another bridge already redirects it", owner, name);
             return;
         }
-        staticFieldBridges.put(key, new FieldStaticBridge(bridgeOwner, getterName, getterDesc, null, null));
+        FieldStaticBridge bridge = new FieldStaticBridge(bridgeOwner, getterName, getterDesc, null, null);
+        staticFieldBridges.put(key, bridge);
+        if (mixinBridgeCapture.get() > 0) mixinBridges.add(bridge);
         standInStaticFieldBridges.add(key);
         if (hostCodeCapture.get() > 0) hostCodeStaticFieldBridges.add(key);
     }
@@ -4359,6 +4390,22 @@ public class RetromodTransformer implements ClassFileTransformer {
             hostCodeCapture.decrementAndGet();
         }
         hostCodeRewrites.clear();
+    }
+
+    /** Runs {@code registrations} and lets a mixin's shadow, accessor or invoker of a member they bridge use the same bridge. */
+    public void registerAlsoForMixins(Runnable registrations) {
+        // Only a step that opts in lends its bridges to mixins; an older step's bridge can wake a mixin into code that throws.
+        mixinBridgeCapture.incrementAndGet();
+        try {
+            registrations.run();
+        } finally {
+            mixinBridgeCapture.decrementAndGet();
+        }
+    }
+
+    /** Whether {@code bridge}, a field bridge or method redirect target from this transformer, was registered for mixins too. */
+    public boolean bridgesMixins(Object bridge) {
+        return bridge != null && mixinBridges.contains(bridge);
     }
 
     /** Adds a class adapter, once per {@code id}, that Retromod's own synthetic and rebuilt classes pass through before embedding. */
@@ -4792,6 +4839,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         uncastReturnRedirects.clear();
         hostCodeMethodRedirects.clear();
         hostCodeStaticFieldBridges.clear();
+        mixinBridges.clear();
         hostCodeAdapters.clear();
         hostCodeRewrites.clear();
         redirectProviderPackages.clear();
@@ -5662,6 +5710,10 @@ public class RetromodTransformer implements ClassFileTransformer {
         repaired = com.retromod.shim.common.LegacyEntityOverrides264Adapter.apply(repaired, postProcessFlags::contains, RetromodTransformer::currentJarClassInheritsFrom);
         // Only on hosts from 26.4: old calls and overrides of host methods whose last parameter took a new type.
         repaired = com.retromod.shim.common.LegacyRetypedMembers264.apply(repaired, postProcessFlags::contains);
+        // Only on hosts from 26.4: old quart reads and writes of section biomes reach the per-block storage.
+        if (postProcessFlags.contains(com.retromod.shim.common.LegacyBiomeStorage264Bridge.FLAG)) {
+            repaired = com.retromod.shim.common.LegacyBiomeStorage264Bridge.apply(repaired);
+        }
         // Only on a Forge-family 26.x host whose armor and disguise hooks changed shape: old extensions and items get the new ones.
         if (com.retromod.shim.forge.LegacyArmorOverrideAdapter.enabled(postProcessFlags::contains)) {
             repaired = com.retromod.shim.forge.LegacyArmorOverrideAdapter.apply(repaired, postProcessFlags::contains,
@@ -9704,9 +9756,8 @@ public class RetromodTransformer implements ClassFileTransformer {
             FieldKey key = new FieldKey(owner, name);
 
             // A removed static field that is read and written through a bridge's getter and setter.
-            FieldStaticBridge staticBridge = (opcode == Opcodes.GETSTATIC || opcode == Opcodes.PUTSTATIC)
-                    && !staticFieldBridges.isEmpty() ? staticFieldBridges.get(key) : null;
-            if (staticBridge != null && skipsStaticFieldBridge(key)) staticBridge = null;
+            FieldStaticBridge staticBridge = opcode == Opcodes.GETSTATIC || opcode == Opcodes.PUTSTATIC
+                    ? staticFieldBridgeFor(owner, name) : null;
             if (staticBridge != null) {
                 Type field = Type.getType(descriptor);
                 // A read-only bridge leaves a write as written.

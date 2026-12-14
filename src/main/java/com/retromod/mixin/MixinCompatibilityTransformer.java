@@ -355,13 +355,48 @@ public final class MixinCompatibilityTransformer {
         // (such as the Double Hotbar HUD mixin) keeps its shape and the generic pass only fills in
         // what no curated bridge claims.
         byte[] bridged = applyLegacyMemberBridges(translated);
+        MixinLinkCheck links = host != null && host.isIndexed() ? new MixinLinkCheck(host,
+                transformer.getClassRedirectsForCurrentMod(), RetromodTransformer::readCurrentJarClassForAdapter) : null;
+        // 26.4 registers the vanilla commands in a static callback; an old hook on the Commands constructor moves there,
+        // before the next pass could fit it to the new constructor, which has no dispatcher to read.
+        bridged = MixinCommandsRetarget.apply(bridged, host, links);
+        // Before the drift repair, which would remove a sugar handler whose target dropped a parameter it reads.
+        bridged = MixinSuppliedArguments.apply(bridged, host, links);
+        // 26.4's GUI draws take a GuiPipeline; a point on the old draw follows it.
+        bridged = MixinGuiPipelineCalls.apply(bridged, host, links);
+        // A point on a game call 26.4 replaced with a JDK call of the same shape (Mth.clamp) follows the call.
+        bridged = MixinMovedCallPoints.apply(bridged, host, links);
         // The jar's own classes let a repair check what the mixin's code would load with it.
         bridged = new MixinHostDriftRepair(transformer.getFuzzyResolver(),
                 transformer.getMethodRedirects(), transformer.getClassRedirectsForCurrentMod(),
                 RetromodTransformer::readCurrentJarClassForAdapter).apply(bridged);
+        // Again after it, for an older Gui mixin the drift repair has just moved onto Hud.
+        bridged = MixinSuppliedArguments.apply(bridged, host, links);
         bridged = retargetLambdaInjections(bridged);
+        bridged = bridgeShadowFields(bridged, links);
         return fallBackMissingAccessors(
                 gateMissingShadows(softenMissingNewSites(deferStaticItemStacks(adaptValueIoHandlers(bridged)))));
+    }
+
+    /** Sends a class mixin's shadow of a removed field through the bridge the mod's own code uses, before the shadow gate judges it. */
+    public byte[] bridgeShadowFields(byte[] classBytes) {
+        return bridgeShadowFields(classBytes, null);
+    }
+
+    private byte[] bridgeShadowFields(byte[] classBytes, MixinLinkCheck links) {
+        com.retromod.core.FuzzyMethodResolver host = transformer.getFuzzyResolver();
+        // An older mod's shadows reached it through a refmap and older shims, so its mixin stays as Mixin leaves it.
+        if (classBytes == null || host == null || !host.isIndexed() || builtBeforeUnobfuscatedHost()) return classBytes;
+        ClassNode outline = new ClassNode();
+        new ClassReader(classBytes).accept(outline, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        if (!isMixinClass(outline) || outline.fields.isEmpty()) return classBytes;
+        ClassNode classNode = new ClassNode();
+        new ClassReader(classBytes).accept(classNode, 0);
+        if (!MixinBridgedMembers.bridgeShadowFields(classNode, host, MixinBridgedMembers.of(transformer), links)) return classBytes;
+        // Each access becomes a call that leaves the stack as it was, so the frames still hold.
+        ClassWriter cw = new ClassWriter(0);
+        classNode.accept(cw);
+        return cw.toByteArray();
     }
 
     /** Gives an accessor whose game member is gone a body of its own, after every repair has run. */
@@ -374,7 +409,10 @@ public final class MixinCompatibilityTransformer {
         if (!isInterfaceMixin(outline)) return classBytes;
         ClassNode classNode = new ClassNode();
         new ClassReader(classBytes).accept(classNode, 0);
-        List<String> bridges = MixinMissingAccessorFallback.apply(classNode, host);
+        // A mod built for 26.1 or later names members as the unobfuscated host does, with no refmap in between.
+        List<String> bridges = MixinMissingAccessorFallback.apply(classNode, host,
+                builtBeforeUnobfuscatedHost() ? null : MixinBridgedMembers.of(transformer),
+                builtForUnobfuscatedHost() ? exactNames(host) : null);
         if (bridges.isEmpty()) return classBytes;
         // The new bodies call these bridges, so they travel with the mod.
         for (String bridge : bridges) {
@@ -384,6 +422,38 @@ public final class MixinCompatibilityTransformer {
         ClassWriter cw = new ClassWriter(0);
         classNode.accept(cw);
         return cw.toByteArray();
+    }
+
+    /** Whether the mod being transformed declares 26.1 or later, so its member names are the host's own. */
+    private boolean builtForUnobfuscatedHost() {
+        String source = transformer.getModSourceVersion();
+        return source != null && com.retromod.core.RetromodVersion.compareMcVersions(source, "26.1") >= 0;
+    }
+
+    /** Whether the newest version the mod's jar shows is before 26.1; a mod that shows none is not counted as older. */
+    private boolean builtBeforeUnobfuscatedHost() {
+        String build = transformer.getModBuildVersion();
+        return build != null && com.retromod.core.RetromodVersion.compareMcVersions(build, "26.1") < 0;
+    }
+
+    /** When a missing name proves an accessor's member gone, or null where only a missing type does. */
+    private MixinMissingAccessorFallback.ExactNames exactNames(com.retromod.core.FuzzyMethodResolver host) {
+        // 26.3 and older hosts keep the type rule, so a mod built for them keeps its accessors exactly as before.
+        if (com.retromod.core.RetromodVersion.compareMcVersions(com.retromod.core.RetromodVersion.TARGET_MC_VERSION, "26.4") < 0) {
+            return null;
+        }
+        // NeoForge and Forge patch fields into vanilla classes; a vanilla index, as the offline CLI has, lacks them.
+        if (!indexHasLoaderPatches(host)) return null;
+        java.nio.file.Path jar = transformer.getModSourceJar();
+        return new MixinMissingAccessorFallback.ExactNames(name -> MixinAddedMembers.adds(jar, name));
+    }
+
+    /** Whether the host index shows the loader's own patches to vanilla classes; Fabric patches none. */
+    private static boolean indexHasLoaderPatches(com.retromod.core.FuzzyMethodResolver host) {
+        if (!com.retromod.util.McReflect.isNeoForge() && !com.retromod.util.McReflect.isForgeTarget()) return true;
+        // Both loaders patch their extension interface onto Item, so a patched jar shows one of theirs there.
+        return host.directSupertypes("net/minecraft/world/item/Item").stream()
+                .anyMatch(type -> type.startsWith("net/neoforged/") || type.startsWith("net/minecraftforge/"));
     }
 
     /** Moves an injection whose call the host moved into a lambda of the same method there, when the handler allows it. */
@@ -1738,7 +1808,22 @@ public final class MixinCompatibilityTransformer {
             if (!qualified.equals(r)) return qualified;
         }
         if (!r.equals(name)) return r;
+        // A same-owner rename is keyed by name alone, so it stays off a selector that already names a method the host
+        // declares (26.4 kept ChatComponent's private four-argument addMessage beside the renamed addMessage(Component)).
+        if (hostDeclaresOnTarget(name, descriptor)) return name;
         return scopedRename(name).orElse(name);
+    }
+
+    /** Whether the mixin's single target on the indexed host itself declares the method a selector names. */
+    private boolean hostDeclaresOnTarget(String name, String descriptor) {
+        Set<String> targetOwners = currentTargetOwners.get();
+        com.retromod.core.FuzzyMethodResolver host = transformer.getFuzzyResolver();
+        if (targetOwners.size() != 1 || host == null || !host.isIndexed()) return false;
+        // Mixin matches only methods the target declares, so an inherited one does not keep the name.
+        List<com.retromod.core.FuzzyMethodResolver.MethodInfo> declared = host.getDeclaredMethods(targetOwners.iterator().next());
+        if (!descriptor.isEmpty()) return declared.stream().anyMatch(m -> m.name().equals(name) && m.descriptor().equals(descriptor));
+        // A bare selector names any overload, so only a mod whose names are the host's own may keep it.
+        return builtForUnobfuscatedHost() && declared.stream().anyMatch(m -> m.name().equals(name));
     }
 
     /**

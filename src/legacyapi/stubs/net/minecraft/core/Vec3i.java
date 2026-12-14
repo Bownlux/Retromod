@@ -2,6 +2,7 @@
 package net.minecraft.core;
 
 public class Vec3i {
+    public static final Vec3i ZERO = null;
     Vec3i() {}
     public Vec3i(int x, int y, int z) { throw new UnsupportedOperationException(); }
     public int getX() { throw new UnsupportedOperationException(); }

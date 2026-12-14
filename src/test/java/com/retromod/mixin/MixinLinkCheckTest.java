@@ -64,6 +64,17 @@ class MixinLinkCheckTest {
         assertTrue(missing.startsWith(NEW_RULE + " is final on this host"), missing);
     }
 
+    @Test
+    @DisplayName("a class in another jar holds back a woken mixin, but not a point on a mixin that already applies")
+    void classFromAnotherJar() throws Exception {
+        FuzzyMethodResolver host = host(Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT);
+        // Tweakeroo's fog handler calls Malilib, a library mod in its own jar.
+        MixinLinkCheck links = new MixinLinkCheck(host, Map.of(), Map.<String, byte[]>of()::get);
+
+        assertNotNull(links.firstMissing(readsRuleCodec(), null), "a mixin that starts to apply must be readable in full");
+        assertNull(links.firstMissingOnHost(readsRuleCodec()), "the library loaded on the old host too");
+    }
+
     /** TerraBlender's registry mixin reads its rule source's codec while the registry bootstraps. */
     private static ClassNode readsRuleCodec() {
         ClassNode mixin = new ClassNode();

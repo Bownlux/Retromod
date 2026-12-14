@@ -167,7 +167,7 @@ class LegacyNeoForgeGui264Test {
             bytes = in.readAllBytes();
         }
         try (URLClassLoader host = new URLClassLoader(new URL[] {brigadier.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
-            Loader loader = new Loader(Map.of(rebuilt, bytes), host);
+            Loader loader = new Loader(withStandIns(brigadier, rebuilt, bytes), host);
             Class<?> argumentClass = loader.loadClass(rebuilt.replace('/', '.'));
             Object argument = argumentClass.getMethod("enumArgument", Class.class).invoke(null, java.time.DayOfWeek.class);
             Class<?> readerClass = host.loadClass("com.mojang.brigadier.StringReader");
@@ -190,6 +190,49 @@ class LegacyNeoForgeGui264Test {
             }
             assertEquals(List.of("THURSDAY", "TUESDAY"), texts.stream().sorted().toList());
             assertEquals(7, ((Collection<?>) argumentClass.getMethod("getExamples").invoke(argument)).size());
+        }
+    }
+
+    @Test
+    void theRebuiltEnumArgumentReachesClientsAsTheHostsWordArgument() throws Exception {
+        Path brigadier = HOST_264.resolve("brigadier-1.3.11.jar");
+        assumeTrue(Files.isRegularFile(brigadier), "no brigadier jar from the 26.4 host");
+        String rebuilt = LegacyNeoForgeGui264.REBUILT_ENUM_ARGUMENT;
+        byte[] bytes;
+        try (InputStream in = LegacyNeoForgeGui264Test.class.getClassLoader().getResourceAsStream(rebuilt + ".class")) {
+            assertNotNull(in, rebuilt + " is on the test classpath");
+            bytes = in.readAllBytes();
+        }
+        try (URLClassLoader host = new URLClassLoader(new URL[] {brigadier.toUri().toURL()}, ClassLoader.getPlatformClassLoader())) {
+            Loader loader = new Loader(withStandIns(brigadier, rebuilt, bytes), host);
+            Class<?> argumentClass = loader.loadClass(rebuilt.replace('/', '.'));
+            Object argument = argumentClass.getMethod("enumArgument", Class.class).invoke(null, java.time.DayOfWeek.class);
+            Class<?> wrapper = loader.loadClass("net.minecraft.commands.arguments.SerializableArgument$BrigadierWrapper");
+            assertTrue(wrapper.isInstance(argument), "26.4's command tree accepts only serializable arguments");
+
+            // Every client reads the host's word argument; a type of Retromod's own would stop clients without it.
+            Object word = loader.loadClass(CommandArgumentStandIns264.STRING_ARGUMENT).getField("WORD").get(null);
+            assertSame(word, wrapper.getMethod("argument").invoke(argument));
+
+            // The server still parses the constant, and the word ends where the client's word ends.
+            Class<?> readerClass = host.loadClass("com.mojang.brigadier.StringReader");
+            Object reader = reader(readerClass, "FRIDAY now");
+            assertEquals(java.time.DayOfWeek.FRIDAY, argumentClass.getMethod("parse", readerClass).invoke(argument, reader));
+            assertEquals(6, readerClass.getMethod("getCursor").invoke(reader));
+        }
+    }
+
+    // The rebuilt argument and the 26.4 argument types it implements and names, defined together over brigadier.
+    private static Map<String, byte[]> withStandIns(Path brigadier, String rebuilt, byte[] bytes) throws Exception {
+        Path work = Files.createTempDirectory("retromod-argument-standins");
+        try {
+            Map<String, byte[]> classes = new java.util.HashMap<>(CommandArgumentStandIns264.compile(brigadier, work));
+            classes.put(rebuilt, bytes);
+            return classes;
+        } finally {
+            try (var files = Files.walk(work)) {
+                files.sorted(java.util.Comparator.reverseOrder()).forEach(path -> path.toFile().delete());
+            }
         }
     }
 

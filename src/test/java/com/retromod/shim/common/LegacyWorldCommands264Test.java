@@ -141,10 +141,10 @@ class LegacyWorldCommands264Test {
     }
 
     @Test
-    @DisplayName("An empty pieces container is empty, and an old bootstrap fills the registry it is given")
+    @DisplayName("26.4's null container for no pieces is empty, a container with a piece is not, and an old bootstrap fills the registry it is given")
     void piecesAndBootstraps(@TempDir Path dir) throws Throwable {
         BridgeHarness.Run run = run(dir);
-        assertEquals("empty=true filled=plains", run.call("mod/Calls", "piecesAndBootstrap"));
+        assertEquals("empty=true one=false filled=plains", run.call("mod/Calls", "piecesAndBootstrap"));
     }
 
     @Test
@@ -281,7 +281,9 @@ class LegacyWorldCommands264Test {
                     public static String piecesAndBootstrap() {
                         net.minecraft.core.WritableRegistry registry = new net.minecraft.core.WritableRegistry();
                         net.minecraft.world.entity.npc.villager.VillagerType.bootstrap(registry);
-                        return "empty=" + new net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer(java.util.List.of()).isEmpty()
+                        net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer none = null;
+                        return "empty=" + none.isEmpty()
+                                + " one=" + new net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer(java.util.List.of("piece")).isEmpty()
                                 + " filled=" + registry;
                     }
                 }
@@ -480,7 +482,10 @@ class LegacyWorldCommands264Test {
         put(sources, "net/minecraft/world/level/levelgen/structure/pieces/PiecesContainer", is264 ? """
                 public final class PiecesContainer {
                     private final java.util.List<?> pieces;
-                    public PiecesContainer(java.util.List<?> pieces) { this.pieces = pieces; }
+                    public PiecesContainer(java.util.List<?> pieces) {
+                        if (pieces.isEmpty()) throw new IllegalArgumentException("26.4 refuses a container with no pieces");
+                        this.pieces = pieces;
+                    }
                     public java.util.List<?> pieces() { return pieces; }
                 }
                 """ : """
