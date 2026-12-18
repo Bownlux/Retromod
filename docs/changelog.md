@@ -26,8 +26,13 @@ This page keeps the release history readable. The [full technical changelog](htt
 - Keeps mods built for 26.3 that wrap their own OpenGL textures, register particles, or reload textures in the background working on 26.4.
 - Lets old Fabric mods read loot tables through the old loot manager on 26.x.
 - Serves more of old Fabric API on Fabric 26.3 and 26.4, including loot hooks, resource conditions, reload listeners, the transfer API, biome modifications, screen input callbacks and the old v0 modules.
+- Makes the game translate each mod with its own version chain, as the CLI does, so mods built for 26.3 no longer get rewrites meant for much older mods.
+- Fixes a 26.4 crash on the first frame with Bobby, and keeps more 26.3 mixins applying on 26.4, including tooltip hooks and command hooks on `Commands.performCommand`.
+- Fixes 26.4 load failures where Java rejected a translated class, in command arguments, world generation and system information code, which stopped Carpet's worlds from loading.
+- Fixes Polytone's block set reload, Biomes O' Plenty's blocks and Jade's data reloading on 26.4, and a REI settings screen on 26.1 and newer.
+- Adds `batch --game-registration` to compare the game's translation with the CLI's.
 
-Mods that build 26.3's GL samplers or patch the old login handshake still need an update for 26.4. Dye colors an old mod changes are not drawn by 26.4's own renderers. Mixins whose target 26.4 removed outright, such as old container slot hooks, stay inactive. Rendering engines stay on the list of mods that cannot be translated.
+Mods that build 26.3's GL samplers or patch the old login handshake still need an update for 26.4. Old cloud rendering hooks, such as Better Clouds', stay inactive on 26.4. Dye colors an old mod changes are not drawn by 26.4's own renderers. Mixins whose target 26.4 removed outright, such as old container slot hooks, stay inactive. Rendering engines stay on the list of mods that cannot be translated.
 
 ### Snapshot 7, December 9, 2026
 
