@@ -18,6 +18,7 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.GameProfileArgument;
 import net.minecraft.commands.arguments.ParticleArgument;
 import net.minecraft.commands.arguments.ResourceArgument;
+import net.minecraft.commands.arguments.SerializableArgument;
 import net.minecraft.commands.arguments.selector.EntitySelector;
 import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.core.Holder;
@@ -102,17 +103,22 @@ public final class LegacyCommandMembers264 {
 
     /** {@code argument.parse(reader)}: an entity selector parsed with every permission, as 26.3 parsed it without a source. */
     public static EntitySelector parseEntity(Object argument, StringReader reader) throws CommandSyntaxException {
-        return ((EntityArgument) argument).parse(reader, LegacyParseContext264.withRegistries(LegacyRegistryContext.available()));
+        return ((EntityArgument) unwrapped(argument)).parse(reader, LegacyParseContext264.withRegistries(LegacyRegistryContext.available()));
     }
 
     /** {@code argument.parse(reader)} on a resource argument: the holder, parsed over the registries running now. */
     public static Object parseResource(Object argument, StringReader reader) throws CommandSyntaxException {
-        return ((ResourceArgument<?>) argument).parse(reader, LegacyParseContext264.withRegistries(LegacyRegistryContext.available()));
+        return ((ResourceArgument<?>) unwrapped(argument)).parse(reader, LegacyParseContext264.withRegistries(LegacyRegistryContext.available()));
     }
 
     /** {@code argument.parse(reader)} on a game profile argument, with selectors allowed as 26.3 parsed it without a source. */
     public static Object parseProfiles(Object argument, StringReader reader) throws CommandSyntaxException {
-        return ((GameProfileArgument) argument).parse(reader, LegacyParseContext264.withRegistries(LegacyRegistryContext.available()));
+        return ((GameProfileArgument) unwrapped(argument)).parse(reader, LegacyParseContext264.withRegistries(LegacyRegistryContext.available()));
+    }
+
+    // An old factory hands out 26.4's brigadier wrapper unless the mod used its result as the argument class itself.
+    private static Object unwrapped(Object argument) {
+        return argument instanceof SerializableArgument.BrigadierWrapper<?> wrapper ? wrapper.argument() : argument;
     }
 
     /** {@code ParticleArgument.readParticle(reader, registries)}: 26.4's particle argument parsed over those registries. */

@@ -609,6 +609,22 @@ public class RetromodTransformer implements ClassFileTransformer {
         return scoped.isEmpty() ? jarOpenedFinals : scoped.peek().orElse(null);
     }
 
+    /** Whether a class this transformer handled was reported for extending {@code base}, which the host cannot extend. */
+    boolean reportedUnusableBase(String base) {
+        return reportedIllegalSuperclasses.contains(base);
+    }
+
+    /** Whether the jar in scope opens {@code base} for subclassing, under its host name or a name a class move took to it. */
+    private boolean jarOpensClass(String base) {
+        Set<String> opened = currentJarOpenedFinals();
+        if (opened == null || opened.isEmpty()) return false;
+        if (com.retromod.shim.common.OpenedFinalMethods.opensClass(opened, base)) return true;
+        for (String source : redirectSourcesOf(classRedirects, base)) {
+            if (com.retromod.shim.common.OpenedFinalMethods.opensClass(opened, source)) return true;
+        }
+        return false;
+    }
+
     /** Whether {@code classBytes} is a class of the jar in scope, whose access files the opened finals came from. */
     private boolean inCurrentJar(byte[] classBytes) {
         Function<String, byte[]> provider = currentJarClassBytesProvider();
@@ -5472,6 +5488,10 @@ public class RetromodTransformer implements ClassFileTransformer {
             repaired = com.retromod.shim.common.RecipeSerializerCastBridge.apply(repaired);
         }
         repaired = addOwnOverrideHostMethods(repaired);
+        // Only on 26.4 and newer: values 26.4 retyped, such as an argument factory's result, are converted where old code uses them.
+        if (postProcessFlags.contains(com.retromod.shim.common.LegacyRetypedValues264.FLAG)) {
+            repaired = com.retromod.shim.common.LegacyRetypedValues264.apply(repaired);
+        }
         // Fabric mods name the missing-model fields by intermediary id before the remap, so they are answered here.
         if (postProcessFlags.contains(com.retromod.shim.forge.LegacyModelLocationAdapter.FLAG)
                 && !keepsOldName(com.retromod.shim.forge.LegacyModelLocationAdapter.OLD_TYPE)) {
@@ -7509,8 +7529,27 @@ public class RetromodTransformer implements ClassFileTransformer {
 
     private String targetSuperclass(String name) {
         FuzzyMethodResolver resolver = fuzzyResolver;
-        return resolver == null || !resolver.isIndexed()
+        String indexed = resolver == null || !resolver.isIndexed()
                 ? null : resolver.directSuperclass(name);
+        // Offline, the host's libraries (brigadier's builders) are only in the host jars the CLI was given.
+        return indexed != null || ClassResourceInspector.offlineHost() == null ? indexed : offlineHostSuperclass(name);
+    }
+
+    // Keyed on the host jars it was read from, since a batch can be run again with others.
+    private final Map<String, String> offlineSuperclasses = new ConcurrentHashMap<>();
+    private volatile ClassLoader offlineSuperclassHost;
+
+    private String offlineHostSuperclass(String name) {
+        ClassLoader host = ClassResourceInspector.offlineHost();
+        if (host != offlineSuperclassHost) {
+            offlineSuperclasses.clear();
+            offlineSuperclassHost = host;
+        }
+        String superName = offlineSuperclasses.computeIfAbsent(name, n -> {
+            org.objectweb.asm.tree.ClassNode node = ClassResourceInspector.read(n);
+            return node == null || node.superName == null ? "" : node.superName;
+        });
+        return superName.isEmpty() ? null : superName;
     }
 
     /** Tri-state result of {@link #classifyThrowable}. */
@@ -7661,7 +7700,9 @@ public class RetromodTransformer implements ClassFileTransformer {
         // becomes an owner=Supplier call that must be INVOKEINTERFACE. Only calls whose owner was
         // rewritten to Supplier are affected; a mod's own java.util.function.Supplier calls are
         // already INVOKEINTERFACE (unchanged by the class->interface fix).
-        "java/util/function/Supplier"
+        "java/util/function/Supplier",
+        // oshi 6's SystemInfo class, which 26.4's oshi 7 replaced, is redirected to the provider interface on 26.4.
+        "oshi/spi/SystemInfoProvider"
     );
 
     // Types that became interfaces at a known version, and are still CLASSES below it. Rewriting a
@@ -7935,6 +7976,8 @@ public class RetromodTransformer implements ClassFileTransformer {
             SuperclassSafety.Verdict verdict = superclassVerdicts.computeIfAbsent(
                     superName, n -> SuperclassSafety.classify(n, fuzzyResolver));
             if (!SuperclassSafety.cannotBeExtended(verdict)) return;
+            // The mod's own access widener, class tweaker or access transformer can drop final, as TerraBlender's does.
+            if (verdict == SuperclassSafety.Verdict.FINAL_CLASS && jarOpensClass(superName)) return;
             // Keyed on the base, not the class: a mod's whole model or item package usually extends
             // the same one, and repeating the explanation per subclass buries it.
             if (!reportedIllegalSuperclasses.add(superName)) {

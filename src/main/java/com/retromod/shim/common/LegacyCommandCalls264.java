@@ -89,6 +89,8 @@ public final class LegacyCommandCalls264 {
         // 26.3's unbounded time() took the name unboundedTime.
         String time = ARGS + "TimeArgument";
         t.registerUncastReturnRedirect(time, "time", "()L" + time + ";", time, "unboundedTime", "()" + ARGUMENT_TYPE);
+        // Where a mod uses one of these results as the argument class itself, it gets that class back.
+        LegacyRetypedValues264.register(t);
         // The server keeps its command tree only in its parse box now.
         RebuiltApiClasses.registerTree(t, DISPATCHER_HELPER);
         t.registerMethodRedirect("net/minecraft/commands/Commands", "getDispatcher", "()Lcom/mojang/brigadier/CommandDispatcher;",

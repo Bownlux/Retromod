@@ -50,11 +50,20 @@ public class PatternHeuristics {
     private final ClassPatternRule[] classRules;
     private final PatternRule[] fieldRules;
 
-    /** Renames GuiGraphics to GuiGraphicsExtractor, skipping already-renamed strings. */
+    private static final String GUI_GRAPHICS = "net/minecraft/client/gui/GuiGraphics";
+    private static final String GUI_GRAPHICS_EXTRACTOR = "net/minecraft/client/gui/GuiGraphicsExtractor";
+
+    /** Renames Minecraft's GuiGraphics, as an owner or inside a descriptor, to GuiGraphicsExtractor. */
     private static String renameGuiGraphics(String s) {
-        if (s == null || !s.contains("GuiGraphics")) return s;
-        if (s.contains("GuiGraphicsExtractor")) return s;
-        return s.replace("GuiGraphics", "GuiGraphicsExtractor");
+        if (s == null) return s;
+        if (s.equals(GUI_GRAPHICS)) return GUI_GRAPHICS_EXTRACTOR;
+        // Only Minecraft's class: a mod may have a GuiGraphics of its own (REI's gui.compat.GuiGraphics).
+        return s.replace("L" + GUI_GRAPHICS + ";", "L" + GUI_GRAPHICS_EXTRACTOR + ";");
+    }
+
+    /** Whether a descriptor names Minecraft's GuiGraphics, under its old or its 26.1 name. */
+    private static boolean namesGuiGraphics(String desc) {
+        return desc.contains("L" + GUI_GRAPHICS + ";") || desc.contains("L" + GUI_GRAPHICS_EXTRACTOR + ";");
     }
 
     // Lookups run on several threads, so the match counters are atomic.
@@ -164,7 +173,7 @@ public class PatternHeuristics {
 
         // Screen.render -> Screen.extractRenderState
         rules.add((owner, name, desc) -> {
-            if (name.equals("render") && isScreenClass(owner) && desc.contains("GuiGraphics")) {
+            if (name.equals("render") && isScreenClass(owner) && namesGuiGraphics(desc)) {
                 return new PatternResult(owner, "extractRenderState",
                     renameGuiGraphics(desc),
                     0.95, "render->extractRenderState",
@@ -175,7 +184,7 @@ public class PatternHeuristics {
 
         // renderWidget -> extractWidgetRenderState
         rules.add((owner, name, desc) -> {
-            if (name.equals("renderWidget") && desc.contains("GuiGraphics")) {
+            if (name.equals("renderWidget") && namesGuiGraphics(desc)) {
                 return new PatternResult(owner, "extractWidgetRenderState",
                     renameGuiGraphics(desc),
                     0.95, "renderWidget->extractWidgetRenderState",
@@ -487,7 +496,7 @@ public class PatternHeuristics {
 
     /** True for GuiGraphics (pre-26.1) and GuiGraphicsExtractor (26.1). */
     private static boolean isGuiGraphics(String owner) {
-        return owner.contains("GuiGraphics");
+        return owner.equals(GUI_GRAPHICS) || owner.equals(GUI_GRAPHICS_EXTRACTOR);
     }
 
     /** The pre-26.1 RenderType class, under its old package or after the class move. */

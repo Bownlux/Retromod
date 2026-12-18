@@ -16,6 +16,8 @@ import org.objectweb.asm.tree.LocalVariableNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeAnnotationNode;
 import org.objectweb.asm.tree.VarInsnNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -44,6 +46,8 @@ import java.util.Set;
  * receive the new target descriptor.
  */
 public final class MixinHandlerResignature {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("retromod-mixin");
 
     private MixinHandlerResignature() {}
 
@@ -502,12 +506,15 @@ public final class MixinHandlerResignature {
 
     /** A target and handler repair for {@code @Redirect} or {@code @WrapOperation}. */
     record RedirectDrift(MethodNode handler, AnnotationNode at, int valueIndex,
-                         String newTarget, List<ParamInsert> handlerInserts) implements DriftRepair {
+                         String newTarget, List<ParamInsert> handlerInserts,
+                         MixinForwardedArguments.Plan forwarding) implements DriftRepair {
 
         /** Applies the handler change before exposing the new target selector. */
         @Override
         public boolean apply() {
             if (!insertRawParams(handler, handlerInserts)) return false;
+            // The handler hands the new arguments on to the call it wraps or makes itself.
+            forwarding.apply(handler);
             at.values.set(valueIndex, newTarget);
             return true;
         }
@@ -549,7 +556,7 @@ public final class MixinHandlerResignature {
      * Finds {@code @Redirect} and {@code @WrapOperation} call sites with a known old descriptor.
      * Ambiguous handler shapes and annotated parameters are left alone.
      */
-    static List<RedirectDrift> detectRedirectDrift(MethodNode method) {
+    static List<RedirectDrift> detectRedirectDrift(String mixinClass, MethodNode method) {
         List<RedirectDrift> out = new ArrayList<>();
         for (List<AnnotationNode> anns : List.of(
                 method.visibleAnnotations != null ? method.visibleAnnotations : List.<AnnotationNode>of(),
@@ -565,7 +572,7 @@ public final class MixinHandlerResignature {
                     // These injectors normally have one @At. Stopping after the first match also
                     // prevents an unusual annotation from inserting the same parameter twice.
                     for (AnnotationNode at : ats) {
-                        RedirectDrift d = detectOneAt(method, at);
+                        RedirectDrift d = detectOneAt(mixinClass, method, a.desc, at);
                         if (d != null) { out.add(d); break; }
                     }
                 }
@@ -574,7 +581,7 @@ public final class MixinHandlerResignature {
         return out;
     }
 
-    private static RedirectDrift detectOneAt(MethodNode handler, AnnotationNode at) {
+    private static RedirectDrift detectOneAt(String mixinClass, MethodNode handler, String injectorDesc, AnnotationNode at) {
         if (at.values == null) return null;
         for (int j = 0; j + 1 < at.values.size(); j += 2) {
             if (!"target".equals(at.values.get(j)) || !(at.values.get(j + 1) instanceof String target)) continue;
@@ -610,7 +617,17 @@ public final class MixinHandlerResignature {
             for (ParamInsert ins : sc.inserts()) {
                 shifted.add(new ParamInsert(ins.paramIndex() + receiverOffset, ins.typeDescriptor()));
             }
-            return new RedirectDrift(handler, at, j + 1, newTarget, shifted);
+            // A body that cannot be shown to pass the new arguments on keeps the old point, which then finds nothing.
+            String owner = ownerDesc == null ? null : ownerDesc.substring(1, ownerDesc.length() - 1);
+            String name = head.substring(semi + 1);
+            MixinForwardedArguments.Plan forwarding = MixinForwardedArguments.plan(handler, injectorDesc,
+                    owner, name, target.substring(paren), newTarget.substring(newTarget.indexOf('(')), receiverOffset, shifted);
+            if (forwarding == null) {
+                LOGGER.debug("Declined curated Mixin repair for {}.{}{}: its code cannot be shown to hand on the new "
+                        + "arguments of {}, so its point stays on the old call", mixinClass, handler.name, handler.desc, newTarget);
+                return null;
+            }
+            return new RedirectDrift(handler, at, j + 1, newTarget, shifted, forwarding);
         }
         return null;
     }

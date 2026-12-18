@@ -208,7 +208,7 @@ public final class MixinCompatibilityTransformer {
             List<MixinHandlerResignature.ParamInsert> ins = MixinHandlerResignature.injectSignatureChange(method);
             if (ins != null) { resignTargets.add(method); resignInserts.add(ins); }
             // Apply bytecode repairs later, during guarded frame recomputation.
-            driftRepairs.addAll(MixinHandlerResignature.detectRedirectDrift(method));
+            driftRepairs.addAll(MixinHandlerResignature.detectRedirectDrift(classNode.name, method));
             driftRepairs.addAll(MixinHandlerResignature.detectOverwriteDrift(method));
         }
 
@@ -367,13 +367,13 @@ public final class MixinCompatibilityTransformer {
         byte[] moved = MixinCommandCheckRetarget.apply(MixinRegistryBuilderRetarget.apply(declineTargetKindChanges(classBytes),
                 host, transformer.getClassRedirectsForCurrentMod(), RetromodTransformer::readCurrentJarClassForAdapter), host);
         byte[] migrated = migrateRemovedFieldAccessors(moved);
-        byte[] translated = automatic.translate(migrated, refmapRepairs);
+        MixinLinkCheck links = host != null && host.isIndexed() ? new MixinLinkCheck(host,
+                transformer.getClassRedirectsForCurrentMod(), RetromodTransformer::readCurrentJarClassForAdapter) : null;
+        byte[] translated = automatic.translate(migrated, refmapRepairs, links);
         // Curated bridges run before the generic host-drift repair, so an exact, verified repair
         // (such as the Double Hotbar HUD mixin) keeps its shape and the generic pass only fills in
         // what no curated bridge claims.
         byte[] bridged = applyLegacyMemberBridges(translated);
-        MixinLinkCheck links = host != null && host.isIndexed() ? new MixinLinkCheck(host,
-                transformer.getClassRedirectsForCurrentMod(), RetromodTransformer::readCurrentJarClassForAdapter) : null;
         // 26.4 registers the vanilla commands in a static callback; an old hook on the Commands constructor moves there,
         // before the next pass could fit it to the new constructor, which has no dispatcher to read.
         bridged = MixinCommandsRetarget.apply(bridged, host, links);
@@ -387,6 +387,8 @@ public final class MixinCompatibilityTransformer {
         bridged = new MixinHostDriftRepair(transformer.getFuzzyResolver(),
                 transformer.getMethodRedirects(), transformer.getClassRedirectsForCurrentMod(),
                 RetromodTransformer::readCurrentJarClassForAdapter).apply(bridged);
+        // Mixin refuses any instance handler on a method that became static, as 26.4's Commands.performCommand did.
+        bridged = MixinStaticTargetHandlers.apply(bridged, host, links);
         // Again after it, for an older Gui mixin the drift repair has just moved onto Hud.
         bridged = MixinSuppliedArguments.apply(bridged, host, links);
         bridged = retargetLambdaInjections(bridged);

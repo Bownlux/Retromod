@@ -48,6 +48,7 @@ public final class Mc26_3To26_4CoreMoves {
         registerGuiPipelines(t);
         registerSoundHolders(t);
         LegacyMembers264.register(t);
+        LegacyHostLibraries264.register(t);
         registerTextures(t);
         registerSoundTypes(t);
         LegacyBlockSoundEvents264.register(t);

@@ -33,7 +33,7 @@ public final class LegacyMembers264 {
 
     // The argument factories 26.4 retyped to return the brigadier ArgumentType, read from the 26.3 and 26.4 jars.
     // They now return a wrapper, not their own class, so a call site keeps the ArgumentType uncast.
-    private static final String[][] ARGUMENT_FACTORIES = {
+    static final String[][] ARGUMENT_FACTORIES = {
         {"AngleArgument", "angle", "()Lnet/minecraft/commands/arguments/AngleArgument;"},
         {"CompoundTagArgument", "compoundTag", "()Lnet/minecraft/commands/arguments/CompoundTagArgument;"},
         {"DimensionArgument", "dimension", "()Lnet/minecraft/commands/arguments/DimensionArgument;"},
@@ -145,6 +145,8 @@ public final class LegacyMembers264 {
             String newDesc = factory[2].substring(0, factory[2].indexOf(')') + 1) + ARGUMENT_TYPE;
             t.registerUncastReturnRedirect(owner, factory[1], factory[2], newDesc);
         }
+        // Where a mod uses a factory's result as the argument class itself, it gets that class back.
+        LegacyRetypedValues264.register(t);
     }
 
     // FormattedText's unbounded getString and visit methods took a limit or a new name.

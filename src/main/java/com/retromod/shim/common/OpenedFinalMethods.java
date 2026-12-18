@@ -36,7 +36,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 
-/** The final host methods a jar opens through the access files its loader applies, named as the host reads them. */
+/** The final host methods and classes a jar opens through the access files its loader applies, named as the host reads them. */
 public final class OpenedFinalMethods {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("retromod-final-overrides");
@@ -47,6 +47,10 @@ public final class OpenedFinalMethods {
     /** An access widener or class tweaker entry that makes a method overridable. */
     private static final Pattern AW_METHOD = Pattern.compile(
             "^\\s*(?:transitive-)?extendable\\s+method\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)");
+    /** An access transformer line with only a class, which drops the class's own {@code final}. */
+    private static final Pattern AT_CLASS = Pattern.compile("^\\s*(?:public|protected|private|default)-f\\s+(\\S+)\\s*$");
+    /** An access widener or class tweaker entry that makes a class extendable. */
+    private static final Pattern AW_CLASS = Pattern.compile("^\\s*(?:transitive-)?extendable\\s+class\\s+(\\S+)");
     /** One {@code [[accessTransformers]]} table of a mods.toml, up to the next table. */
     private static final Pattern AT_TABLE = Pattern.compile(
             "(?ms)^\\s*\\[\\[accessTransformers]]\\s*$(.*?)(?=^\\s*\\[|\\z)");
@@ -117,6 +121,11 @@ public final class OpenedFinalMethods {
     /** Whether the host method {@code owner.name desc} is opened, by name or by an owner-wide wildcard. */
     public static boolean opens(Set<String> opened, String owner, String name, String desc) {
         return !opened.isEmpty() && (opened.contains(owner + "." + name + desc) || opened.contains(owner + ".*"));
+    }
+
+    /** Whether the host class {@code owner} is opened for subclassing; a class is recorded by its name alone. */
+    public static boolean opensClass(Set<String> opened, String owner) {
+        return opened != null && owner != null && opened.contains(owner);
     }
 
     private static boolean forgeFamily() {
@@ -214,6 +223,11 @@ public final class OpenedFinalMethods {
 
     static void addAccessTransformer(String content, Set<String> opened) {
         for (String line : content.split("\n")) {
+            Matcher type = AT_CLASS.matcher(stripComment(line));
+            if (type.find()) {
+                opened.add(type.group(1).replace('.', '/'));
+                continue;
+            }
             // A bare name or * names fields; a method carries its descriptor, and *() means every method.
             Matcher entry = AT_METHOD.matcher(stripComment(line));
             if (!entry.find() || entry.group(3) == null) continue;
@@ -226,6 +240,8 @@ public final class OpenedFinalMethods {
         for (String line : content.split("\n")) {
             Matcher entry = AW_METHOD.matcher(stripComment(line));
             if (entry.find()) opened.add(entry.group(1) + "." + entry.group(2) + entry.group(3));
+            Matcher type = AW_CLASS.matcher(stripComment(line));
+            if (type.find()) opened.add(type.group(1));
         }
     }
 

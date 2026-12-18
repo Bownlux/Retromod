@@ -62,16 +62,25 @@ public final class MixinSuppliedArguments {
     private static final List<String> LONE_TICK_METHODS = List.of("extractPanorama");
 
     /**
-     * A parameter the host retyped, and the Retromod call that turns the new argument back into what 26.3 passed. 26.4's
-     * biome sources report debug lines to a {@code BiConsumer} of name and value where 26.3 handed them a list to append
-     * to; {@code LegacyBiomeDebugLines} is that list, forwarding each line to the callback.
+     * A parameter the host retyped, and the call that turns the new argument back into what 26.3 passed. 26.4's biome
+     * sources report debug lines to a {@code BiConsumer} of name and value where 26.3 handed them a list to append to;
+     * {@code LegacyBiomeDebugLines} is that list, forwarding each line to the callback.
      */
     record Adapt(String ownerPrefix, String method, String oldType, String newType, String[] call) {}
 
     static final List<Adapt> ADAPTS = List.of(new Adapt("net/minecraft/world/level/biome/", "addDebugInfo",
             "Ljava/util/List;", "Ljava/util/function/BiConsumer;",
             new String[] {"com/retromod/legacyapi/minecraft/world/level/biome/LegacyBiomeDebugLines", "of",
-                    "(Ljava/util/function/BiConsumer;)Ljava/util/List;", "static"}));
+                    "(Ljava/util/function/BiConsumer;)Ljava/util/List;", "static"}),
+            // 26.3's tooltip flag put a gap after the first line; 26.4 takes how many lines come before the gap, 0 for none,
+            // and draws 26.3's gap for 1. The sign of the count is the old flag.
+            new Adapt("net/minecraft/client/gui/GuiGraphicsExtractor", "tooltip", "Z", "I",
+                    new String[] {"java/lang/Integer", "signum", "(I)I", "static"}),
+            // 26.4's pipeline cache files each compiled pipeline under a key of the pipeline and its render pass subpass.
+            new Adapt("com/mojang/blaze3d/pipeline/PipelineCache", "insert", "Lcom/mojang/blaze3d/pipeline/RenderPipeline;",
+                    "Lcom/mojang/blaze3d/pipeline/PipelineCache$Key;",
+                    new String[] {"com/mojang/blaze3d/pipeline/PipelineCache$Key", "pipeline",
+                            "()Lcom/mojang/blaze3d/pipeline/RenderPipeline;", "virtual"}));
 
     /**
      * How one dropped parameter is filled: host calls, after loading the kept parameter {@code from} when it is not -1. A
@@ -310,7 +319,9 @@ public final class MixinSuppliedArguments {
             // The kept parameter has its new slot already, since the prologue runs on the retyped handler.
             if (drop.from() >= 0) prologue.add(new VarInsnNode(Opcodes.ALOAD, slotMap.get(oldSlots[drop.from()])));
             // A retyped parameter is converted from its own new slot.
-            if (drop.keptAs() != null) prologue.add(new VarInsnNode(Opcodes.ALOAD, retypedSlots.get(entry.getKey())));
+            if (drop.keptAs() != null) {
+                prologue.add(new VarInsnNode(drop.keptAs().getOpcode(Opcodes.ILOAD), retypedSlots.get(entry.getKey())));
+            }
             slotMap.put(old, fresh);
             for (String[] call : drop.calls()) {
                 boolean viaStatic = call[3].equals("static");

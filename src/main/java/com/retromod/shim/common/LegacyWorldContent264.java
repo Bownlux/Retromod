@@ -176,6 +176,8 @@ public final class LegacyWorldContent264 {
     // WorldGenerationContext became VerticalAnchor.Context with the same three values.
     private static void registerGenerationContext(RetromodTransformer t) {
         t.registerClassRedirect(GENERATION_CONTEXT, ANCHOR_CONTEXT);
+        // A placement context handed on as the old generation context hands on its anchor context.
+        LegacyRetypedValues264.register(t);
         // VerticalAnchor became a record, so its calls are virtual.
         String anchor = "net/minecraft/world/level/levelgen/VerticalAnchor";
         t.registerClassOwner(anchor);

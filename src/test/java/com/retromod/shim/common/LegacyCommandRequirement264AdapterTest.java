@@ -191,6 +191,81 @@ class LegacyCommandRequirement264AdapterTest {
         assertSame(bytes, LegacyCommandRequirement264Adapter.apply(bytes));
     }
 
+    @Test
+    @DisplayName("Chunky's this::hasPermission on its own abstract method keeps its dispatch and gets no copy without code")
+    void abstractMethodReferenceIsNotCopied() {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, OWNER, null, "java/lang/Object", null);
+        cw.visitMethod(Opcodes.ACC_PROTECTED | Opcodes.ACC_ABSTRACT, "hasPermission", "(Ljava/lang/Object;)Z", null, null).visitEnd();
+        MethodVisitor build = cw.visitMethod(Opcodes.ACC_PUBLIC, "build", "(L" + BUILDER + ";)Ljava/lang/Object;", null, null);
+        build.visitCode();
+        build.visitVarInsn(Opcodes.ALOAD, 1);
+        build.visitVarInsn(Opcodes.ALOAD, 0);
+        build.visitInvokeDynamicInsn("test", "(L" + OWNER + ";)Ljava/util/function/Predicate;",
+                new Handle(Opcodes.H_INVOKESTATIC, "java/lang/invoke/LambdaMetafactory", "metafactory",
+                        "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;"
+                                + "Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;)"
+                                + "Ljava/lang/invoke/CallSite;", false),
+                Type.getType("(Ljava/lang/Object;)Z"),
+                new Handle(Opcodes.H_INVOKEVIRTUAL, OWNER, "hasPermission", "(Ljava/lang/Object;)Z", false),
+                Type.getType("(Ljava/lang/Object;)Z"));
+        // The main transform has already sent the requires call to Retromod's helper, as it does for Chunky.
+        build.visitMethodInsn(Opcodes.INVOKESTATIC, NODES, "requires", REQUIRES_HELPER, false);
+        build.visitInsn(Opcodes.ARETURN);
+        build.visitMaxs(0, 0);
+        build.visitEnd();
+        cw.visitEnd();
+        ClassNode out = read(LegacyCommandRequirement264Adapter.apply(cw.toByteArray()));
+        assertNull(method(out, "hasPermission$retromodPermissions"), "an abstract method has no body to copy");
+        for (MethodNode method : out.methods) {
+            assertTrue((method.access & Opcodes.ACC_ABSTRACT) != 0 || method.instructions.size() > 0,
+                    method.name + " must have code, or the class fails to load with ClassFormatError");
+        }
+        assertEquals(List.of(SERVER_REQUIREMENT, NODES + ".requires" + REQUIRES_HELPER), calls(method(out, "build")));
+        assertEquals("hasPermission", ((Handle) lambda(out).bsmArgs[1]).getName());
+    }
+
+    @Test
+    @DisplayName("this::canUse on an overridable method with code is still copied, so a configured level stays as set")
+    void overridableMethodReferenceWithCodeIsCopied() {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, OWNER, null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PRIVATE, "level", "I", null, null).visitEnd();
+        // canUse(source) is source.hasPermission(this.level), on a public method a subclass could override.
+        MethodVisitor canUse = cw.visitMethod(Opcodes.ACC_PUBLIC, "canUse", "(L" + SOURCE + ";)Z", null, null);
+        canUse.visitCode();
+        canUse.visitVarInsn(Opcodes.ALOAD, 1);
+        canUse.visitVarInsn(Opcodes.ALOAD, 0);
+        canUse.visitFieldInsn(Opcodes.GETFIELD, OWNER, "level", "I");
+        levelCheck(canUse);
+        canUse.visitInsn(Opcodes.IRETURN);
+        canUse.visitMaxs(0, 0);
+        canUse.visitEnd();
+        MethodVisitor build = cw.visitMethod(Opcodes.ACC_PUBLIC, "build", "(L" + BUILDER + ";)Ljava/lang/Object;", null, null);
+        build.visitCode();
+        build.visitVarInsn(Opcodes.ALOAD, 1);
+        build.visitVarInsn(Opcodes.ALOAD, 0);
+        build.visitInvokeDynamicInsn("test", "(L" + OWNER + ";)Ljava/util/function/Predicate;",
+                new Handle(Opcodes.H_INVOKESTATIC, "java/lang/invoke/LambdaMetafactory", "metafactory",
+                        "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;"
+                                + "Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;)"
+                                + "Ljava/lang/invoke/CallSite;", false),
+                Type.getType("(Ljava/lang/Object;)Z"),
+                new Handle(Opcodes.H_INVOKEVIRTUAL, OWNER, "canUse", "(L" + SOURCE + ";)Z", false),
+                Type.getType("(L" + SOURCE + ";)Z"));
+        build.visitMethodInsn(Opcodes.INVOKEVIRTUAL, BUILDER, "requires", REQUIRES, false);
+        build.visitInsn(Opcodes.ARETURN);
+        build.visitMaxs(0, 0);
+        build.visitEnd();
+        cw.visitEnd();
+        ClassNode out = read(LegacyCommandRequirement264Adapter.apply(cw.toByteArray()));
+        MethodNode copy = method(out, "canUse$retromodPermissions");
+        assertNotNull(copy, "a body that reads only permissions and its own field is copied to take the permission set");
+        assertEquals(List.of(NODES + ".hasPermission(Ljava/lang/Object;I)Z"), calls(copy));
+        assertEquals(copy.name, ((Handle) lambda(out).bsmArgs[1]).getName());
+        assertEquals(List.of(PERMISSION_REQUIREMENT, BUILDER + ".requires" + REQUIRES), calls(method(out, "build")));
+    }
+
     // ---- fixtures ----
 
     /** {@code build(builder)} makes a requirement lambda on {@code source} and passes it on as configured. */

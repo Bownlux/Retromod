@@ -123,7 +123,7 @@ public final class LegacyCommandRequirement264Adapter {
         Handle impl = (Handle) lambda.bsmArgs[1];
         MethodNode body = impl.getOwner().equals(node.name) ? find(node, impl.getName(), impl.getDesc()) : null;
         InsnList wrap = new InsnList();
-        if (body != null && readsOnlyPermissions(body)) {
+        if (body != null && copiable(body) && readsOnlyPermissions(body)) {
             // A lambda that reads only permissions becomes the same check on the permission set, wherever it is kept.
             MethodNode copy = copies.computeIfAbsent(body.name + body.desc,
                     key -> permissionCopy(node, body, body.name + COPY_SUFFIX, Opcodes.ACC_PRIVATE));
@@ -143,6 +143,11 @@ public final class LegacyCommandRequirement264Adapter {
         }
         method.instructions.insert(lambda, wrap);
         return 1;
+    }
+
+    // An abstract or native method has no body to copy (Chunky's this::hasPermission); a copy without code fails the class.
+    private static boolean copiable(MethodNode body) {
+        return (body.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) == 0 && body.instructions.size() > 0;
     }
 
     // A predicate class whose own test reads only permissions gets a public copy on the permission set.

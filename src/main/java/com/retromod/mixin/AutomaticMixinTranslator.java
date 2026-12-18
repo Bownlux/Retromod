@@ -85,8 +85,6 @@ public final class AutomaticMixinTranslator {
 
     private static final Set<String> SELECTOR_ONLY_AT_INJECTORS = Set.of(
             INJECT, MODIFY_RETURN, MODIFY_EXPRESSION);
-    private static final Set<String> CALL_MIRRORING_INJECTORS = Set.of(
-            REDIRECT, WRAP_OPERATION);
     private static final Set<String> ZERO_CAPTURE_POINTS = Set.of("HEAD", "TAIL", "RETURN");
 
     private final FuzzyMethodResolver targetMethods;
@@ -247,6 +245,11 @@ public final class AutomaticMixinTranslator {
      * either the handler or its direct selector text changes.
      */
     public byte[] translate(byte[] classBytes, MixinRefmapRepairIndex repairIndex) {
+        return translate(classBytes, repairIndex, null);
+    }
+
+    /** As above, with the check of what a handler this pass wakes would load; null builds one from the host index alone. */
+    byte[] translate(byte[] classBytes, MixinRefmapRepairIndex repairIndex, MixinLinkCheck links) {
         if (!isAvailable() || classBytes == null) return classBytes;
         if (repairIndex == null) repairIndex = MixinRefmapRepairIndex.empty();
 
@@ -275,6 +278,7 @@ public final class AutomaticMixinTranslator {
         }
 
         pending.removeIf(repair -> !bodyMembersResolveOnHost(repair.handler()));
+        declineUnlinkedWakeUps(pending, classNode, links);
         if (!selectorChanged && pending.isEmpty()) return classBytes;
 
         ClassWriter fallbackWriter = new ClassWriter(0);
@@ -466,7 +470,7 @@ public final class AutomaticMixinTranslator {
                     if (repair != null) scan.pending.add(repair);
                     continue;
                 }
-                SelectorDecision decision = atSelectorDecision(handler, injector.desc, selector);
+                SelectorDecision decision = atSelectorDecision(handler, injector.desc, selector, mixinClass);
                 applyDecision(handler, at.values, i + 1, decision, scan);
             }
         }
@@ -600,7 +604,7 @@ public final class AutomaticMixinTranslator {
     }
 
     private SelectorDecision atSelectorDecision(MethodNode handler, String injectorDesc,
-            String selectorText) {
+            String selectorText, String mixinClass) {
         ParsedSelector selector = ParsedSelector.parse(selectorText);
         if (selector == null || selector.owner() == null) return null;
 
@@ -613,11 +617,22 @@ public final class AutomaticMixinTranslator {
         if (SELECTOR_ONLY_AT_INJECTORS.contains(injectorDesc)) {
             return new SelectorDecision(replacement, List.of());
         }
-        if (!CALL_MIRRORING_INJECTORS.contains(injectorDesc)) return null;
+        if (!MixinForwardedArguments.mirrorsCall(injectorDesc)) return null;
 
         List<MixinHandlerResignature.ParamInsert> shifted =
                 callMirroringHandlerInserts(handler, selector, added.inserts());
-        return shifted == null ? null : new SelectorDecision(replacement, shifted);
+        if (shifted == null) return null;
+        // The handler's own calls must pass the new arguments on; a body that hides them keeps the old point, which finds nothing.
+        int receiverOffset = callMirroringReceiverOffset(handler, selector);
+        MixinForwardedArguments.Plan forwarding = MixinForwardedArguments.plan(handler, injectorDesc, selector.owner(),
+                selector.name(), selector.descriptor(), added.descriptor(), receiverOffset, shifted);
+        if (forwarding == null) {
+            LOGGER.debug("Declined automatic Mixin repair for {}.{}{}: its code cannot be shown to hand on the new "
+                    + "arguments of {} (such as an Operation that leaves the handler, or an argument array not built "
+                    + "in place), so its point stays on the old call", mixinClass, handler.name, handler.desc, replacement);
+            return null;
+        }
+        return new SelectorDecision(replacement, shifted, forwarding);
     }
 
     private PendingRepair overwriteRepair(MethodNode method, Set<String> mixinOwners) {
@@ -1100,21 +1115,8 @@ public final class AutomaticMixinTranslator {
             MethodNode handler, ParsedSelector selector,
             List<MixinHandlerResignature.ParamInsert> targetInserts) {
         if (MixinHandlerResignature.hasUnsafeParamAnnotations(handler)) return null;
-        Type[] handlerArgs = safeArgumentTypes(handler.desc);
-        Type[] oldArgs = safeArgumentTypes(selector.descriptor());
-        if (handlerArgs == null || oldArgs == null) return null;
-
-        int receiverOffset;
-        Type ownerType = Type.getObjectType(selector.owner());
-        if (handlerArgs.length >= oldArgs.length + 1
-                && handlerArgs[0].equals(ownerType)
-                && argsMatch(handlerArgs, 1, oldArgs)) {
-            receiverOffset = 1;
-        } else if (handlerArgs.length >= oldArgs.length && argsMatch(handlerArgs, 0, oldArgs)) {
-            receiverOffset = 0;
-        } else {
-            return null;
-        }
+        int receiverOffset = callMirroringReceiverOffset(handler, selector);
+        if (receiverOffset < 0) return null;
 
         List<MixinHandlerResignature.ParamInsert> shifted = new ArrayList<>();
         for (MixinHandlerResignature.ParamInsert insert : targetInserts) {
@@ -1122,6 +1124,20 @@ public final class AutomaticMixinTranslator {
                     insert.paramIndex() + receiverOffset, insert.typeDescriptor()));
         }
         return shifted;
+    }
+
+    /** 1 when the handler takes the call's receiver before its arguments, 0 when it takes only the arguments, or -1. */
+    private static int callMirroringReceiverOffset(MethodNode handler, ParsedSelector selector) {
+        Type[] handlerArgs = safeArgumentTypes(handler.desc);
+        Type[] oldArgs = safeArgumentTypes(selector.descriptor());
+        if (handlerArgs == null || oldArgs == null) return -1;
+        Type ownerType = Type.getObjectType(selector.owner());
+        if (handlerArgs.length >= oldArgs.length + 1
+                && handlerArgs[0].equals(ownerType)
+                && argsMatch(handlerArgs, 1, oldArgs)) {
+            return 1;
+        }
+        return handlerArgs.length >= oldArgs.length && argsMatch(handlerArgs, 0, oldArgs) ? 0 : -1;
     }
 
     private boolean zeroCaptureInjectIsIndependent(
@@ -1232,7 +1248,7 @@ public final class AutomaticMixinTranslator {
             return;
         }
         scan.pending.add(new CoupledRepair(
-                handler, values, valueIndex, decision.replacement(), decision.handlerInserts()));
+                handler, values, valueIndex, decision.replacement(), decision.handlerInserts(), decision.forwarding()));
         if (decision.replacement() != null) scan.selectorRepairs++;
     }
 
@@ -1447,6 +1463,18 @@ public final class AutomaticMixinTranslator {
         return true;
     }
 
+    /** Drops the repairs that would first let a handler's code run when the class would load something the host lacks. */
+    private void declineUnlinkedWakeUps(List<PendingRepair> pending, ClassNode classNode, MixinLinkCheck links) {
+        if (pending.stream().noneMatch(PendingRepair::wakesHandler)) return;
+        // bodyMembersResolveOnHost matches names only, so it misses a member whose descriptor changed, which throws on first run.
+        MixinLinkCheck check = links != null ? links : new MixinLinkCheck(targetMethods, Map.of(), null);
+        String missing = check.firstMissingOnHost(classNode);
+        if (missing == null) return;
+        LOGGER.debug("Declined automatic Mixin repair of the inert handlers in {}: the class would load {}, which the "
+                + "host lacks, so their points stay on the old calls", classNode.name, missing);
+        pending.removeIf(PendingRepair::wakesHandler);
+    }
+
     /**
      * Whether a member the body names is gone from the host.
      *
@@ -1468,14 +1496,25 @@ public final class AutomaticMixinTranslator {
         MethodNode handler();
 
         boolean apply();
+
+        /** Whether the handler found nothing before, so this repair is what first runs its code. */
+        default boolean wakesHandler() {
+            return false;
+        }
     }
 
     private record CoupledRepair(MethodNode handler, List<Object> values, int valueIndex,
-            String replacement, List<MixinHandlerResignature.ParamInsert> inserts)
-            implements PendingRepair {
+            String replacement, List<MixinHandlerResignature.ParamInsert> inserts,
+            MixinForwardedArguments.Plan forwarding) implements PendingRepair {
+        @Override
+        public boolean wakesHandler() {
+            return forwarding != null && forwarding.wakesHandler();
+        }
+
         @Override
         public boolean apply() {
             if (!MixinHandlerResignature.insertRawParams(handler, inserts)) return false;
+            if (forwarding != null) forwarding.apply(handler);
             if (replacement != null) values.set(valueIndex, replacement);
             return true;
         }
@@ -1513,7 +1552,12 @@ public final class AutomaticMixinTranslator {
     }
 
     private record SelectorDecision(String replacement,
-            List<MixinHandlerResignature.ParamInsert> handlerInserts) {}
+            List<MixinHandlerResignature.ParamInsert> handlerInserts,
+            MixinForwardedArguments.Plan forwarding) {
+        SelectorDecision(String replacement, List<MixinHandlerResignature.ParamInsert> handlerInserts) {
+            this(replacement, handlerInserts, null);
+        }
+    }
 
     private record SelectorReplacement(
             List<Object> values, int valueIndex, String replacement) {}

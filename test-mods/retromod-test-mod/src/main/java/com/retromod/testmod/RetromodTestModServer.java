@@ -109,6 +109,12 @@ public class RetromodTestModServer implements ModInitializer {
                 // Registers types from the old mob and living builders, so before the registries freeze.
                 new Test104OldMobBuilder(), new Test105OldContextMapBuilder(), new Test110OldDyeColors(),
                 new Test111OldCommandArguments(),
+                // Deferred: before Retromod handed the argument class back, this class failed verification when it loaded.
+                TestPhases.deferred("an old argument factory's result parses and lists its examples as the argument class",
+                        () -> new com.retromod.testmod.tests.Test191OldArgumentFactoryUse()),
+                // Deferred: on 26.4 the class names oshi 6's SystemInfo, which only Retromod's move to oshi 7 makes load.
+                TestPhases.deferred("oshi 6's new SystemInfo() still reads the operating system and the processor",
+                        () -> new com.retromod.testmod.tests.Test192OldSystemInfo()),
                 // Registers an argument type and a command callback, so before the registries freeze.
                 new Test113OldCommandTree(), new Test174OldDispatcherRuns(),
                 // Registers a block with an old sound group, so before the registries freeze.
@@ -150,7 +156,9 @@ public class RetromodTestModServer implements ModInitializer {
                     // Block tags are bound once the server has loaded its data.
                     new Test151OldMiningLevels(), new Test178OldServerLootManager(server), new Test179OldGallopSoundOverride(server),
                     // The spawn chunk is loaded once the server has started.
-                    new com.retromod.testmod.tests.Test190OldQuartBiomeWrite(server))));
+                    new com.retromod.testmod.tests.Test190OldQuartBiomeWrite(server),
+                    // After Test142 registered its sets, which the listing must take without two equal ones.
+                    new com.retromod.testmod.tests.Test194DistinctBlockSetTypes())));
             // Only GeckoLib 4 has the bone API this case turns; without it the case is left out.
             if (Test92GeckoLibBone.applies()) {
                 ServerLifecycleEvents.SERVER_STARTED.register(server -> TestPhases.run("server-started-geckolib",

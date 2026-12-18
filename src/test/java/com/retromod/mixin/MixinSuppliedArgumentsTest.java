@@ -52,6 +52,12 @@ class MixinSuppliedArgumentsTest {
     private static final String NEW_LEVEL = "(Lnet/minecraft/server/MinecraftServer;Ljava/util/List;Z)V";
     private static final String BLOCK_POS = "Lnet/minecraft/core/BlockPos;";
     private static final String SAMPLER = "Lnet/minecraft/world/level/biome/Climate$Sampler;";
+    // 26.3's tooltip took a flag for the gap after the first line; 26.4 takes how many lines come before the gap.
+    private static final String TOOLTIP_ARGS = "Lnet/minecraft/client/gui/Font;Ljava/util/List;II"
+            + "Lnet/minecraft/client/gui/screens/inventory/tooltip/ClientTooltipPositioner;Lnet/minecraft/resources/Identifier;";
+    private static final String PIPELINE = "Lcom/mojang/blaze3d/pipeline/RenderPipeline;";
+    private static final String CACHE_KEY = "com/mojang/blaze3d/pipeline/PipelineCache$Key";
+    private static final String COMPILED = "Lcom/mojang/renderpearl/api/pipeline/CompiledRenderPipeline;";
 
     @TempDir
     Path dir;
@@ -201,6 +207,14 @@ class MixinSuppliedArgumentsTest {
         gui.visitMethod(Opcodes.ACC_PUBLIC, "extractRenderState", "(" + DELTA + "ZZ)V", null, null).visitEnd();
         ClassWriter extractor = new ClassWriter(0);
         extractor.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, GUI.substring(1, GUI.length() - 1), null, "java/lang/Object", null);
+        extractor.visitMethod(Opcodes.ACC_PUBLIC, "tooltip", "(" + TOOLTIP_ARGS + (host264 ? "I" : "Z") + ")V", null, null).visitEnd();
+        ClassWriter cache = new ClassWriter(0);
+        cache.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "com/mojang/blaze3d/pipeline/PipelineCache", null, "java/lang/Object", null);
+        cache.visitMethod(Opcodes.ACC_PUBLIC, "insert", "(" + (host264 ? "L" + CACHE_KEY + ";" : PIPELINE) + COMPILED + ")V", null, null)
+                .visitEnd();
+        ClassWriter key = new ClassWriter(0);
+        key.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, CACHE_KEY, null, "java/lang/Record", null);
+        key.visitMethod(Opcodes.ACC_PUBLIC, "pipeline", "()" + PIPELINE, null, null).visitEnd();
         if (host264) {
             extractor.visitMethod(Opcodes.ACC_PUBLIC, "mouseX", "()I", null, null).visitEnd();
             extractor.visitMethod(Opcodes.ACC_PUBLIC, "mouseY", "()I", null, null).visitEnd();
@@ -214,7 +228,7 @@ class MixinSuppliedArgumentsTest {
         ClassWriter level = new ClassWriter(0);
         level.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, SERVER_LEVEL, null, "java/lang/Object", null);
         level.visitMethod(Opcodes.ACC_PUBLIC, "<init>", host264 ? NEW_LEVEL : OLD_LEVEL, null, null).visitEnd();
-            for (ClassWriter cw : List.of(hud, minecraft, screen, extractor, gui, biomes, level)) {
+            for (ClassWriter cw : List.of(hud, minecraft, screen, extractor, gui, biomes, level, cache, key)) {
                 byte[] bytes = finish(cw);
                 out.putNextEntry(new JarEntry(new ClassReader(bytes).getClassName() + ".class"));
                 out.write(bytes);
@@ -303,6 +317,71 @@ class MixinSuppliedArgumentsTest {
         int list = ((VarInsnNode) wrap.getNext()).var;
         assertTrue(loads(debug, list), "the handler appends to the forwarding list");
         verify(out);
+    }
+
+    @Test
+    @DisplayName("Iceberg's tooltip handler on 26.4 takes the line count and reads whether any line has a gap after it")
+    void tooltipFlagComesFromTheLineCount() throws Exception {
+        MixinCompatibilityTransformer mixins = new MixinCompatibilityTransformer(transformer(true));
+        ClassWriter cw = mixinWriter(GUI.substring(1, GUI.length() - 1));
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PRIVATE, "mod$tooltip", "(" + TOOLTIP_ARGS + "Z" + CALLBACK + ")V", null, null);
+        inject(mv, "tooltip");
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ILOAD, 7);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+
+        ClassNode out = read(mixins.applyPostRemapRepairs(finish(cw)));
+
+        MethodNode tooltip = method(out, "mod$tooltip");
+        assertEquals("(" + TOOLTIP_ARGS + "I" + CALLBACK + ")V", tooltip.desc, "the handler takes 26.4's line count");
+        AbstractInsnNode first = tooltip.instructions.getFirst();
+        while (first.getOpcode() < 0) first = first.getNext();
+        assertEquals(Opcodes.ILOAD, first.getOpcode());
+        assertEquals(7, ((VarInsnNode) first).var, "the count comes from its own parameter");
+        MethodInsnNode sign = (MethodInsnNode) first.getNext();
+        assertEquals("java/lang/Integer.signum(I)I", sign.owner + "." + sign.name + sign.desc, "a count above zero is the old flag");
+        int flag = ((VarInsnNode) sign.getNext()).var;
+        assertTrue(readsInt(tooltip, flag), "the handler reads the flag from the new local");
+        verify(out);
+    }
+
+    @Test
+    @DisplayName("Polytone's pipeline cache handler on 26.4 takes the cache key and reads its pipeline")
+    void pipelineComesFromTheCacheKey() throws Exception {
+        MixinCompatibilityTransformer mixins = new MixinCompatibilityTransformer(transformer(true));
+        ClassWriter cw = mixinWriter("com/mojang/blaze3d/pipeline/PipelineCache");
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PRIVATE, "poly$recordInserted", "(" + PIPELINE + COMPILED + CALLBACK + ")V",
+                null, null);
+        inject(mv, "insert");
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/Objects", "requireNonNull", "(Ljava/lang/Object;)Ljava/lang/Object;", false);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+
+        ClassNode out = read(mixins.applyPostRemapRepairs(finish(cw)));
+
+        MethodNode insert = method(out, "poly$recordInserted");
+        assertEquals("(L" + CACHE_KEY + ";" + COMPILED + CALLBACK + ")V", insert.desc, "the handler takes 26.4's key");
+        AbstractInsnNode first = insert.instructions.getFirst();
+        while (first.getOpcode() < 0) first = first.getNext();
+        assertEquals(1, ((VarInsnNode) first).var);
+        MethodInsnNode pipeline = (MethodInsnNode) first.getNext();
+        assertEquals(CACHE_KEY + ".pipeline", pipeline.owner + "." + pipeline.name, "the key's pipeline is what 26.3 passed");
+        assertTrue(loads(insert, ((VarInsnNode) pipeline.getNext()).var), "the handler reads the pipeline from the new local");
+        verify(out);
+    }
+
+    private static boolean readsInt(MethodNode method, int slot) {
+        for (AbstractInsnNode insn : method.instructions) {
+            if (insn instanceof VarInsnNode var && var.getOpcode() == Opcodes.ILOAD && var.var == slot) return true;
+        }
+        return false;
     }
 
     @Test
