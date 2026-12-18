@@ -30,9 +30,12 @@ This page keeps the release history readable. The [full technical changelog](htt
 - Fixes a 26.4 crash on the first frame with Bobby, and keeps more 26.3 mixins applying on 26.4, including tooltip hooks and command hooks on `Commands.performCommand`.
 - Fixes 26.4 load failures where Java rejected a translated class, in command arguments, world generation and system information code, which stopped Carpet's worlds from loading.
 - Fixes Polytone's block set reload, Biomes O' Plenty's blocks and Jade's data reloading on 26.4, and a REI settings screen on 26.1 and newer.
+- Restores the command event hooks of Balm, CraterLib and Architectury and the `/locate` hooks of Repurposed Structures, Moogs Structure Lib and YUNG's structure mods on 26.4.
+- Keeps more 26.3 hooks working on 26.4, including Flashback's chunk rendering hook and the NeoForge tooltip hooks of GlitchCore and Iceberg, and fits old Yarn mods' call-wrapping mixins to calls that gained parameters.
+- Fixes Polytone block set names and old oshi platform checks on 26.4, and keeps vanilla clouds hidden under Better Clouds' clouds there.
 - Adds `batch --game-registration` to compare the game's translation with the CLI's.
 
-Mods that build 26.3's GL samplers or patch the old login handshake still need an update for 26.4. Old cloud rendering hooks, such as Better Clouds', stay inactive on 26.4. Dye colors an old mod changes are not drawn by 26.4's own renderers. Mixins whose target 26.4 removed outright, such as old container slot hooks, stay inactive. Rendering engines stay on the list of mods that cannot be translated.
+Mods that build 26.3's GL samplers or patch the old login handshake still need an update for 26.4. Dye colors an old mod changes are not drawn by 26.4's own renderers. Mixins whose target 26.4 removed outright, such as old container slot hooks, stay inactive. Rendering engines stay on the list of mods that cannot be translated.
 
 ### Snapshot 7, December 9, 2026
 
