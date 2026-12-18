@@ -13,11 +13,12 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** A 26.3 mod that reads system details through oshi 6's SystemInfo reads them through 26.4's oshi 7 provider. */
+/** A 26.3 mod that reads system details or the platform through oshi 6 reads them through 26.4's oshi 7. */
 class LegacyHostLibraries264Test {
 
     private final String savedTarget = RetromodVersion.TARGET_MC_VERSION;
@@ -49,12 +50,44 @@ class LegacyHostLibraries264Test {
         assertEquals("ffm hardware on ffm os", run.call("mod/SysInfo", "describe"));
     }
 
+    @Test
+    @DisplayName("c2me's switch on SystemInfo.getCurrentPlatform() reads oshi 7's PlatformEnum")
+    void currentPlatformReadsTheMovedEnum(@TempDir Path dir) throws Throwable {
+        Map<String, byte[]> host = BridgeHarness.compile(dir.resolve("new"), oshi(true));
+        Map<String, byte[]> old = BridgeHarness.compile(dir.resolve("old"), oshi(false));
+        Map<String, byte[]> mod = BridgeHarness.transform("26.4", Mc26_3To26_4CoreMoves::register, BridgeHarness.only(old, "mod/"));
+        BridgeHarness.Run run = new BridgeHarness.Run(host, mod);
+        // oshi 7 lists DRAGONFLYBSD before UNKNOWN and the stand-in reorders the rest, so a stale ordinal would show.
+        assertEquals("linux:Linux", run.call("mod/Platform", "describe"));
+        assertEquals(List.of("oshi/util/PlatformEnum.getCurrentPlatform()Loshi/util/PlatformEnum;"),
+                BridgeHarness.calls(mod.get("mod/Platform"), "describe").stream().filter(c -> c.startsWith("oshi/")
+                        && c.contains("getCurrentPlatform")).distinct().toList(), "the static call moves to the enum");
+    }
+
+    @Test
+    @DisplayName("The 26.2 to 26.3 step leaves oshi 6's PlatformEnum alone")
+    void olderStepKeepsThePlatformEnum(@TempDir Path dir) throws Throwable {
+        Map<String, byte[]> old = BridgeHarness.compile(dir.resolve("old"), oshi(false));
+        Map<String, byte[]> mod = BridgeHarness.transform("26.3", Mc26_2To26_3CoreMoves::register, BridgeHarness.only(old, "mod/"));
+        BridgeHarness.Run run = new BridgeHarness.Run(BridgeHarness.only(old, "oshi/"), mod);
+        assertEquals("linux:Linux", run.call("mod/Platform", "describe"));
+    }
+
     // oshi 6 as 26.3 shipped it, or oshi 7 as 26.4 does, where a factory picks a provider.
     private static Map<String, String> oshi(boolean is264) {
         Map<String, String> sources = new HashMap<>();
         put(sources, "oshi/hardware/HardwareAbstractionLayer", "public interface HardwareAbstractionLayer { String name(); }");
         put(sources, "oshi/software/os/OperatingSystem", "public interface OperatingSystem { String name(); }");
         if (is264) {
+            put(sources, "oshi/util/PlatformEnum", """
+                    public enum PlatformEnum {
+                        WINDOWS("Windows"), MACOS("macOS"), DRAGONFLYBSD("DragonFly BSD"), LINUX("Linux"), UNKNOWN("Unknown");
+                        private final String name;
+                        PlatformEnum(String name) { this.name = name; }
+                        public String getName() { return name; }
+                        public static PlatformEnum getCurrentPlatform() { return LINUX; }
+                    }
+                    """);
             put(sources, "oshi/spi/SystemInfoProvider", """
                     public interface SystemInfoProvider {
                         oshi.software.os.OperatingSystem getOperatingSystem();
@@ -72,10 +105,33 @@ class LegacyHostLibraries264Test {
                     }
                     """);
         } else {
+            put(sources, "oshi/PlatformEnum", """
+                    public enum PlatformEnum {
+                        MACOS("macOS"), LINUX("Linux"), WINDOWS("Windows"), UNKNOWN("Unknown");
+                        private final String name;
+                        PlatformEnum(String name) { this.name = name; }
+                        public String getName() { return name; }
+                    }
+                    """);
             put(sources, "oshi/SystemInfo", """
                     public class SystemInfo {
+                        public static oshi.PlatformEnum getCurrentPlatform() { return oshi.PlatformEnum.LINUX; }
                         public oshi.software.os.OperatingSystem getOperatingSystem() { return () -> "os"; }
                         public oshi.hardware.HardwareAbstractionLayer getHardware() { return () -> "hardware"; }
+                    }
+                    """);
+            // The mod switches on the current platform, as c2me's thread priority presets do.
+            put(sources, "mod/Platform", """
+                    public class Platform {
+                        public static String describe() {
+                            String family = switch (oshi.SystemInfo.getCurrentPlatform()) {
+                                case LINUX -> "linux";
+                                case WINDOWS -> "windows";
+                                case MACOS -> "macos";
+                                default -> "other";
+                            };
+                            return family + ":" + oshi.SystemInfo.getCurrentPlatform().getName();
+                        }
                     }
                     """);
             // The shape ResourcefulLib's OperatingSystem has: a SystemInfo kept in a field and read twice.

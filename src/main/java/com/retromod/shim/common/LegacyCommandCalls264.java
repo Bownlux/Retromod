@@ -27,6 +27,8 @@ public final class LegacyCommandCalls264 {
     // The suggestion bodies, apart so that only a mod that names them makes the game load 26.4's suggestion classes.
     static final String SUGGESTIONS = "com/retromod/generated/LegacySuggestions264";
     static final String DISPATCHER_HELPER = RebuiltApiClasses.ROOT + "minecraft/commands/LegacyCommandDispatcher264";
+    // The old parse results a rebuilt hook on 26.4's static performCommand hands the mod (MixinCommandHooks264).
+    public static final String PARSE_RESULTS_HELPER = RebuiltApiClasses.ROOT + "minecraft/commands/LegacyCommandParseResults264";
     private static final String ARGS = "net/minecraft/commands/arguments/";
     private static final String CONTEXT = "Lnet/minecraft/commands/CommandBuildContext;";
     private static final String ARGUMENT_TYPE = "Lcom/mojang/brigadier/arguments/ArgumentType;";
@@ -93,6 +95,7 @@ public final class LegacyCommandCalls264 {
         LegacyRetypedValues264.register(t);
         // The server keeps its command tree only in its parse box now.
         RebuiltApiClasses.registerTree(t, DISPATCHER_HELPER);
+        RebuiltApiClasses.registerTree(t, PARSE_RESULTS_HELPER);
         t.registerMethodRedirect("net/minecraft/commands/Commands", "getDispatcher", "()Lcom/mojang/brigadier/CommandDispatcher;",
                 DISPATCHER_HELPER, "getDispatcher", "(Ljava/lang/Object;)Lcom/mojang/brigadier/CommandDispatcher;", true);
         // A game rule's argument is a 26.4 context-free argument, not a brigadier type.

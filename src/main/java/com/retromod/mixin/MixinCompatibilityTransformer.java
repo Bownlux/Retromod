@@ -377,12 +377,16 @@ public final class MixinCompatibilityTransformer {
         // 26.4 registers the vanilla commands in a static callback; an old hook on the Commands constructor moves there,
         // before the next pass could fit it to the new constructor, which has no dispatcher to read.
         bridged = MixinCommandsRetarget.apply(bridged, host, links);
+        // 26.4 replaced performCommand, finishParsing and locateStructure; an old hook on one is rebuilt on the new shape.
+        bridged = MixinCommandHooks264.apply(bridged, host, links, transformer.getSyntheticClasses()::containsKey);
         // Before the drift repair, which would remove a sugar handler whose target dropped a parameter it reads.
         bridged = MixinSuppliedArguments.apply(bridged, host, links);
         // 26.4's GUI draws take a GuiPipeline; a point on the old draw follows it.
         bridged = MixinGuiPipelineCalls.apply(bridged, host, links);
         // A point on a game call 26.4 replaced with a JDK call of the same shape (Mth.clamp) follows the call.
         bridged = MixinMovedCallPoints.apply(bridged, host, links);
+        // 26.4 draws the transparency stages' clouds once in a cloud pass; a condition on 26.3's per-stage draw moves there.
+        bridged = MixinCloudPassRetarget.apply(bridged, host, links);
         // The jar's own classes let a repair check what the mixin's code would load with it.
         bridged = new MixinHostDriftRepair(transformer.getFuzzyResolver(),
                 transformer.getMethodRedirects(), transformer.getClassRedirectsForCurrentMod(),

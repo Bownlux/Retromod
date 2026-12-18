@@ -40,6 +40,7 @@ public final class LegacyBlockSetTypes {
     private static final Map<Built, Origin> BUILT = new HashMap<>();
     private static final ReferenceQueue<BlockSetType> CLEARED = new ReferenceQueue<>();
     private static final Codec<BlockSetType> CODEC = Codec.stringResolver(LegacyBlockSetTypes::name, LegacyBlockSetTypes::byName);
+    private static final String MINECRAFT_NAMESPACE = "minecraft:";
 
     private LegacyBlockSetTypes() {}
 
@@ -142,6 +143,15 @@ public final class LegacyBlockSetTypes {
     }
 
     private static BlockSetType byName(String name) {
+        BlockSetType type = byExactName(name);
+        if (type != null || !name.startsWith(MINECRAFT_NAMESPACE)) return type;
+        // Polytone keys every listed set by Identifier.parse(name()), so on 26.3 "minecraft:warped" found the warped set
+        // through its own registry. On 26.4 values() lists equal sets once, and Polytone falls back to this codec for
+        // the rest, so the namespaced spelling of a 26.3 name has to resolve here.
+        return byExactName(name.substring(MINECRAFT_NAMESPACE.length()));
+    }
+
+    private static BlockSetType byExactName(String name) {
         BlockSetType registered = REGISTERED.get(name);
         if (registered != null) return registered;
         return MERGED_WOODS.contains(name) ? BlockSetType.DEFAULT_WOOD : VANILLA.get(name);

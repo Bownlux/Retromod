@@ -30,6 +30,7 @@ import java.util.function.IntPredicate;
 public final class MixinSuppliedArguments {
 
     private static final String INJECT = "Lorg/spongepowered/asm/mixin/injection/Inject;";
+    private static final String MODIFY_VARIABLE = "Lorg/spongepowered/asm/mixin/injection/ModifyVariable;";
     private static final String WRAP_WITH_CONDITION = "Lcom/llamalad7/mixinextras/injector/WrapWithCondition;";
     private static final String WRAP_WITH_CONDITION_V2 = "Lcom/llamalad7/mixinextras/injector/v2/WrapWithCondition;";
     private static final String CALLBACK = "org/spongepowered/asm/mixin/injection/callback/CallbackInfo";
@@ -141,6 +142,8 @@ public final class MixinSuppliedArguments {
 
     /** Retypes one handler when its target dropped only suppliable parameters and nothing else about the layout changed. */
     static boolean retype(MethodNode handler, String target, FuzzyMethodResolver host) {
+        AnnotationNode modify = annotation(handler, MODIFY_VARIABLE);
+        if (modify != null) return retypeModifyVariable(handler, modify, target, host);
         AnnotationNode inject = annotation(handler, INJECT);
         if (inject == null || value(inject, "locals") != null) return false;
         FuzzyMethodResolver.MethodInfo live = soleLive(inject, target, host);
@@ -156,6 +159,44 @@ public final class MixinSuppliedArguments {
         // The selector names the live method exactly, so Mixin picks it and nothing else.
         put(inject, "method", new ArrayList<>(List.of(live.name() + live.descriptor())));
         return true;
+    }
+
+    /** Retypes a {@code @ModifyVariable} handler the same way, as hooks on NeoForge's tooltip overload need. */
+    private static boolean retypeModifyVariable(MethodNode handler, AnnotationNode modify, String target, FuzzyMethodResolver host) {
+        FuzzyMethodResolver.MethodInfo live = soleLive(modify, target, host);
+        if (live == null || live.name().equals("<init>") || (live.access() & Opcodes.ACC_STATIC) != (handler.access & Opcodes.ACC_STATIC)
+                || MixinHandlerResignature.hasUnsafeParamAnnotations(handler)) {
+            return false;
+        }
+        // The handler takes the variable, then optionally every target argument, converted or filled as an @Inject's are.
+        Type[] args = Type.getArgumentTypes(handler.desc);
+        if (args.length == 0 || !Type.getReturnType(handler.desc).equals(args[0])) return false;
+        String selector = (String) ((List<?>) value(modify, "method")).get(0);
+        int paren = selector.indexOf('(');
+        if (paren < 0) return false;
+        String oldDesc = selector.substring(paren);
+        // Only a retype an ADAPTS entry lists keeps the target's meaning, even when the handler captures no argument.
+        if (!onlyAdapted(target, live.name(), oldDesc, live.descriptor())) return false;
+        // Mixin picks the variable by its type among the target's, so a retype that touches that type could pick another one.
+        if (retypes(Type.getArgumentTypes(oldDesc), Type.getArgumentTypes(live.descriptor()), args[0])) return false;
+        if (args.length > 1) {
+            int[] argSlots = slots(args, (handler.access & Opcodes.ACC_STATIC) != 0 ? 0 : 1);
+            Map<Integer, Drop> dropped = drops(args, 1, args.length, Type.getArgumentTypes(live.descriptor()), target, live.name(),
+                    host, i -> readsSlot(handler, argSlots[i]));
+            if (dropped == null) return false;
+            applyDrops(handler, dropped);
+        }
+        put(modify, "method", new ArrayList<>(List.of(live.name() + live.descriptor())));
+        return true;
+    }
+
+    /** Whether the old and live argument lists differ at a parameter whose old or new type is {@code type}. */
+    private static boolean retypes(Type[] oldArgs, Type[] liveArgs, Type type) {
+        if (oldArgs.length != liveArgs.length) return true;
+        for (int i = 0; i < oldArgs.length; i++) {
+            if (!oldArgs[i].equals(liveArgs[i]) && (oldArgs[i].equals(type) || liveArgs[i].equals(type))) return true;
+        }
+        return false;
     }
 
     /** Follows an {@code @Inject} or {@code @WrapWithCondition} point on a call whose host method lost suppliable parameters. */
@@ -351,14 +392,42 @@ public final class MixinSuppliedArguments {
         String name = paren < 0 ? selector : selector.substring(0, paren);
         if (name.equals("<init>") || name.equals("<init>*")) return soleConstructor(inject, target, paren < 0 ? null : selector.substring(paren), host);
         if (name.isEmpty() || name.contains(";") || name.contains("*") || name.startsWith("<")) return null;
-        if (paren >= 0 && host.hasMethod(target, name, selector.substring(paren))) return null;
+        String desc = paren < 0 ? null : selector.substring(paren);
+        // NeoForge patches overloads into vanilla classes, which an index of the vanilla jar alone lacks.
+        if (desc != null && MixinLoaderPatchedMembers.hasMethod(host, target, name, desc)) return null;
+        // A listed patch answers only a selector that names its descriptor.
+        List<FuzzyMethodResolver.MethodInfo> declared = desc == null ? host.getDeclaredMethods(target)
+                : MixinLoaderPatchedMembers.declaredMethods(host, target);
+        List<FuzzyMethodResolver.MethodInfo> named = new ArrayList<>();
+        for (FuzzyMethodResolver.MethodInfo method : declared) {
+            // The game's index of the patched client shows the listed patches too; a bare name skips them, as offline.
+            if (desc == null && MixinLoaderPatchedMembers.isListed(target, method.name(), method.descriptor())) continue;
+            if (method.name().equals(name)) named.add(method);
+        }
+        if (named.size() == 1) return named.get(0);
+        if (desc == null) return null;
+        // Among overloads, it is the one whose arguments are the selector's with only the listed retypes.
         FuzzyMethodResolver.MethodInfo only = null;
-        for (FuzzyMethodResolver.MethodInfo method : host.getDeclaredMethods(target)) {
-            if (!method.name().equals(name)) continue;
+        for (FuzzyMethodResolver.MethodInfo method : named) {
+            if (!onlyAdapted(target, name, desc, method.descriptor())) continue;
             if (only != null) return null;
             only = method;
         }
         return only;
+    }
+
+    /** Whether {@code liveDesc} is {@code oldDesc} with at least one argument retyped by an {@link #ADAPTS} entry and nothing else. */
+    private static boolean onlyAdapted(String owner, String method, String oldDesc, String liveDesc) {
+        Type[] oldArgs = Type.getArgumentTypes(oldDesc);
+        Type[] liveArgs = Type.getArgumentTypes(liveDesc);
+        if (oldArgs.length != liveArgs.length || !Type.getReturnType(oldDesc).equals(Type.getReturnType(liveDesc))) return false;
+        boolean adapted = false;
+        for (int i = 0; i < oldArgs.length; i++) {
+            if (oldArgs[i].equals(liveArgs[i])) continue;
+            if (adaptOf(owner, method, oldArgs[i], liveArgs[i]) == null) return false;
+            adapted = true;
+        }
+        return adapted;
     }
 
     /** The target's one constructor for a hook where it ends, as Alternate Current's world folder hook; null otherwise. */

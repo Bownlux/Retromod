@@ -26,10 +26,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -143,6 +145,42 @@ class HostCode264R1RuntimeTest {
         assertEquals("biomesoplenty:fir", mod.call(SET_HELPER, "name", fir));
         assertSame(game.constant(SET_TYPE, "WARPED"), game.decoded(mod.call(SET_HELPER, "codec"), "warped"));
         assertSame(fir, game.decoded(mod.call(SET_HELPER, "codec"), "biomesoplenty:fir"));
+    }
+
+    @Test
+    void polytoneFindsEvery26_3NameThroughItsRegistryOrTheCodec() throws Throwable {
+        Loader game = game();
+        Loader mod = modCopy(game);
+        Object fir = mod.call(SET_HELPER, "register", mod.call(SET_HELPER, "create", "fir"));
+        // Polytone files each listed set under Identifier.parse(name()), refusing a second equal value, and decodes a
+        // name its registry lacks through BlockSetType.CODEC (its "vanilla" alternative).
+        Map<String, Object> registry = new HashMap<>();
+        for (Object set : mod.values(SET_HELPER)) {
+            assertFalse(registry.containsValue(set), "a two-way map refuses a second equal set");
+            registry.put(namespaced((String) mod.call(SET_HELPER, "name", set)), set);
+        }
+        Object codec = mod.call(SET_HELPER, "codec");
+        Map<String, Object> expected = new HashMap<>();
+        for (String name : List.of("iron", "copper", "gold", "stone", "polished_blackstone", "oak", "cherry", "crimson", "warped",
+                "bamboo")) {
+            expected.put(name, game.constant(SET_TYPE, name.equals("oak") ? "DEFAULT_WOOD" : name.toUpperCase(Locale.ROOT)));
+        }
+        for (String wood : List.of("spruce", "birch", "acacia", "jungle", "dark_oak", "pale_oak", "poplar", "mangrove")) {
+            expected.put(wood, game.constant(SET_TYPE, "DEFAULT_WOOD"));
+        }
+        expected.put("fir", fir);
+        for (Map.Entry<String, Object> entry : expected.entrySet()) {
+            // A pack may write a name either way: 26.3's registry keys parsed both to the same identifier.
+            for (String spelling : List.of(entry.getKey(), "minecraft:" + entry.getKey())) {
+                Object found = registry.get(namespaced(spelling));
+                if (found == null) found = game.decoded(codec, spelling);
+                assertEquals(entry.getValue(), found, spelling + " finds its 26.3 set");
+            }
+        }
+        assertSame(game.constant(SET_TYPE, "POLISHED_BLACKSTONE"), game.decoded(codec, "minecraft:polished_blackstone"));
+        assertSame(fir, game.decoded(codec, "minecraft:fir"), "a set registered without a namespace reads back with one");
+        assertTrue(game.decodeError(codec, "other:warped").contains("other:warped"), "only the minecraft namespace is implied");
+        assertEquals("warped", game.encoded(codec, game.constant(SET_TYPE, "WARPED")), "names are written as 26.3 wrote them");
     }
 
     @Test
@@ -281,6 +319,11 @@ class HostCode264R1RuntimeTest {
         List<String> names = new ArrayList<>();
         for (Object set : sets) names.add((String) mod.call(SET_HELPER, "name", set));
         return names;
+    }
+
+    // Identifier.parse's reading of a name: a name without a namespace is in minecraft's.
+    private static String namespaced(String name) {
+        return name.contains(":") ? name : "minecraft:" + name;
     }
 
     private static List<String> woodNames(List<?> woods) throws Exception {

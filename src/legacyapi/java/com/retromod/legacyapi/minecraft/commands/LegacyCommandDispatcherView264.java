@@ -9,16 +9,12 @@ import com.mojang.brigadier.ParseResults;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.tree.RootCommandNode;
-import java.lang.reflect.Field;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.ParseBox;
 
 /** The old dispatcher over 26.4's command tree: parsing and running with a command source go through 26.4's parse box. */
 public final class LegacyCommandDispatcherView264 extends CommandDispatcher<Object> {
-
-    // ParseBox.Result.parseResults, found once: 26.4 has no getter for it.
-    private static volatile Field resultsField;
 
     private final ParseBox parseBox;
 
@@ -57,18 +53,7 @@ public final class LegacyCommandDispatcherView264 extends CommandDispatcher<Obje
 
     /** The brigadier results inside 26.4's parse result. */
     static ParseResults<?> resultsOf(ParseBox.Result result) {
-        try {
-            Field field = resultsField;
-            if (field == null) {
-                field = ParseBox.Result.class.getDeclaredField("parseResults");
-                field.setAccessible(true);
-                resultsField = field;
-            }
-            return (ParseResults<?>) field.get(result);
-        } catch (ReflectiveOperationException | RuntimeException e) {
-            throw new IllegalStateException("A mod built for 26.3 parsed a command through the old dispatcher, and Retromod "
-                    + "could not read 26.4's parse result. Report this with the mod and the log.", e);
-        }
+        return LegacyCommandParseResults264.parseOf(result);
     }
 
     /** {@code commands.getDispatcher()} as a view of the tree in {@code parseBox}. */

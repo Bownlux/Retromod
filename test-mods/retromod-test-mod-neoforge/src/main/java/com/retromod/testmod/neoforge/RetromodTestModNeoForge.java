@@ -176,6 +176,9 @@ public class RetromodTestModNeoForge {
                 serverResult(() -> LevelHeightCase.run(level)));
         LOG.info("{} #443 shadows of isAboveGround() and float getGravity() apply where the host changed them: {}", PREFIX,
                 serverResult(() -> GrownShadowCase.run(level)));
+        // A lambda, so the case class loads inside serverResult: on 26.4 it names oshi 6's PlatformEnum.
+        LOG.info("{} oshi 6's SystemInfo.getCurrentPlatform() names the platform the server runs on: {}", PREFIX,
+                serverResult(() -> OshiCurrentPlatformCase.run()));
         LOG.info("{} a 1.21.1 CommandBuildContext of the mod's own builds an item argument and keeps only its items: {}",
                 PREFIX, serverResult(() -> CommandContextCase.run(event.getServer())));
         LOG.info("{} Registry.getTags() streams (tag key, named set) pairs to a mod built before 1.21.2 (server started): {}",
