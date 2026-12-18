@@ -270,6 +270,14 @@ public class RetromodForge {
     static void registerTransformRedirects(RetromodTransformer transformer) {
         loadForgeShims(transformer);
 
+        // What the entry point adds after its shims reaches every mod, as the CLI registers it for each mod.
+        try (var everyMod = transformer.registeringForEveryMod()) {
+            registerEveryModPasses(transformer);
+        }
+    }
+
+    /** What the Forge entry point registers after its version shims, which reaches every mod. */
+    private static void registerEveryModPasses(RetromodTransformer transformer) {
         // NeoForge transfer polyfills target a different runtime and must stay disabled here.
         try {
             com.retromod.polyfill.PolyfillRegistry polyfillRegistry =

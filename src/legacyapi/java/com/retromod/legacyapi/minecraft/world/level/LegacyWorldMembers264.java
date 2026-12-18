@@ -100,10 +100,15 @@ public final class LegacyWorldMembers264 {
     }
 
     /** {@code BuiltInRegistries.LOADERS}: each built-in registry's id, in registration order, with a supplier of that registry. */
+    @SuppressWarnings("unchecked")
     public static Map<Identifier, Supplier<?>> registryLoaders() {
         Map<Identifier, Supplier<?>> loaders = new LinkedHashMap<>();
-        for (Identifier id : BuiltInRegistries.REGISTRY.keySet()) {
-            loaders.put(id, () -> BuiltInRegistries.REGISTRY.getValue(id));
+        // The registry itself iterates in registration order. Its keySet is a hash set, which put blocks before fluids
+        // for mods that register per registry in this order (GlitchCore, so Biomes O' Plenty built blocks on null fluids).
+        net.minecraft.core.Registry<net.minecraft.core.Registry<?>> all =
+                (net.minecraft.core.Registry<net.minecraft.core.Registry<?>>) (Object) BuiltInRegistries.REGISTRY;
+        for (net.minecraft.core.Registry<?> registry : all) {
+            loaders.put(all.getKey(registry), () -> registry);
         }
         return loaders;
     }

@@ -83,7 +83,7 @@ final class CompiledHelpers {
             if (!synthetics.keySet().containsAll(reach.blocked())) continue;
             // The helpers it calls go too, since the embedder relocates only classes it holds.
             for (String member : reach.helpers()) {
-                if (!synthetics.containsKey(member)) helpers.put(member, classBytes(member));
+                if (synthetics.get(member) == null) helpers.put(member, classBytes(member));
             }
             work.addAll(reach.blocked());
         }

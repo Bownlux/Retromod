@@ -293,6 +293,14 @@ public class RetromodNeoForge {
         // NeoForge shims, including Forge migration shims.
         loadNeoForgeShims(transformer);
 
+        // What the entry point adds after its shims reaches every mod, as the CLI registers it for each mod.
+        try (var everyMod = transformer.registeringForEveryMod()) {
+            registerEveryModPasses(transformer);
+        }
+    }
+
+    /** What the NeoForge entry point registers after its version shims, which reaches every mod. */
+    static void registerEveryModPasses(RetromodTransformer transformer) {
         // Forge SRG -> Mojang member names. NeoForge 1.20.2 and newer run Mojang names, but a
         // Forge SRG-baked mod (Jade, JEI Forge) migrated onto NeoForge carries SRG names with it
         // and crashes without this mapping.

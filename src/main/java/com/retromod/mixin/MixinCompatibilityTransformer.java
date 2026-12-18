@@ -39,11 +39,12 @@ public final class MixinCompatibilityTransformer {
     
     private final RetromodTransformer transformer;
 
-    // Old target reference to new target reference.
-    private final Map<String, String> methodTargetRedirects = new HashMap<>();
+    /** The selector tables built from the method redirects one mod takes, and the view they were built for. */
+    private record SelectorTables(Object view, Map<String, String> methodTargetRedirects,
+            Map<String, Map<String, String>> ownerScopedRenames) {}
 
-    // Same-owner Mojang renames used when a bare mixin selector omits its owner.
-    private final Map<String, Map<String, String>> ownerScopedRenames = new HashMap<>();
+    // Rebuilt when the transformer's view changes: one instance can serve several mods, each with its own chain.
+    private volatile SelectorTables tables;
 
     // Fabric transforms mixin classes in parallel, so this per-class scratch state cannot be shared.
     private final ThreadLocal<Set<String>> currentTargetOwners =
@@ -51,14 +52,29 @@ public final class MixinCompatibilityTransformer {
 
     public MixinCompatibilityTransformer(RetromodTransformer transformer) {
         this.transformer = transformer;
-        buildMixinRedirects();
+        tables = buildMixinRedirects(transformer.registrationView());
     }
-    
+
+    /** The selector tables for the mod being transformed now. */
+    private SelectorTables tables() {
+        Object view = transformer.registrationView();
+        SelectorTables current = tables;
+        if (current.view() != view) {
+            current = buildMixinRedirects(view);
+            tables = current;
+        }
+        return current;
+    }
+
     // Convert bytecode redirects into the string format used by Mixin.
-    private void buildMixinRedirects() {
-        for (var entry : transformer.getMethodRedirects().entrySet()) {
-            var key = entry.getKey();
-            var target = entry.getValue();
+    private SelectorTables buildMixinRedirects(Object view) {
+        Map<String, String> methodTargetRedirects = new HashMap<>();
+        Map<String, Map<String, String>> ownerScopedRenames = new HashMap<>();
+        Map<RetromodTransformer.MethodKey, RetromodTransformer.MethodTarget> redirects = transformer.getMethodRedirects();
+        for (var key : redirects.keySet()) {
+            // The redirect the current mod's own chain registered, or none.
+            var target = redirects.get(key);
+            if (target == null) continue;
             // A redirect into one of Retromod's static adapters rewrites the mod's call sites.
             // Minecraft code never calls the adapter and the target class has no member by its
             // name, so a selector or @Shadow renamed after it could never resolve. A class that
@@ -95,6 +111,7 @@ public final class MixinCompatibilityTransformer {
         }
 
         LOGGER.debug("Prepared {} Mixin target redirects", methodTargetRedirects.size());
+        return new SelectorTables(view, methodTargetRedirects, ownerScopedRenames);
     }
 
     /** A globally-unique obfuscated name ({@code method_XXXX} / SRG {@code m_NNNNN_}), safe as an owner-agnostic redirect key. */
@@ -1676,7 +1693,7 @@ public final class MixinCompatibilityTransformer {
      * - "Lowner;methodName(Largs;)Lreturn;" (full reference)
      */
     private String redirectMethodTarget(String target) {
-        String direct = methodTargetRedirects.get(target);
+        String direct = tables().methodTargetRedirects().get(target);
         if (direct != null) {
             return remapDescriptorClasses(direct);
         }
@@ -1835,7 +1852,7 @@ public final class MixinCompatibilityTransformer {
             return Optional.empty();
         }
         String owner = targetOwners.iterator().next();
-        Map<String, String> renames = ownerScopedRenames.get(owner);
+        Map<String, String> renames = tables().ownerScopedRenames().get(owner);
         String renamed = renames == null ? null : renames.get(name);
         if (AMBIGUOUS_RENAME.equals(renamed)) {
             return Optional.empty();
@@ -1857,7 +1874,7 @@ public final class MixinCompatibilityTransformer {
      * Remap a method name using shim redirects first, then intermediary→Mojang mappings.
      */
     private String remapMethodName(String methodName, String descriptor) {
-        String redirected = methodTargetRedirects.get(methodName);
+        String redirected = tables().methodTargetRedirects().get(methodName);
         if (redirected != null) return redirected;
 
         // The descriptor picks an id's old name where its current member changed shape.

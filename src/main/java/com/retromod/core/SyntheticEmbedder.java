@@ -4,6 +4,7 @@
  */
 package com.retromod.core;
 
+import com.retromod.shim.common.embedded.LegacyBlockProperties;
 import com.retromod.shim.common.embedded.LegacyEnchantmentRegistry;
 import com.retromod.shim.common.embedded.LegacyLog;
 import com.retromod.shim.common.embedded.LegacyPublicMethods;
@@ -53,7 +54,9 @@ public final class SyntheticEmbedder {
             LegacyLog.class.getName().replace('.', '/'), LegacyLog.class,
             LegacyPublicMethods.class.getName().replace('.', '/'), LegacyPublicMethods.class,
             // The loaded world's registries, which rebuilt and generated classes read through its view.
-            LegacyEnchantmentRegistry.class.getName().replace('.', '/'), LegacyEnchantmentRegistry.class);
+            LegacyEnchantmentRegistry.class.getName().replace('.', '/'), LegacyEnchantmentRegistry.class,
+            // The map color guard the registry id bridges' block factories call, which older steps registered.
+            LegacyBlockProperties.class.getName().replace('.', '/'), LegacyBlockProperties.class);
     private static final String RETROMOD_ROOT = "com/retromod/";
     /**
      * Retromod's own packages under com/retromod: its sources, the classes it generates, and the
@@ -150,11 +153,14 @@ public final class SyntheticEmbedder {
         // a newer mod by the class pass on purpose, so this pass must not put it back. Nor may it
         // move a class the jar defines, which the class pass kept.
         Map<String, String> movesTaken = new HashMap<>();
-        for (Map.Entry<String, String> move : transformer.getClassRedirects().entrySet()) {
+        Map<String, String> moves = transformer.getClassRedirects();
+        for (String moved : moves.keySet()) {
             // The class pass already applied the Minecraft rename table, except to a mixin it keeps inert.
-            if (transformer.isMojangClassRename(move.getKey())) continue;
-            if (!transformer.classRedirectForJar(move.getKey(), ownClassNames::contains).equals(move.getKey())) {
-                movesTaken.put(move.getKey(), move.getValue());
+            if (transformer.isMojangClassRename(moved)) continue;
+            if (!transformer.classRedirectForJar(moved, ownClassNames::contains).equals(moved)) {
+                // The move as the current mod's own chain registered it, not the last step's.
+                String target = moves.get(moved);
+                if (target != null) movesTaken.put(moved, target);
             }
         }
         return withClassMoves(relocation, movesTaken);
@@ -332,9 +338,10 @@ public final class SyntheticEmbedder {
                 // The embedded copy takes every class move to its end (syntheticRemapping), so a
                 // name that ends at a stand-in needs that stand-in too. LegacyLootTypes builds
                 // LootItemFunctionType, which 26.1 and newer redirect to Retromod's stand-in.
-                String moved = synthetics.containsKey(dep) || classMoves == null
+                // Any registered synthetic counts, as get answers: the game also holds those an older step registered.
+                String moved = synthetics.get(dep) != null || classMoves == null
                         ? dep : lastMove(classMoves, dep);
-                if (synthetics.containsKey(moved) && referenced.add(moved)) work.add(moved);
+                if (synthetics.get(moved) != null && referenced.add(moved)) work.add(moved);
             }
         }
     }

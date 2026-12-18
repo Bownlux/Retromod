@@ -84,6 +84,8 @@ class NeoForge263SourceVersionTest {
     void listedAndOlderVersionsKeepTheirOwnResolution() {
         assertEquals("26.3", ShimRegistry.resolveVersion("26.3.5"));
         assertEquals("26.3", ShimRegistry.resolveVersion("26.3.1"));
+        assertEquals("26.3", ShimRegistry.resolveVersion("26.3.0.37"), "a NeoForge build read as the Minecraft version");
+        assertEquals("26.3", ShimRegistry.resolveVersion("26.3.0.37-beta"), "the same build as its range writes it");
         assertEquals("26.4", ShimRegistry.resolveVersion("26.4"));
         assertEquals("1.20.7", ShimRegistry.resolveVersion("1.20.7"), "the 1.x table stays exact");
     }

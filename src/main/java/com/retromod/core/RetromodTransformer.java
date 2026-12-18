@@ -42,9 +42,12 @@ public class RetromodTransformer implements ClassFileTransformer {
     // while classes load. They cover method renames and removals, class moves, signature
     // changes, constructor-to-factory rewrites, field accessors, and intermediary to Mojang names.
 
+    // Which version shim step registered each entry of the tables made by shimSteps, so a mod takes only its own chain.
+    private final ShimSteps shimSteps = new ShimSteps(this::modSourceVersion, this::currentModJar);
+
     // oldOwner.oldName(oldDesc) -> newOwner.newName(newDesc). Checked manually in
     // visitMethodInsn since matching needs owner+name+descriptor, not just name.
-    private final Map<MethodKey, MethodTarget> methodRedirects = new ConcurrentHashMap<>(256);
+    private final Map<MethodKey, MethodTarget> methodRedirects = shimSteps.map();
     /** Redirects to a helper that wraps a host method which still exists; super calls keep it. */
     private final Set<MethodKey> wrappingMethodRedirects = ConcurrentHashMap.newKeySet();
     /** Redirects kept for mods built before a version, mapped to the first version without it. */
@@ -55,6 +58,7 @@ public class RetromodTransformer implements ClassFileTransformer {
     private final Set<MethodKey> staticCallRedirects = ConcurrentHashMap.newKeySet();
     /** Class redirects kept for mods built before a version, by old class name. */
     private final Map<String, String> legacyOnlyClassRedirects = new ConcurrentHashMap<>();
+    private final Map<String, String> legacyOnlyRebases = new ConcurrentHashMap<>();
     /** Of those, the old names a mod whose version is unknown keeps too, because the host still has the class. */
     private final Set<String> knownVersionClassRedirects = ConcurrentHashMap.newKeySet();
     /** Class redirects kept for mods known to be built for a version or later, mapped to it, by old class name. */
@@ -106,9 +110,9 @@ public class RetromodTransformer implements ClassFileTransformer {
     // RenderSystem state setters (enableBlend/blendFunc/depthMask) removed in the 26.x
     // GpuDevice/RenderPipeline refactor have no redirect target. Exact owner+name+desc match,
     // so a live overload is untouched; owners tracked separately for an O(1) skip.
-    private final Set<MethodKey> neutralizedMethods = ConcurrentHashMap.newKeySet();
+    private final Set<MethodKey> neutralizedMethods = shimSteps.set();
     // Implemented-interface rewrites: interface -> replacement, or "" to drop it from the list.
-    private final Map<String, String> implementedInterfaceRewrites = new ConcurrentHashMap<>();
+    private final Map<String, String> implementedInterfaceRewrites = shimSteps.map();
     // Concrete methods a class gets when it implements an interface, keyed by that interface.
     private final Map<String, List<ImplementedMethodBridge>> implementedMethodBridges =
             new ConcurrentHashMap<>();
@@ -122,7 +126,7 @@ public class RetromodTransformer implements ClassFileTransformer {
     // method that was renamed AND lost a tail arg still links. Chunk force-loading needs this:
     // ServerChunkCache.addRegionTicket(TicketType,ChunkPos,int,T) -> addTicketWithRadius(TicketType,
     // ChunkPos,int) on 1.21.5 (the value arg was dropped). Keyed/owner-tracked like methodRedirects.
-    private final Map<MethodKey, MethodTarget> argDropRedirects = new ConcurrentHashMap<>();
+    private final Map<MethodKey, MethodTarget> argDropRedirects = shimSteps.map();
     private final Set<String> argDropOwners = ConcurrentHashMap.newKeySet();
 
     // Converting redirects: retarget a call AND adapt the last arg and/or the return value with a
@@ -130,14 +134,14 @@ public class RetromodTransformer implements ClassFileTransformer {
     // the target method still exists but a primitive widened or the return type changed:
     // Mth.cos(F)F -> cos(D)F (F2D the arg), Window.getGuiScale()D -> ()I (I2D the result),
     // SoundManager.play(SoundInstance)V -> ()PlayResult (POP the now-returned result). Same opcode.
-    private final Map<MethodKey, ConvertingTarget> convertingRedirects = new ConcurrentHashMap<>();
+    private final Map<MethodKey, ConvertingTarget> convertingRedirects = shimSteps.map();
     private final Set<String> convertingOwners = ConcurrentHashMap.newKeySet();
 
     // Singleton-static redirects: a NO-ARG static helper that became an INSTANCE method on a
     // singleton, e.g. Screen.hasControlDown() -> Minecraft.getInstance().hasControlDown(). The call
     // is re-expressed as [INVOKESTATIC getter][INVOKEVIRTUAL name]; no-arg only (else the pushed
     // receiver would land under the args).
-    private final Map<MethodKey, SingletonTarget> singletonRedirects = new ConcurrentHashMap<>();
+    private final Map<MethodKey, SingletonTarget> singletonRedirects = shimSteps.map();
     private final Set<String> singletonOwners = ConcurrentHashMap.newKeySet();
 
     // Indy-typed call rewrites: a call immediately preceded by a Consumer LambdaMetafactory indy
@@ -158,12 +162,12 @@ public class RetromodTransformer implements ClassFileTransformer {
         frameInvalidatingRewrite.set(Boolean.TRUE);
     }
 
-    private final Map<MethodKey, MethodTarget> indyTypedRewrites = new ConcurrentHashMap<>();
+    private final Map<MethodKey, MethodTarget> indyTypedRewrites = shimSteps.map();
     private final Set<String> indyTypedOwners = ConcurrentHashMap.newKeySet();
 
     // oldClassName -> newClassName (JVM internal names). Fed into ClassRemapper, which
     // rewrites class refs everywhere (descriptors, signatures, annotations).
-    private final Map<String, String> classRedirects = new ConcurrentHashMap<>(64);
+    private final Map<String, String> classRedirects = shimSteps.map();
 
     // movedName -> restoredName: a class a later Minecraft version moved back to an earlier name, so a
     // redirect to the moved name ends at the restored one instead of starting a cycle.
@@ -179,8 +183,11 @@ public class RetromodTransformer implements ClassFileTransformer {
     private final Map<String, java.util.function.UnaryOperator<byte[]>> hostCodeAdapters =
             new java.util.concurrent.ConcurrentSkipListMap<>();
     private final AtomicInteger hostCodeCapture = new AtomicInteger();
-    // name -> {source bytes, rewritten bytes}, so each synthetic is rewritten once per registration set.
-    private final Map<String, byte[][]> hostCodeRewrites = new ConcurrentHashMap<>();
+    // view -> name -> {source bytes, rewritten bytes}, so each synthetic is rewritten once per registration set and
+    // mod view: the host-code redirects a mod takes follow its chain.
+    private final Map<Object, Map<String, byte[][]>> hostCodeRewrites = new ConcurrentHashMap<>();
+    // The view key of a lookup that answers every registration, since a concurrent map holds no null key.
+    private static final Object EVERY_REGISTRATION_VIEW = new Object();
 
     // Field bridges and method redirects registered inside registerAlsoForMixins, by identity, so a later registration
     // of the same member by another shim is not taken for one of them.
@@ -194,7 +201,7 @@ public class RetromodTransformer implements ClassFileTransformer {
 
     // oldOwner.oldName -> newOwner.newName. When newDesc starts with "(" this is a
     // field-to-method redirect (the field was removed and replaced with a method).
-    private final Map<FieldKey, FieldTarget> fieldRedirects = new ConcurrentHashMap<>(64);
+    private final Map<FieldKey, FieldTarget> fieldRedirects = shimSteps.map();
     /** Field redirects that leave an access with any other descriptor alone. */
     private final Set<FieldKey> exactDescriptorFieldRedirects = ConcurrentHashMap.newKeySet();
     /** Field-to-getter redirects whose result replaces the old field type, so no cast follows. */
@@ -205,7 +212,7 @@ public class RetromodTransformer implements ClassFileTransformer {
      * {@code InteractionMap} read go to different places, and the owner-and-name map holds only
      * the last one registered.
      */
-    private final Map<String, FieldTarget> descriptorFieldRedirects = new ConcurrentHashMap<>();
+    private final Map<String, FieldTarget> descriptorFieldRedirects = shimSteps.map();
 
     // A moved accessor setter may target a field that is final on the host. Shims opt exact
     // destinations into Mixin's @Mutable handling instead of weakening every moved setter.
@@ -247,9 +254,9 @@ public class RetromodTransformer implements ClassFileTransformer {
     // since the names are ordinary words. Applied via the ClassRemapper's mapMethodName so
     // it also rewrites method references (ResourceKey::location), which methodRedirects
     // can't reach. Only for 26.1+ targets, where the old name is gone.
-    private final Map<String, String> mojangMethodRenames = new ConcurrentHashMap<>(16);
+    private final Map<String, String> mojangMethodRenames = shimSteps.map();
     /** {@code interface#oldName} to the new abstract method name, for lambdas implementing it. */
-    private final Map<String, String> functionalInterfaceRenames = new ConcurrentHashMap<>(16);
+    private final Map<String, String> functionalInterfaceRenames = shimSteps.map();
     // Minecraft members a Mojang-named mod knows by an older name, for the current mod's namespace.
     private volatile com.retromod.mapping.MojangRenameTable mojangRenames;
     // Walk results per jar, by mod source version and reference, and the host check per row.
@@ -262,11 +269,11 @@ public class RetromodTransformer implements ClassFileTransformer {
     // A host method an old mod overrides with its old meaning, keyed by the name and descriptor the mod declares it with.
     private final Map<String, OwnOverrideRename> ownOverrideRenames = new ConcurrentHashMap<>();
     /** {@code interface#samName#oldSamDescriptor} to the adapter for lambdas written against it. */
-    private final Map<String, LambdaAdapter> lambdaAdapters = new ConcurrentHashMap<>(8);
+    private final Map<String, LambdaAdapter> lambdaAdapters = shimSteps.map();
 
     // Class-to-interface migrations: when a class becomes an interface in newer MC,
     // mods extending it get their superclass changed to a bridge plus the interface added.
-    private final Map<String, SuperclassRedirect> superclassRedirects = new ConcurrentHashMap<>(16);
+    private final Map<String, SuperclassRedirect> superclassRedirects = shimSteps.map();
     /** Old bases whose rebase leaves Mixin classes alone, since Mixin checks a mixin's superclass against its target. */
     private final Set<String> rebasesSkippingMixins = ConcurrentHashMap.newKeySet();
     /** Whether the class being transformed carries the Mixin annotation. */
@@ -721,6 +728,8 @@ public class RetromodTransformer implements ClassFileTransformer {
 
         MethodTarget match = null;
         for (InheritedMethodRedirect candidate : candidates) {
+            // One an old step registered is not in the current mod's own chain.
+            if (!candidates.contains(candidate)) continue;
             // A static call has no receiver to move, so only a static-to-static redirect fits it.
             if (staticCall && (candidate.target().devirtualize()
                     || !candidate.target().desc().equals(descriptor))) {
@@ -1162,10 +1171,10 @@ public class RetromodTransformer implements ClassFileTransformer {
 
     // new Foo(args) -> Foo.factory(args), for constructors replaced by static factories
     // (e.g. new ResourceLocation(s) -> Identifier.parse(s) in 26.1).
-    private final Map<ConstructorKey, FactoryTarget> constructorRedirects = new ConcurrentHashMap<>(16);
+    private final Map<ConstructorKey, FactoryTarget> constructorRedirects = shimSteps.map();
 
     // GETFIELD -> getter(), PUTFIELD -> setter(), for fields that became private.
-    private final Map<FieldKey, FieldAccessorTarget> fieldAccessorRedirects = new ConcurrentHashMap<>(16);
+    private final Map<FieldKey, FieldAccessorTarget> fieldAccessorRedirects = shimSteps.map();
     // Field accessors that also apply when the bytecode names a subclass as the field's owner,
     // keyed by "name:descriptor". Each is applied only once the owner's hierarchy is proven.
     private final Map<String, Set<InheritedFieldAccessor>> inheritedFieldAccessors = new ConcurrentHashMap<>(4);
@@ -1176,15 +1185,15 @@ public class RetromodTransformer implements ClassFileTransformer {
     // keyed by field name. The target is looked up in fieldRedirects, so a claim removes both.
     private final Map<String, Set<InheritedStaticField>> inheritedStaticFields = new ConcurrentHashMap<>(4);
     /** GETSTATIC of a removed static field -> a (collection-field + optional enum-arg + accessor-call + cast) sequence. */
-    private final Map<FieldKey, StaticFieldAccessor> staticFieldAccessors = new ConcurrentHashMap<>(64);
+    private final Map<FieldKey, StaticFieldAccessor> staticFieldAccessors = shimSteps.map();
     /** Instance field moved behind a public sibling field's accessors: GETFIELD owner.name ->
      *  GETFIELD owner.hopField + INVOKEVIRTUAL getter (26.2 Minecraft.screen -> mc.gui.screen()). */
-    private final Map<FieldKey, FieldHopAccessor> fieldHopAccessors = new ConcurrentHashMap<>(8);
+    private final Map<FieldKey, FieldHopAccessor> fieldHopAccessors = shimSteps.map();
     /** Instance field whose state moved somewhere the receiver can't reach: GETFIELD/PUTFIELD become
      *  INVOKESTATIC bridge calls that consume the receiver as an ignored arg (26.2 Options.hideGui). */
-    private final Map<FieldKey, FieldStaticBridge> fieldStaticBridges = new ConcurrentHashMap<>(8);
+    private final Map<FieldKey, FieldStaticBridge> fieldStaticBridges = shimSteps.map();
     /** Removed static field read and written through static calls: GETSTATIC takes the getter, PUTSTATIC the setter. */
-    private final Map<FieldKey, FieldStaticBridge> staticFieldBridges = new ConcurrentHashMap<>(4);
+    private final Map<FieldKey, FieldStaticBridge> staticFieldBridges = shimSteps.map();
     // Static field bridges a mod built for this version or newer skips, keyed like the bridges.
     private final Map<FieldKey, String> legacyOnlyStaticFieldBridges = new ConcurrentHashMap<>(4);
     /** Static field bridges that stand in for a removed field only until another bridge claims the field. */
@@ -1192,29 +1201,29 @@ public class RetromodTransformer implements ClassFileTransformer {
     /** The only descriptors a field static bridge applies to, for a field that kept its name but changed type. */
     private final Map<FieldKey, Set<String>> fieldStaticBridgeTypes = new ConcurrentHashMap<>(4);
     /** Globally unique (SRG) instance field names read through a public getter, any owner. */
-    private final Map<String, MethodTarget> uniqueFieldGetters = new ConcurrentHashMap<>(4);
-    private final Map<String, FieldStaticBridge> uniqueFieldStaticBridges = new ConcurrentHashMap<>(4);
+    private final Map<String, MethodTarget> uniqueFieldGetters = shimSteps.map();
+    private final Map<String, FieldStaticBridge> uniqueFieldStaticBridges = shimSteps.map();
     /** Static fields that kept their name but changed type, read through a converter call. */
     private final List<StaticFieldTypeDrift> staticFieldTypeDrifts = new java.util.concurrent.CopyOnWriteArrayList<>();
     /** Readers for another mod's static fields, keyed by the descriptor the old mod reads them at. */
-    private final Map<String, MethodTarget> libraryStaticFieldReaders = new ConcurrentHashMap<>(2);
+    private final Map<String, MethodTarget> libraryStaticFieldReaders = shimSteps.map();
     private static final String LIBRARY_FIELD_READER_DESC = "(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Object;";
 
     // Super constructor descriptor changes: a parent ctor gained required params in newer
     // MC; pushes extra args before INVOKESPECIAL (e.g. Button gained CreateNarration).
-    private final Map<ConstructorKey, SuperCtorRedirect> superCtorRedirects = new ConcurrentHashMap<>(8);
+    private final Map<ConstructorKey, SuperCtorRedirect> superCtorRedirects = shimSteps.map();
     /** Argument shuffles for super-constructor changes that reorder parameters, keyed like above. */
     private final Map<ConstructorKey, java.util.function.Consumer<MethodVisitor>> superCtorStackAdapters =
-            new ConcurrentHashMap<>(4);
+            shimSteps.map();
     private static final String STACK_ADAPTER_MODE = "__STACK_ADAPTER__";
     /** Types whose {@code instanceof} checks go to a static helper, keyed by the type after redirects. */
-    private final Map<String, InstanceofHelperAdapter.Helper> instanceofHelpers = new ConcurrentHashMap<>(2);
+    private final Map<String, InstanceofHelperAdapter.Helper> instanceofHelpers = shimSteps.map();
     /** Field renames that apply to one descriptor only, keyed {@code owner.name:desc}. */
-    private final Map<String, String> typedFieldRenames = new ConcurrentHashMap<>(16);
+    private final Map<String, String> typedFieldRenames = shimSteps.map();
 
     // Owners of removed classes whose static-field reads (e.g. 1.12.2 Material.IRON) become a
     // pushed default instead of faulting on the missing class. See registerStaticFieldNuller.
-    private final Set<String> staticFieldNullers = ConcurrentHashMap.newKeySet();
+    private final Set<String> staticFieldNullers = shimSteps.set();
 
     // Only classes in these packages get transformed (mod code, not MC itself).
     private final Set<String> transformablePackages = ConcurrentHashMap.newKeySet();
@@ -1224,9 +1233,9 @@ public class RetromodTransformer implements ClassFileTransformer {
 
     // ASM-generated classes for polyfills needing MC-typed members that can't be compiled
     // from Java source (MC isn't on the compile classpath).
-    private final Map<String, byte[]> syntheticClasses = new ConcurrentHashMap<>();
+    private final Map<String, byte[]> syntheticClasses = shimSteps.gateMap();
     /** Post-process adapters a shim turned on that register no synthetic class to key on. */
-    private final Set<String> postProcessFlags = ConcurrentHashMap.newKeySet();
+    private final Set<String> postProcessFlags = shimSteps.set();
     /** Retromod stand-in types no host signature can name, each with the static supplier for a call returning it, or "". */
     private final Map<String, String> standInTypes = new ConcurrentHashMap<>();
     /** Game types a dropped stand-in call may return, each with the static supplier of a harmless value of that type. */
@@ -1487,6 +1496,26 @@ public class RetromodTransformer implements ClassFileTransformer {
         // A helper that runs the receiver's own override of a removed method cannot also answer
         // that override's super call, because it would run the override again.
         superCallHelperNames.put(new MethodKey(helperOwner, helperName, helperDesc), superName);
+    }
+
+    /** Marks what {@code shim} registers until the scope closes, so a mod its version already passed skips it. */
+    public ShimSteps.Scope registeringStep(VersionShim shim) {
+        return shimSteps.step(shim);
+    }
+
+    /** Marks what registers until the scope closes as a pass every mod takes, as the CLI registers the shared moves. */
+    public ShimSteps.Scope registeringForEveryMod() {
+        return shimSteps.everyMod();
+    }
+
+    /** A map for a registry a shim keeps outside these tables, whose lookups answer what the current mod's chain registered. */
+    public <K, V> Map<K, V> newChainMap() {
+        return shimSteps.map();
+    }
+
+    /** Equal for mods whose lookups answer alike; a table built from lookups is rebuilt when it changes. */
+    public Object registrationView() {
+        return shimSteps.view();
     }
 
     /** Sets the Minecraft version the mod about to be transformed was built for, or null when unknown. */
@@ -1886,7 +1915,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         MethodTarget target = new MethodTarget(newOwner, newName, newDesc);
         inheritedMethodRedirects
                 .computeIfAbsent(new MethodShape(oldName, oldDesc),
-                        ignored -> ConcurrentHashMap.newKeySet())
+                        ignored -> shimSteps.set())
                 .add(new InheritedMethodRedirect(oldOwner, target));
 
         // Keep the ordinary exact-owner behavior, including descriptor aliases and diagnostics.
@@ -1959,8 +1988,34 @@ public class RetromodTransformer implements ClassFileTransformer {
                 return;
             }
         }
-        methodRedirects.put(alias, target);
+        // The alias reaches only the mods that also take each class redirect it applied.
+        try (var reach = shimSteps.narrowedTo(classRedirects,
+                movedClassNames(oldOwner, remappedOwner, oldDesc, remappedDesc))) {
+            methodRedirects.put(alias, target);
+        }
         methodRedirectOwners.add(remappedOwner);
+    }
+
+    /** The old names an alias moved: its owner when that changed, and each descriptor class that changed. */
+    private static List<String> movedClassNames(String owner, String movedOwner, String descriptor, String movedDescriptor) {
+        List<String> moved = new ArrayList<>();
+        if (!owner.equals(movedOwner)) moved.add(owner);
+        List<String> before = descriptorClassNames(descriptor), after = descriptorClassNames(movedDescriptor);
+        for (int i = 0; i < before.size() && i < after.size(); i++) {
+            if (!before.get(i).equals(after.get(i))) moved.add(before.get(i));
+        }
+        return moved;
+    }
+
+    private static List<String> descriptorClassNames(String descriptor) {
+        List<String> names = new ArrayList<>();
+        for (int i = descriptor.indexOf('L'); i >= 0; i = descriptor.indexOf('L', i + 1)) {
+            int end = descriptor.indexOf(';', i);
+            if (end < 0) break;
+            names.add(descriptor.substring(i + 1, end));
+            i = end;
+        }
+        return names;
     }
 
     /** Whether a redirect target's owner or descriptor names a class this pass redirects away. */
@@ -1994,8 +2049,9 @@ public class RetromodTransformer implements ClassFileTransformer {
                     && !key.desc().contains("L" + redirectedClass + ";")) {
                 continue;
             }
-            registerRemappedMethodAlias(
-                    key.owner(), key.name(), key.desc(), registration.getValue());
+            // Each alias reaches the mods the registration it copies reaches, whatever registers the class redirect.
+            shimSteps.forEachOrigin(methodRedirects, key, registration.getValue(),
+                    target -> registerRemappedMethodAlias(key.owner(), key.name(), key.desc(), target));
         }
     }
 
@@ -2691,7 +2747,12 @@ public class RetromodTransformer implements ClassFileTransformer {
     private Map<String, String> interfaceRewritesForCurrentMod() {
         String source = limitVersion();
         if (legacyOnlyInterfaceRewrites.isEmpty() || source == null) return implementedInterfaceRewrites;
-        Map<String, String> taken = new HashMap<>(implementedInterfaceRewrites);
+        // Each rewrite as the current mod's own chain holds it; a plain copy would take every step's.
+        Map<String, String> taken = new HashMap<>();
+        for (String iface : implementedInterfaceRewrites.keySet()) {
+            String replacement = implementedInterfaceRewrites.get(iface);
+            if (replacement != null) taken.put(iface, replacement);
+        }
         legacyOnlyInterfaceRewrites.forEach((iface, firstVersionWithout) -> {
             if (RetromodVersion.compareMcVersions(source, firstVersionWithout) >= 0) taken.remove(iface);
         });
@@ -3769,7 +3830,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         registerFieldAccessorRedirect(fieldOwner, fieldName, getterName, getterDesc, setterName, setterDesc);
         FieldAccessorTarget target = fieldAccessorRedirects.get(new FieldKey(fieldOwner, fieldName));
         inheritedFieldAccessors
-                .computeIfAbsent(fieldName + ':' + fieldDesc, ignored -> ConcurrentHashMap.newKeySet())
+                .computeIfAbsent(fieldName + ':' + fieldDesc, ignored -> shimSteps.set())
                 .add(new InheritedFieldAccessor(fieldOwner, target));
     }
 
@@ -3852,7 +3913,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (!admitsField(fieldOwner, fieldName)) return;
         registerFieldStaticBridge(fieldOwner, fieldName, bridgeOwner, getterName, getterDesc, setterName, setterDesc);
         inheritedFieldStaticBridges
-                .computeIfAbsent(fieldName + ':' + fieldDesc, ignored -> ConcurrentHashMap.newKeySet())
+                .computeIfAbsent(fieldName + ':' + fieldDesc, ignored -> shimSteps.set())
                 .add(new InheritedFieldStaticBridge(fieldOwner, fieldStaticBridges.get(new FieldKey(fieldOwner, fieldName))));
     }
 
@@ -3907,6 +3968,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (candidates == null) return null;
         FieldStaticBridge match = null;
         for (InheritedFieldStaticBridge candidate : candidates) {
+            if (!candidates.contains(candidate)) continue;
             // Same proof as an inherited accessor: the owner inherits the field, and nothing on
             // the way declares one of its own.
             if (!inheritsFrom(owner, candidate.fieldOwner())
@@ -3926,6 +3988,8 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (candidates == null) return null;
         FieldAccessorTarget match = null;
         for (InheritedFieldAccessor candidate : candidates) {
+            // One an old step registered is not in the current mod's own chain.
+            if (!candidates.contains(candidate)) continue;
             // The jar or the host must prove the owner inherits the field's owner. A class on the
             // way that declares the same field is the one the access links to, so it is skipped.
             if (!inheritsFrom(owner, candidate.fieldOwner())
@@ -4418,15 +4482,18 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (hostCodeMethodRedirects.isEmpty() && hostCodeStaticFieldBridges.isEmpty() && hostCodeAdapters.isEmpty()) {
             return getSyntheticClasses();
         }
+        Object view = registrationView();
+        Map<String, byte[][]> rewrites = hostCodeRewrites.computeIfAbsent(
+                view == null ? EVERY_REGISTRATION_VIEW : view, key -> new ConcurrentHashMap<>());
         Map<String, byte[]> forHost = new HashMap<>(syntheticClasses.size() * 2);
         for (Map.Entry<String, byte[]> entry : syntheticClasses.entrySet()) {
-            forHost.put(entry.getKey(), hostCodeBytes(entry.getKey(), entry.getValue()));
+            forHost.put(entry.getKey(), hostCodeBytes(rewrites, entry.getKey(), entry.getValue()));
         }
         return Collections.unmodifiableMap(forHost);
     }
 
-    private byte[] hostCodeBytes(String name, byte[] source) {
-        byte[][] cached = hostCodeRewrites.get(name);
+    private byte[] hostCodeBytes(Map<String, byte[][]> rewrites, String name, byte[] source) {
+        byte[][] cached = rewrites.get(name);
         if (cached != null && cached[0] == source) return cached[1];
         byte[] rewritten = HostCodeRewriter.apply(source, new HostCodeRewriter.Tables(
                 key -> hostCodeMethodRedirects.contains(key) && !legacyOnlyRedirects.containsKey(key)
@@ -4437,7 +4504,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         for (java.util.function.UnaryOperator<byte[]> adapter : hostCodeAdapters.values()) {
             rewritten = adapter.apply(rewritten);
         }
-        hostCodeRewrites.put(name, new byte[][] {source, rewritten});
+        rewrites.put(name, new byte[][] {source, rewritten});
         return rewritten;
     }
 
@@ -4474,6 +4541,24 @@ public class RetromodTransformer implements ClassFileTransformer {
         superclassRedirects.put(oldSuperclass, new SuperclassRedirect(newSuperclass, new String[0], true));
         LOGGER.debug("Registered superclass REBASE (extends + super ctor): {} -> {}",
                 oldSuperclass, newSuperclass);
+    }
+
+    /**
+     * Applies the rebase of {@code oldSuperclass} only to mods built before {@code firstVersionWithout}. The game registers
+     * every step up to its host for every mod, so without it a newer mod that extends the live class is rebased too.
+     */
+    public void limitSuperclassRebaseToModsBefore(String oldSuperclass, String firstVersionWithout) {
+        if (!admitsType(oldSuperclass)) return;
+        legacyOnlyRebases.put(oldSuperclass, firstVersionWithout);
+    }
+
+    /** Whether a rebase limited by {@link #limitSuperclassRebaseToModsBefore} skips the current mod. */
+    private boolean rebaseSkipsCurrentMod(String oldSuperclass) {
+        if (legacyOnlyRebases.isEmpty()) return false;
+        String firstVersionWithout = legacyOnlyRebases.get(oldSuperclass);
+        String source = firstVersionWithout == null ? null : limitVersion();
+        // A mod whose version is unknown keeps the rebase, as it keeps every shim for its host.
+        return source != null && RetromodVersion.compareMcVersions(source, firstVersionWithout) >= 0;
     }
 
     /** {@link #registerSuperclassRebase(String, String)} for every class except a Mixin class. */
@@ -4518,6 +4603,7 @@ public class RetromodTransformer implements ClassFileTransformer {
     /** The rebase for a class whose own bytes extend {@code writtenSuperName}, now {@code superName}, or null when none applies. */
     private SuperclassRedirect superclassRebase(String superName, String writtenSuperName) {
         SuperclassRedirect rebase = superName == null ? null : superclassRedirects.get(superName);
+        if (rebase != null && rebaseSkipsCurrentMod(superName)) return null;
         String removedBase = rebase == null ? null : rebasesThroughRedirects.get(superName);
         if (removedBase == null) return rebase;
         // Keyed on the redirect's destination, which a newer mod can extend itself: only a class that
@@ -4780,6 +4866,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         namingOnlyRedirects.clear();
         staticCallRedirects.clear();
         legacyOnlyClassRedirects.clear();
+        legacyOnlyRebases.clear();
         knownVersionClassRedirects.clear();
         newerOnlyClassRedirects.clear();
         newerModClassTargets.clear();
@@ -4899,6 +4986,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         claimedMembers.clear();
         claimedMemberNames.clear();
         suppressedKeys.clear();
+        shimSteps.forgetMods();
         registrationEpoch.incrementAndGet();
         classRedirectsVersion.incrementAndGet();
         cachedRemapper = null;
@@ -5080,8 +5168,9 @@ public class RetromodTransformer implements ClassFileTransformer {
             if (owner == null || !owner.startsWith("com/retromod/")) return false;
             // Look for the class file instead of loading it: the CLI has no Mixin or host classes,
             // so a shipped helper such as MixinExtrasShim$PluginCompat cannot link there but does in game.
+            // Every registration counts here, whichever mod's steps are being read: the sweep runs once for all mods.
             return !resolvable.computeIfAbsent(owner, o ->
-                    syntheticClasses.containsKey(o) || loader.getResource(o + ".class") != null);
+                    syntheticClasses.get(o) != null || loader.getResource(o + ".class") != null);
         };
     }
 
@@ -5481,7 +5570,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         }
         // Only where an old Forge or NeoForge mod reaches a 1.21 or newer host: client code that names a member the host lacks skips itself.
         if (postProcessFlags.contains(com.retromod.shim.common.LegacyMissingMemberGuard.FLAG)) {
-            repaired = com.retromod.shim.common.LegacyMissingMemberGuard.apply(repaired, syntheticClasses::containsKey);
+            repaired = com.retromod.shim.common.LegacyMissingMemberGuard.apply(repaired, name -> syntheticClasses.get(name) != null);
         }
         // Only on 1.21 to 1.21.11: old four-float model draw calls, and on 1.21 and 1.21.1 an old model's int draw.
         if (postProcessFlags.contains(com.retromod.shim.common.LegacyModelDrawBridge.FLAG)) {
@@ -5943,7 +6032,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         // its libraries ships is not the host's, so a call on it is left alone.
         if (!standInTypes.isEmpty()) {
             repaired = com.retromod.shim.common.StandInCallFallback.apply(repaired, standInTypes, standInResults,
-                    owner -> syntheticClasses.containsKey(owner) || shippedByJarOrLibrary(owner));
+                    owner -> syntheticClasses.get(owner) != null || shippedByJarOrLibrary(owner));
         }
         repaired = com.retromod.shim.fabric.LegacyFabricItemIdRepair
                 .apply(repaired, className);
@@ -9314,6 +9403,8 @@ public class RetromodTransformer implements ClassFileTransformer {
                     && classSuperNameOriginal != null && owner.equals(classSuperNameOriginal)
                     && !superclassRedirects.isEmpty()) {
                 SuperclassRedirect rebase = superclassRedirects.get(owner);
+                // A rebase limited to older mods leaves a newer mod's super call on the live class, as it left its header.
+                if (rebase != null && rebaseSkipsCurrentMod(owner)) rebase = null;
                 // A rebase keyed on a redirect's destination moves only the classes the header moved.
                 if (rebase != null && rebasesThroughRedirects.containsKey(owner)
                         && !rebase.newSuperclass().equals(classSuperName)) {
@@ -10616,9 +10707,13 @@ public class RetromodTransformer implements ClassFileTransformer {
      * so a redirect limited to older mods, which marks a name the host has again, never applies to them.
      */
     public Map<String, String> getClassRedirectsForHostCode() {
-        if (legacyOnlyClassRedirects.isEmpty()) return getClassRedirects();
-        Map<String, String> forHost = new HashMap<>(classRedirects);
-        forHost.keySet().removeAll(legacyOnlyClassRedirects.keySet());
+        // Each move as the current mod's own chain holds it; a plain copy would take every step's.
+        Map<String, String> forHost = new HashMap<>(classRedirects.size() * 2);
+        for (String name : classRedirects.keySet()) {
+            if (legacyOnlyClassRedirects.containsKey(name)) continue;
+            String target = classRedirects.get(name);
+            if (target != null) forHost.put(name, target);
+        }
         return Collections.unmodifiableMap(forHost);
     }
 

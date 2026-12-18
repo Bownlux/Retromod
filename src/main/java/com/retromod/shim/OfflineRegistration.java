@@ -61,6 +61,14 @@ public final class OfflineRegistration {
         }
         registerVersionShims(transformer, inRuntimeOrder(versions),
                 edgePasses(target, info.targetMcVersion()));
+        // What the game's entry points add after their shims reaches every mod.
+        try (var everyMod = transformer.registeringForEveryMod()) {
+            return registerEveryModPasses(transformer, registry, loader, target, versionShims);
+        }
+    }
+
+    private static Counts registerEveryModPasses(RetromodTransformer transformer, ShimRegistry registry,
+            String loader, String target, List<VersionShim> versionShims) {
         int apiShims = registerApiShims(transformer, registry, loader, target, versionShims);
 
         // Then each loader's own passes, in the order its entry point runs them.

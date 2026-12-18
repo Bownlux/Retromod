@@ -116,8 +116,8 @@ public final class ReflectionStringRemapper {
     private static final String MAP_METHOD_NAME = "net/fabricmc/loader/api/MappingResolver#mapMethodName";
     private static final String MAP_FIELD_NAME = "net/fabricmc/loader/api/MappingResolver#mapFieldName";
 
-    /** Class-rename table in dotted form (converted from slash-form for string matching). */
-    private final Map<String, String> classRedirectsDotted;
+    /** Class-rename table in slash form, read per string so a table that follows the current mod answers for it. */
+    private final Map<String, String> classRedirects;
 
     /** Intermediary method names (method_XXXX to mojangName). */
     private final Map<String, String> intermediaryMethodNames;
@@ -162,20 +162,17 @@ public final class ReflectionStringRemapper {
                                     java.util.function.Predicate<String> keepsOldName) {
         this.keepsOldName = keepsOldName;
         // Loader-API renames stay in their native slash form and are looked up
-        // per-call in tryRewriteClassFqn; the dotted map carries only shim renames.
-        this.classRedirectsDotted = buildDottedMap(slashedClassRedirects);
+        // per-call in tryRewriteClassFqn; this table carries only shim renames.
+        this.classRedirects = slashedClassRedirects;
         this.intermediaryMethodNames = Map.copyOf(intermediaryMethodNames);
         this.intermediaryFieldNames = Map.copyOf(intermediaryFieldNames);
         this.loaderRenames = loaderRenames;
     }
 
-    /** Convert the slash-form redirect map to the dotted form used for matching reflection strings. */
-    private static Map<String, String> buildDottedMap(Map<String, String> slashed) {
-        java.util.HashMap<String, String> out = new java.util.HashMap<>(slashed.size());
-        for (Map.Entry<String, String> e : slashed.entrySet()) {
-            out.put(slashToDot(e.getKey()), slashToDot(e.getValue()));
-        }
-        return out;
+    /** The dotted name a dotted class name is redirected to, or null; a name with a slash never matches. */
+    private String dottedRedirect(String dotted) {
+        if (dotted.indexOf('/') >= 0) return null;
+        return slashToDot(classRedirects.get(dotToSlash(dotted)));
     }
 
     private static String slashToDot(String s) {
@@ -354,7 +351,7 @@ public final class ReflectionStringRemapper {
 
         // A redirect limited to older mods, such as Forge 1.20.1's PacketDistributor, skips a newer one, and a
         // jar keeps the classes it defines.
-        String direct = classRedirectsDotted.get(original);
+        String direct = dottedRedirect(original);
         if (direct != null && !keepsOldName.test(dotToSlash(original))) {
             ldc.cst = direct;
             stringsRemapped.incrementAndGet();
@@ -365,7 +362,7 @@ public final class ReflectionStringRemapper {
         int dollar = original.indexOf('$');
         if (dollar > 0) {
             String outer = original.substring(0, dollar);
-            String remapped = classRedirectsDotted.get(outer);
+            String remapped = dottedRedirect(outer);
             if (remapped != null && !keepsOldName.test(dotToSlash(outer))) {
                 ldc.cst = remapped + original.substring(dollar);
                 stringsRemapped.incrementAndGet();
