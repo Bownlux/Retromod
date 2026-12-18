@@ -2,7 +2,7 @@
  * Retromod Test Mod
  * Copyright (c) 2026 Bownlux. Licensed under MIT License.
  */
-package com.retromod.testmod.tests;
+package com.retromod.testold;
 
 import com.retromod.testmod.Test;
 import com.retromod.testmod.TestResult;
@@ -26,7 +26,7 @@ import net.minecraft.util.Identifier;
  */
 public final class Test108OldCreativeTabs implements Test {
 
-    private static final String MOD = "retromod_test_mod";
+    private static final String MOD = "retromod_test_old";
     public static Item misc;
     public static Item own;
     public static ItemGroup oldTab;
@@ -39,7 +39,7 @@ public final class Test108OldCreativeTabs implements Test {
     @Override
     public TestResult run() {
         // Retromod bridges these from 1.20 on, in intermediary names before 26.1.
-        if (Test101IconButtonBuilder.hostBefore("1.20")) return TestResult.success();
+        if (OldHost.before("1.20")) return TestResult.success();
         oldTab = FabricItemGroupBuilder.create(new Identifier(MOD, "old_tab")).icon(() -> new ItemStack(Items.DIAMOND)).build();
         if (oldTab == null) return TestResult.fail("the old item group builder made no tab");
         class_1792.class_1793 miscSettings = new class_1792.class_1793().method_7892(class_1761.field_7932);
@@ -62,7 +62,7 @@ public final class Test108OldCreativeTabs implements Test {
 
             @Override
             public TestResult run() {
-                if (Test101IconButtonBuilder.hostBefore("1.20")) return TestResult.success();
+                if (OldHost.before("1.20")) return TestResult.success();
                 if (misc == null || own == null || oldTab == null) return TestResult.fail("the items or the tab were not made");
                 ItemGroups.updateDisplayContext(server.getOverworld().getEnabledFeatures(), true, server.getRegistryManager());
                 ItemGroup ingredients = (ItemGroup) (Object) class_1761.field_7932;

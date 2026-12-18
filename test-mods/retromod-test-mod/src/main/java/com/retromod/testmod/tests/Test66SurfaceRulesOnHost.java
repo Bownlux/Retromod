@@ -12,6 +12,8 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraft.world.gen.chunk.NoiseChunkGenerator;
 
+import java.util.concurrent.ThreadLocalRandom;
+
 /** The host generates a chunk with an old rule source of the mod's own, which 26.3 compiles instead of applying. */
 public final class Test66SurfaceRulesOnHost implements Test {
 
@@ -43,8 +45,9 @@ public final class Test66SurfaceRulesOnHost implements Test {
         if (world == null) return TestResult.fail("neither the overworld nor the Nether generates from noise settings");
         int applied = Test65OldSurfaceRules.APPLIED.get();
         int tried = Test65OldSurfaceRules.TRIED.get();
-        // A chunk far from anything a reused world generated, so its surface is built now.
-        int chunk = 20000 + (int) (System.nanoTime() % 4000);
+        // A chunk far from anything a reused world generated, so its surface is built now. The pick is random:
+        // nanoTime() steps in 41 or 42 ns on Apple silicon, so a remainder of it named only 96 chunks.
+        int chunk = 20000 + ThreadLocalRandom.current().nextInt(100_000);
         var generated = world.getChunk(chunk, chunk);
         if (Test65OldSurfaceRules.APPLIED.get() <= applied || Test65OldSurfaceRules.TRIED.get() <= tried) {
             return TestResult.fail("the generator of " + world.getRegistryKey().getValue() + " never applied the old rule source");

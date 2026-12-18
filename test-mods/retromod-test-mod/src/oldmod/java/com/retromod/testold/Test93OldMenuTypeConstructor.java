@@ -2,7 +2,7 @@
  * Retromod Test Mod
  * Copyright (c) 2026 Bownlux. Licensed under MIT License.
  */
-package com.retromod.testmod.tests;
+package com.retromod.testold;
 
 import com.retromod.testmod.Test;
 import com.retromod.testmod.TestResult;

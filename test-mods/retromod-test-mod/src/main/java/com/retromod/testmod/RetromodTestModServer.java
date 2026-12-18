@@ -8,7 +8,6 @@ import com.retromod.testmod.tests.Test35ServerRawChannels;
 import com.retromod.testmod.tests.Test36ServerTypedPackets;
 import com.retromod.testmod.tests.Test37PacketSenderListeners;
 import com.retromod.testmod.tests.Test107LegacyChannelWire;
-import com.retromod.testmod.tests.Test108OldCreativeTabs;
 import com.retromod.testmod.tests.Test148OldNetworkingV0;
 import com.retromod.testmod.tests.Test150OldCommandsAndLifecycleV0;
 import com.retromod.testmod.tests.Test151OldMiningLevels;
@@ -63,7 +62,6 @@ import com.retromod.testmod.tests.Test78OldTextAdapterSubclass;
 import com.retromod.testmod.tests.Test87DeferredRegistryIds;
 import com.retromod.testmod.tests.Test88ConstructorInjectFollowsHost;
 import com.retromod.testmod.tests.Test92GeckoLibBone;
-import com.retromod.testmod.tests.Test93OldMenuTypeConstructor;
 import com.retromod.testmod.tests.Test131OldScreenHandlerRegistry;
 import com.retromod.testmod.tests.Test96OwnScreenHelperAndEitherCodec;
 import com.retromod.testmod.tests.Test97GrownShadows;
@@ -97,10 +95,8 @@ public class RetromodTestModServer implements ModInitializer {
                 new Test139OldSleepTimeEvent(), new Test140OldPickBlockEvents(),
                 // Item stacks built here, before a 26.x world binds item components; checked once the server starts.
                 new Test73EarlyItemStacks(),
-                // Registers two items and an old item group's tab, so before the registries freeze.
-                new Test108OldCreativeTabs(),
                 // Registers a block and items built before their ids, so before the registries freeze.
-                new Test87DeferredRegistryIds(), new Test93OldMenuTypeConstructor(),
+                new Test87DeferredRegistryIds(),
                 new Test96OwnScreenHelperAndEitherCodec(), new Test98BundledLibraryNames(),
                 // Registers an item built before its id, so it also runs before the registries freeze.
                 new Test99ItemNameBlockItem(),
@@ -143,7 +139,6 @@ public class RetromodTestModServer implements ModInitializer {
                     new Test59SmallVanillaMembersOnServer(server), new Test66SurfaceRulesOnHost(server),
                     new Test68SurfaceRuleAccessorOnHost(server), new Test70RegistryTagPairs(),
                     Test73EarlyItemStacks.checkOnServer(server), new Test75OldEnchantmentRegistry(),
-                    Test108OldCreativeTabs.checkOnServer(server),
                     new Test77OldTextJson(), new Test78OldTextAdapterSubclass(),
                     Test137OldBiomeEffectsAndTags.checkOnServer(),
                     Test87DeferredRegistryIds.checkOnServer(server),
