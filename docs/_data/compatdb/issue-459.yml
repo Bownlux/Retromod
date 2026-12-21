@@ -1,0 +1,21 @@
+name: "Do A Barrel roll"
+bundle: true
+badge: gold
+host_mc: "26.4"
+loader: "fabric"
+retromod: "1.4.0"
+mods:
+  - name: "Do A Barrel Roll"
+    version: "3.8.5"
+    source_mc: "26.3"
+    link: "https://modrinth.com/mod/do-a-barrel-roll"
+  - name: "CICADA"
+    version: "0.15.3"
+    source_mc: "26.3"
+    link: "https://modrinth.com/mod/cicada"
+summary: "Physics works. I think some key binds aren't working though."
+details: "- Joined a world, flew around, tried using the default A/D keys but they didn't do anything. might have forgot to bind them."
+reporter: "thebrickmaster626-bit"
+date: "2026-12-10"
+issue: 459
+
