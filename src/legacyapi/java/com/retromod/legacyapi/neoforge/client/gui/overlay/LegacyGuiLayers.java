@@ -26,7 +26,9 @@ public final class LegacyGuiLayers {
 
     /** Each old vanilla overlay path, in the old drawing order, and the NeoForge layer fields that stand for it, newest first. */
     static final Map<String, List<String>> LAYER_FIELDS = layerFields();
-    private static final String VANILLA_LAYERS = "net.neoforged.neoforge.client.gui.VanillaGuiLayers";
+    // NeoForge 26.4.0.34 renamed the vanilla layer ids to VanillaHudLayers; the fields kept their names and values.
+    private static final List<String> VANILLA_LAYERS = List.of("net.neoforged.neoforge.client.gui.VanillaHudLayers",
+            "net.neoforged.neoforge.client.gui.VanillaGuiLayers");
 
     // The overlays this mod's copy registered, by their full id.
     private static final Map<Identifier, IGuiOverlay> OWN = new ConcurrentHashMap<>();
@@ -187,7 +189,7 @@ public final class LegacyGuiLayers {
         Map<Identifier, Identifier> to = new LinkedHashMap<>();
         Map<Identifier, Identifier> from = new LinkedHashMap<>();
         try {
-            Class<?> layers = Class.forName(VANILLA_LAYERS, true, LegacyGuiLayers.class.getClassLoader());
+            Class<?> layers = vanillaLayers();
             for (Map.Entry<String, List<String>> entry : LAYER_FIELDS.entrySet()) {
                 Identifier layer = firstLayer(layers, entry.getValue());
                 if (layer == null) continue;
@@ -202,6 +204,19 @@ public final class LegacyGuiLayers {
         }
         fromLayer = from;
         toLayer = to;
+    }
+
+    // The host's vanilla layer ids under whichever name it has.
+    private static Class<?> vanillaLayers() throws ClassNotFoundException {
+        ClassNotFoundException missing = null;
+        for (String name : VANILLA_LAYERS) {
+            try {
+                return Class.forName(name, true, LegacyGuiLayers.class.getClassLoader());
+            } catch (ClassNotFoundException absent) {
+                missing = absent;
+            }
+        }
+        throw missing;
     }
 
     private static Identifier firstLayer(Class<?> layers, List<String> names) {

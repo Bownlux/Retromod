@@ -11,4 +11,5 @@ public class ServerLevel extends Level {
     public net.minecraft.world.level.gamerules.GameRules getGameRules() { throw new UnsupportedOperationException(); }
     public boolean setChunkForced(int chunkX, int chunkZ, boolean add) { throw new UnsupportedOperationException(); }
     public ServerChunkCache getChunkSource() { throw new UnsupportedOperationException(); }
+    public net.minecraft.world.level.storage.SavedDataStorage getDataStorage() { throw new UnsupportedOperationException(); }
 }

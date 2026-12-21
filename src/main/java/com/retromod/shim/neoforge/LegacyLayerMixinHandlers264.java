@@ -30,6 +30,9 @@ public final class LegacyLayerMixinHandlers264 {
     /** Turned on by {@link LegacyNeoForgeGui264} on NeoForge 26.4. */
     public static final String FLAG = "layer-mixin-handlers-264";
     static final String LAYER_MANAGER = "net/neoforged/neoforge/client/gui/GuiLayerManager";
+    // NeoForge 26.4.0.34's name for it, which a mixin names once the 26.4 step moved the class.
+    static final String HUD_LAYER_MANAGER = "net/neoforged/neoforge/client/gui/HudLayerManager";
+    static final Set<String> LAYER_MANAGERS = Set.of(LAYER_MANAGER, HUD_LAYER_MANAGER);
     // The manager's methods that took (graphics, tracker) on 26.3 and take only the graphics on 26.4.
     static final Set<String> TRACKED_METHODS = Set.of("render", "renderInner");
     private static final String GRAPHICS = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;";
@@ -45,7 +48,7 @@ public final class LegacyLayerMixinHandlers264 {
     public static byte[] apply(byte[] classBytes) {
         if (classBytes == null) return classBytes;
         String text = new String(classBytes, StandardCharsets.ISO_8859_1);
-        if (!text.contains(TRACKER) || !(text.contains(LAYER_MANAGER) || text.contains(LAYER_MANAGER.replace('/', '.')))) {
+        if (!text.contains(TRACKER) || LAYER_MANAGERS.stream().noneMatch(name -> text.contains(name) || text.contains(name.replace('/', '.')))) {
             return classBytes;
         }
         ClassNode node = new ClassNode();
@@ -75,8 +78,8 @@ public final class LegacyLayerMixinHandlers264 {
             for (int i = 0; i + 1 < annotation.values.size(); i += 2) {
                 if (!(annotation.values.get(i + 1) instanceof List<?> targets)) continue;
                 for (Object target : targets) {
-                    if (target instanceof Type type && type.getInternalName().equals(LAYER_MANAGER)) return true;
-                    if (target instanceof String name && name.replace('.', '/').equals(LAYER_MANAGER)) return true;
+                    if (target instanceof Type type && LAYER_MANAGERS.contains(type.getInternalName())) return true;
+                    if (target instanceof String name && LAYER_MANAGERS.contains(name.replace('.', '/'))) return true;
                 }
             }
         }

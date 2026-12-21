@@ -13,6 +13,7 @@ import com.retromod.shim.forge.shieldhost.FloatShieldEvent;
 import com.retromod.shim.forge.shieldhost.ICancellableEvent;
 import com.retromod.shim.forge.shieldhost.IntShieldEvent;
 import com.retromod.shim.forge.shieldhost.LivingEntity;
+import com.retromod.shim.forge.shieldhost.OptionalShieldEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -133,6 +134,23 @@ class LegacyShieldBlockEventBridgeTest {
         call(helper, "setCanceled", event, true);
         assertFalse((Boolean) eventType.getMethod("getBlocked").invoke(event));
         assertTrue((Boolean) call(helper, "isCanceled", event));
+    }
+
+    @Test
+    @DisplayName("On NeoForge 26.4.0.34 and later the blocked amount is an Optional, which a Forge post fills")
+    void optionalAmountHost() throws Exception {
+        LegacyShieldBlockEventBridge.Shape boxed = new LegacyShieldBlockEventBridge.Shape('I', false, true, true);
+        assertEquals(boxed, LegacyShieldBlockEventBridge.shapeOf(hostNode(OptionalShieldEvent.class)), "NeoForge 26.4.0.34 and 26.4.1");
+        RetromodVersion.TARGET_MC_VERSION = "26.4.1";
+        assertEquals(boxed, LegacyShieldBlockEventBridge.shapeOf(null), "unreadable, the newest 26.4 build");
+
+        ClassLoader host = host(OptionalShieldEvent.class, boxed);
+        Class<?> helper = host.loadClass(LegacyShieldBlockEventBridge.HELPER.replace('/', '.'));
+        Object event = create(helper, host, 4.0F);
+        assertEquals(java.util.Optional.of(4.0F), event.getClass().getField("blockedAmount").get(event),
+                "the constructor gets the blocked amount");
+        call(helper, "setShieldTakesDamage", event, false);
+        assertEquals(0, event.getClass().getMethod("shieldDamage").invoke(event));
     }
 
     @Test

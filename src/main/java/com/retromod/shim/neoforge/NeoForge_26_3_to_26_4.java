@@ -51,6 +51,8 @@ public class NeoForge_26_3_to_26_4 implements VersionShim {
         transformer.registerAlsoForHostCode(() -> {
             LegacyNeoForge264Bridge.register(transformer);
             LegacyNeoForgeClient264.register(transformer);
+            // NeoForge 26.4.0.34 and later builds renamed or reshaped more; 26.4.0.0 registers nothing here.
+            LegacyNeoForgeBeta34.register(transformer);
         });
     }
 }

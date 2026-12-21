@@ -685,6 +685,12 @@ public class RetromodTestModNeoForge {
         // Falling Leaves: NeoForge's enum command argument, which 26.4 removed.
         n++; passed += check(n, "EnumArgument parses a Direction by name and rejects an unknown one", LegacyEnumArgumentCase::parsesConstants);
         n++; passed += check(n, "an EnumArgument command node reaches clients as a word and lists its constants there", LegacyEnumArgumentCase::reachesClientsAsAWord);
+        // NeoForge 26.4.0.34 and later builds: tag views became tag pairs, holder keys and container factories moved.
+        n++; passed += check(n, "Tags.Items.CHESTS and Tags.Blocks.CHESTS are the c:chests item and block tags", NeoForgeBeta34Case::tagViews);
+        n++; passed += check(n, "a holder's getKey() answers its registry key", NeoForgeBeta34Case::holderKey);
+        n++; passed += check(n, "IMenuTypeExtension.create builds a menu type from a container factory lambda", NeoForgeBeta34Case::menuFactory);
+        n++; passed += check(n, "the entity type builder's NeoForge setters answer the same builder", NeoForgeBeta34Case::builderSetters);
+        n++; passed += check(n, "a water bucket's content field reads as water", NeoForgeBeta34Case::bucketContent);
 
         LOG.info("{} SUMMARY: {}/{} passed", PREFIX, passed, n);
     }

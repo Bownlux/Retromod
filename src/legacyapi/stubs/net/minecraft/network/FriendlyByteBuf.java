@@ -2,6 +2,7 @@
 package net.minecraft.network;
 
 public class FriendlyByteBuf {
+    public FriendlyByteBuf writeBlockPos(net.minecraft.core.BlockPos pos) { throw new UnsupportedOperationException(); }
     public boolean readBoolean() { throw new UnsupportedOperationException(); }
     public FriendlyByteBuf writeBoolean(boolean value) { throw new UnsupportedOperationException(); }
     public String readUtf() { throw new UnsupportedOperationException(); }

@@ -40,6 +40,7 @@ public final class LegacyNeoForgeGuiOverlayBridge {
     static final String REGISTER = NEO_EVENT + "RegisterGuiLayersEvent";
     static final String RENDER = NEO_EVENT + "RenderGuiLayerEvent";
     static final String GUI_LAYER = "net/neoforged/neoforge/client/gui/GuiLayer";
+    static final String NEOFORGE = "net/neoforged/neoforge/common/NeoForge";
 
     /** The old overlay classes, each rebuilt under the same simple name. */
     static final List<String> REBUILT = List.of("IGuiOverlay", "NamedGuiOverlay", "VanillaGuiOverlay", "ForgeGui", "GuiOverlayManager");
@@ -58,7 +59,12 @@ public final class LegacyNeoForgeGuiOverlayBridge {
     }
 
     static void register(RetromodTransformer t, Function<String, ClassNode> host) {
-        if (!hostHasLayers(host.apply(REGISTER), host.apply(GUI_LAYER))) return;
+        // NeoForge 26.4.0.34 renamed the layer classes to Hud ones; the 26.4 step moves these names onto them.
+        ClassNode register = LegacyNeoForgeBeta34.readHud(host, REGISTER);
+        ClassNode layer = LegacyNeoForgeBeta34.readHud(host, GUI_LAYER);
+        // A NeoForge Retromod can read that has neither form has no layers to draw on.
+        if (register == null && layer == null && host.apply(NEOFORGE) != null) return;
+        if (!hostHasLayers(register, layer)) return;
         RebuiltApiClasses.registerTree(t, LAYERS);
         for (String name : REBUILT) RebuiltApiClasses.registerTree(t, ROOT + name);
         // The rebuilt classes note what they could not draw through the game log.
@@ -107,15 +113,18 @@ public final class LegacyNeoForgeGuiOverlayBridge {
     }
 
     /**
-     * Whether the host's layer registration takes an Identifier and a GuiLayer that draws into a GuiGraphicsExtractor,
-     * with the delta tracker (26.1 to 26.3) or without it (26.4). NeoForge 1.21.11 has the same registration with a
-     * GuiGraphics layer, which the rebuilt classes do not draw into. Unreadable, a host from 26.1 has it.
+     * Whether the host's layer registration takes an Identifier and a layer that draws into a GuiGraphicsExtractor, with
+     * the delta tracker (26.1 to 26.3) or without it (26.4), under the Gui names or NeoForge 26.4.0.34's Hud names.
+     * NeoForge 1.21.11 has the same registration with a GuiGraphics layer, which the rebuilt classes do not draw into.
+     * Unreadable, a host from 26.1 has it.
      */
     static boolean hostHasLayers(ClassNode register, ClassNode guiLayer) {
         if (register == null || guiLayer == null) {
             return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "26.1") >= 0;
         }
-        return declares(register, "registerAbove", "(" + IDENTIFIER + IDENTIFIER + "L" + GUI_LAYER + ";)V")
+        String layer = "L" + guiLayer.name + ";";
+        return (declares(register, "registerAbove", "(" + IDENTIFIER + IDENTIFIER + layer + ")V")
+                        || declares(register, "registerAbove", "(" + IDENTIFIER + IDENTIFIER + "L" + GUI_LAYER + ";)V"))
                 && (declares(guiLayer, "render", "(" + EXTRACTOR + "Lnet/minecraft/client/DeltaTracker;)V")
                         || declares(guiLayer, "render", "(" + EXTRACTOR + ")V"));
     }

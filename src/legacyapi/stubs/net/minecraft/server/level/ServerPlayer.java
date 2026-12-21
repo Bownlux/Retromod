@@ -14,6 +14,7 @@ public class ServerPlayer extends Player {
 
     public ServerPlayer(MinecraftServer server, ServerLevel level, GameProfile profile, ClientInformation information) {}
 
+    public java.util.OptionalInt openMenu(net.minecraft.world.MenuProvider provider) { throw new UnsupportedOperationException(); }
     public ServerLevel level() { throw new UnsupportedOperationException(); }
     public net.minecraft.commands.CommandSourceStack createCommandSourceStack() { throw new UnsupportedOperationException(); }
     public void tick() { throw new UnsupportedOperationException(); }

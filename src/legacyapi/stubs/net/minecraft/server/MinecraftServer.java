@@ -8,6 +8,7 @@ public abstract class MinecraftServer {
     public net.minecraft.commands.Commands getCommands() { throw new UnsupportedOperationException(); }
     public abstract boolean isSingleplayerOwner(net.minecraft.server.players.NameAndId owner);
     public Services services() { throw new UnsupportedOperationException(); }
+    public net.minecraft.server.players.PlayerList getPlayerList() { throw new UnsupportedOperationException(); }
     public RecipeManager getRecipeManager() { throw new UnsupportedOperationException(); }
     public RegistryAccess.Frozen registryAccess() { throw new UnsupportedOperationException(); }
     // Inherited from BlockableEventLoop on the host.
@@ -15,6 +16,7 @@ public abstract class MinecraftServer {
     public ReloadableServerRegistries.Holder reloadableRegistries() { throw new UnsupportedOperationException(); }
     public net.minecraft.server.notifications.NotificationManager notificationManager() { throw new UnsupportedOperationException(); }
     public final net.minecraft.server.level.ServerLevel overworld() { throw new UnsupportedOperationException(); }
+    public Iterable<net.minecraft.server.level.ServerLevel> getAllLevels() { throw new UnsupportedOperationException(); }
     // 1.21.2 to 26.2 only.
     public net.minecraft.world.level.block.entity.FuelValues fuelValues() { throw new UnsupportedOperationException(); }
     public net.minecraft.server.permissions.LevelBasedPermissionSet getProfilePermissions(net.minecraft.server.players.NameAndId player) { throw new UnsupportedOperationException(); }

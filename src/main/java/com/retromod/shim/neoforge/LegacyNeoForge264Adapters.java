@@ -19,6 +19,7 @@ public final class LegacyNeoForge264Adapters {
         if (enabled.test(LegacyScrollPanelAdapter.FLAG)) classBytes = LegacyScrollPanelAdapter.apply(classBytes);
         if (enabled.test(LegacyLayerMixinHandlers264.FLAG)) classBytes = LegacyLayerMixinHandlers264.apply(classBytes);
         if (enabled.test(LegacyCreativePagesAdapter.FLAG)) classBytes = LegacyCreativePagesAdapter.apply(classBytes);
+        classBytes = LegacyNeoForgeBeta34Overrides.apply(classBytes, enabled);
         return classBytes;
     }
 }

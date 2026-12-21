@@ -276,15 +276,21 @@ public final class LegacyNeoForgeEventDrift {
 
     /** GUI layer ids 1.21.6 merged or dropped, read as the layer that now stands where they stood. */
     private static void registerGuiLayers(RetromodTransformer t) {
-        ClassNode layers = ClassResourceInspector.read(GUI_LAYERS);
+        // NeoForge 26.4.0.34 renamed the class to VanillaHudLayers with the same fields; the 26.4 step moves the name.
+        ClassNode layers = LegacyNeoForgeBeta34.readHud(ClassResourceInspector::read, GUI_LAYERS);
         // The jump meter and experience bar became one contextual bar; the debug overlay draws outside the layers,
         // where it sat just above the demo overlay.
         String[][] moves = {{"JUMP_METER", "CONTEXTUAL_INFO_BAR"}, {"EXPERIENCE_BAR", "CONTEXTUAL_INFO_BAR"},
                 {"DEBUG_OVERLAY", "DEMO_OVERLAY"}};
+        // The 26.4 step moves a field read to the Hud class before its redirect is looked up, so the id is keyed there too.
+        String hud = LegacyNeoForgeBeta34.HUD_RENAMES.get(GUI_LAYERS);
+        boolean hudHost = layers == null || layers.name.equals(hud);
         for (String[] move : moves) {
             boolean gone = layers == null ? !RetromodVersion.mcVersionExceeds("1.21.6", RetromodVersion.TARGET_MC_VERSION)
                     : !hasField(layers, move[0]) && hasField(layers, move[1]);
-            if (gone) t.registerFieldRedirect(GUI_LAYERS, move[0], GUI_LAYERS, move[1]);
+            if (!gone) continue;
+            t.registerFieldRedirect(GUI_LAYERS, move[0], GUI_LAYERS, move[1]);
+            if (hudHost) t.registerFieldRedirect(hud, move[0], hud, move[1]);
         }
     }
 

@@ -10,6 +10,7 @@ import com.retromod.core.RetromodVersion;
 import com.retromod.shim.common.RebuiltApiClasses;
 import org.objectweb.asm.tree.ClassNode;
 
+import java.util.List;
 import java.util.function.Function;
 
 /** Keeps NeoForge 26.3 HUD layers and item overlays working on 26.4, which calls them without the frame's delta tracker. */
@@ -35,11 +36,16 @@ public final class LegacyNeoForgeTrackers264 {
     }
 
     static void register(RetromodTransformer t, Function<String, ClassNode> host) {
-        if (!hostDropsTracker(host.apply(GUI_LAYER))) return;
+        // NeoForge 26.4.0.34 renamed the layer to HudLayer with the same render; the 26.4 step moves the name.
+        if (!hostDropsTracker(LegacyNeoForgeBeta34.readHud(host, GUI_LAYER))) return;
         RebuiltApiClasses.registerTree(t, HELPER);
         // A layer lambda is built as a two-argument consumer and wrapped in a 26.4 layer that reads the timing itself.
-        t.registerLambdaAdapter(GUI_LAYER, "render", OLD_RENDER, new RetromodTransformer.LambdaAdapter("java/util/function/BiConsumer",
-                "accept", "(Ljava/lang/Object;Ljava/lang/Object;)V", HELPER, "layer", "(Ljava/util/function/BiConsumer;)L" + GUI_LAYER + ";"));
+        RetromodTransformer.LambdaAdapter layer = new RetromodTransformer.LambdaAdapter("java/util/function/BiConsumer",
+                "accept", "(Ljava/lang/Object;Ljava/lang/Object;)V", HELPER, "layer", "(Ljava/util/function/BiConsumer;)L" + GUI_LAYER + ";");
+        // NeoForge 26.4.0.34's step renames the interface before a lambda's is read, so the adapter answers to both names.
+        for (String iface : List.of(GUI_LAYER, LegacyNeoForgeBeta34.HUD_RENAMES.get(GUI_LAYER))) {
+            t.registerLambdaAdapter(iface, "render", OLD_RENDER, layer);
+        }
         t.registerMethodRedirect(GUI_LAYER, "render", OLD_RENDER, HELPER, "render", "(L" + GUI_LAYER + ";" + GRAPHICS + TRACKER + ")V", true);
         t.registerMethodRedirect(ITEM_EXTENSIONS, "renderFirstPersonOverlay", OLD_OVERLAY, HELPER, "renderFirstPersonOverlay",
                 "(L" + ITEM_EXTENSIONS + ";" + OVERLAY_ARGS + TRACKER + ")V", true);

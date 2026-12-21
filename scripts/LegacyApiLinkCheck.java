@@ -30,6 +30,9 @@ import java.util.zip.ZipFile;
  * <p>Run after {@code mvn package}:
  * {@code java -cp ~/.m2/repository/org/ow2/asm/asm/9.11.1/asm-9.11.1.jar scripts/LegacyApiLinkCheck.java
  * target/legacyapi-classes <minecraft-client-patched.jar> <neoforge-universal.jar> [more jars]}.
+ *
+ * <p>Each leading {@code --rename old=new} checks the classes as Retromod embeds them on a host that moved {@code old}
+ * to {@code new}, such as NeoForge 26.4.0.34's {@code client/gui/GuiLayer} to {@code client/gui/HudLayer}.
  */
 public class LegacyApiLinkCheck {
 
@@ -40,9 +43,18 @@ public class LegacyApiLinkCheck {
 
     private final List<ZipFile> jars = new ArrayList<>();
     private final Map<String, HostClass> cache = new HashMap<>();
+    private final Map<String, String> renames = new HashMap<>();
 
     public static void main(String[] args) throws IOException {
         LegacyApiLinkCheck check = new LegacyApiLinkCheck();
+        // The class moves the embedder applies on the host checked come first.
+        int first = 0;
+        while (first + 1 < args.length && args[first].equals("--rename")) {
+            String[] move = args[first + 1].split("=", 2);
+            check.renames.put(move[0], move[1]);
+            first += 2;
+        }
+        args = java.util.Arrays.copyOfRange(args, first, args.length);
         for (int i = 1; i < args.length; i++) check.jars.add(new ZipFile(args[i]));
         Set<String> problems = new TreeSet<>();
         int classes = 0;
@@ -62,15 +74,17 @@ public class LegacyApiLinkCheck {
         ClassReader reader = new ClassReader(bytes);
         String self = reader.getClassName();
         // Supertypes outside Retromod must be host types of the right kind.
-        if (reader.getSuperName() != null && isHost(reader.getSuperName())) requireClass(self, reader.getSuperName(), false, problems);
-        for (String iface : reader.getInterfaces()) if (isHost(iface)) requireClass(self, iface, true, problems);
+        if (reader.getSuperName() != null && isHost(reader.getSuperName())) requireClass(self, moved(reader.getSuperName()), false, problems);
+        for (String iface : reader.getInterfaces()) if (isHost(iface)) requireClass(self, moved(iface), true, problems);
         reader.accept(new ClassVisitor(Opcodes.ASM9) {
             @Override
             public MethodVisitor visitMethod(int access, String name, String desc, String sig, String[] ex) {
                 return new MethodVisitor(Opcodes.ASM9) {
                     @Override
-                    public void visitMethodInsn(int opcode, String owner, String mName, String mDesc, boolean itf) {
-                        if (!isHost(owner)) return;
+                    public void visitMethodInsn(int opcode, String oldOwner, String mName, String oldDesc, boolean itf) {
+                        if (!isHost(oldOwner)) return;
+                        String owner = moved(oldOwner);
+                        String mDesc = movedDesc(oldDesc);
                         HostClass host = load(owner);
                         if (host == null) {
                             problems.add(self + ": missing class " + owner);
@@ -84,8 +98,10 @@ public class LegacyApiLinkCheck {
                     }
 
                     @Override
-                    public void visitFieldInsn(int opcode, String owner, String fName, String fDesc) {
-                        if (!isHost(owner)) return;
+                    public void visitFieldInsn(int opcode, String oldOwner, String fName, String oldDesc) {
+                        if (!isHost(oldOwner)) return;
+                        String owner = moved(oldOwner);
+                        String fDesc = movedDesc(oldDesc);
                         boolean isStatic = opcode == Opcodes.GETSTATIC || opcode == Opcodes.PUTSTATIC;
                         if (!hasField(owner, fName, fDesc, isStatic)) {
                             problems.add(self + ": missing " + (isStatic ? "static " : "") + owner + "." + fName + ":" + fDesc);
@@ -93,7 +109,8 @@ public class LegacyApiLinkCheck {
                     }
 
                     @Override
-                    public void visitTypeInsn(int opcode, String type) {
+                    public void visitTypeInsn(int opcode, String oldType) {
+                        String type = moved(oldType);
                         if (isHost(type) && !type.startsWith("[") && load(type) == null) problems.add(self + ": missing class " + type);
                     }
                 };
@@ -105,6 +122,15 @@ public class LegacyApiLinkCheck {
         HostClass host = load(name);
         if (host == null) problems.add(self + ": missing supertype " + name);
         else if (host.isInterface() != expectInterface) problems.add(self + ": supertype " + name + " interface flag differs");
+    }
+
+    private String moved(String name) {
+        return renames.getOrDefault(name, name);
+    }
+
+    private String movedDesc(String desc) {
+        for (Map.Entry<String, String> move : renames.entrySet()) desc = desc.replace("L" + move.getKey() + ";", "L" + move.getValue() + ";");
+        return desc;
     }
 
     // Retromod's own helpers, such as LegacyLog, are embedded beside the rebuilt classes and tested on their own.

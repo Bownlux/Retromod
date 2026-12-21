@@ -22,4 +22,7 @@ public interface IClientItemExtensions {
     default Identifier getArmorTexture(ItemStack stack, EquipmentClientInfo.LayerType type, EquipmentClientInfo.Layer layer, Identifier fallback) {
         throw new UnsupportedOperationException();
     }
+
+    // NeoForge 26.4.0.34 dropped getFont but kept the context enum.
+    enum FontContext { ITEM_COUNT, TOOLTIP, SELECTED_ITEM_NAME }
 }
