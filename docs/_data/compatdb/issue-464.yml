@@ -1,0 +1,15 @@
+name: "Burnt"
+badge: borked
+mod_version: "0.1.6.4"
+source_mc: "1.21.1"
+host_mc: "26.3"
+loader: "fabric"
+retromod: "1.3.4"
+links:
+  modrinth: "https://modrinth.com/mod/burnt-basic"
+summary: "Black screen on title screen upon loading."
+details: "You can still click or use the alt key to go through menus, however the entire game remains entirely black regardless of anything you press or do."
+reporter: "friskbleh"
+date: "2026-12-14"
+issue: 464
+
