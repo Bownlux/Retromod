@@ -1,0 +1,15 @@
+name: "Management Wanted Beta 0.3.3"
+badge: diamond
+mod_version: "forge"
+source_mc: "1.20.1"
+host_mc: "neoforge"
+loader: "forge"
+retromod: "1.4.0-snapshot.7+1.21.1-neoforge"
+links:
+  modrinth: "https://modrinth.com/project/AfaWrHwE"
+summary: "1.4.0-snapshot.7+1.21.1-neoforge"
+details: "Nothing worked it didnt load it gave me a error message."
+reporter: "joshuaim412-design"
+date: "2026-12-12"
+issue: 461
+
