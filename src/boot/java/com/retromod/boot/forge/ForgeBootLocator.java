@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 
-/** Starts Retromod on Forge 1.20 to 26.3 and NeoForge 1.20.1 through the forgespi locator SPI. */
+/** Starts Retromod on Forge 1.20 to 26.4.1 and NeoForge 1.20.1 through the forgespi locator SPI. */
 public final class ForgeBootLocator implements IModLocator {
 
     /** Must match {@code Retromod-Boot-Generation} in the jars built for these hosts. */

@@ -998,7 +998,8 @@ public class ModVersionDetector {
             Map.entry(55, "1.21.5"), Map.entry(56, "1.21.6"), Map.entry(57, "1.21.7"),
             Map.entry(58, "1.21.8"), Map.entry(59, "1.21.9"), Map.entry(60, "1.21.10"),
             Map.entry(61, "1.21.11"), Map.entry(62, "26.1"), Map.entry(63, "26.1.1"),
-            Map.entry(64, "26.1.2"), Map.entry(65, "26.2"), Map.entry(66, "26.3"));
+            Map.entry(64, "26.1.2"), Map.entry(65, "26.2"), Map.entry(66, "26.3"),
+            Map.entry(67, "26.4"), Map.entry(68, "26.4.1"));
 
     private static final java.util.regex.Pattern JAVAFML_LOADER_FLOOR = java.util.regex.Pattern.compile(
             "(?m)^\\s*loaderVersion\\s*=\\s*[\"']\\s*[\\[(]\\s*(\\d{1,3})");

@@ -6,6 +6,7 @@ package com.retromod.core;
 
 import com.retromod.gui.TitleScreenButtonInjector;
 import com.retromod.inplace.InPlaceLaunch;
+import com.retromod.inplace.OlderPatchPin;
 import com.retromod.inplace.WorkFolder;
 import com.retromod.shim.ShimRegistration;
 import com.retromod.shim.ShimRegistry;
@@ -491,7 +492,10 @@ public class RetromodNeoForge {
             for (Path modJar : jars) {
                 try {
                     var info = detector.detectVersion(modJar);
-                    if (info != null && info.needsTransformation(RetromodVersion.TARGET_MC_VERSION)) {
+                    // A pin to an older patch of this release, such as [26.4] on 26.4.1, reads as current.
+                    if (info != null && (info.needsTransformation(RetromodVersion.TARGET_MC_VERSION)
+                            || OlderPatchPin.refusedOnHost(modJar, info, RetromodVersion.TARGET_MC_VERSION,
+                                    OlderPatchPin.neoForgeHostToml(RetromodVersion.TARGET_MC_VERSION)))) {
                         LOGGER.debug(RetromodLog.DETAIL, "Found {} in mods/, made for Minecraft {}",
                                 modJar.getFileName(), info.targetMcVersion());
                         incompatible.add(modJar);

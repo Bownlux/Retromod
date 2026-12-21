@@ -51,6 +51,19 @@ class OfflineHostJarsTest {
     }
 
     @Test
+    @DisplayName("NeoForge 26.4 and 26.4.1 clients find a loader of FML 13, the major the 26.4 line ships")
+    void the264LineFindsItsLoader() throws Exception {
+        jar("fancymodloader/loader/12.0.8/loader-12.0.8.jar");
+        Path loader = jar("fancymodloader/loader/13.0.0/loader-13.0.0.jar");
+        for (String version : List.of("26.4.0.34-beta", "26.4.1.4-beta")) {
+            Path client = jar("minecraft-client-patched/" + version + "/minecraft-client-patched-" + version + ".jar");
+            Path universal = jar("neoforge/" + version + "/neoforge-" + version + "-universal.jar");
+
+            assertEquals(List.of(universal, loader), OfflineHostJars.nextTo(client), version);
+        }
+    }
+
+    @Test
     @DisplayName("A server install names its loader in its launch arguments, and that one wins")
     void launchArgumentsNameTheLoader() throws Exception {
         Path server = jar("minecraft-server-patched/" + VERSION + "/minecraft-server-patched-" + VERSION + ".jar");

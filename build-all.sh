@@ -3,9 +3,9 @@
 # Copyright (c) 2026 RevivalSMP. MIT License.
 #
 # Builds Retromod for each supported host:
-#   - Fabric (1.20 through 26.4)
-#   - Forge (1.20 through 26.3)
-#   - NeoForge (1.20.1 through 26.4)
+#   - Fabric (1.20 through 26.4.1)
+#   - Forge (1.20 through 26.4.1)
+#   - NeoForge (1.20.1 through 26.4.1)
 #   - Standalone CLI
 # Older mods are translated at runtime and do not need separate host jars.
 
@@ -15,13 +15,13 @@
 VERSION="1.4.0-snapshot.7"
 # Older mods are translated at runtime, so only 1.20 and newer need host jars.
 # Security-only updates for versions before 26.1.
-MC_VERSIONS=("1.20" "1.20.1" "1.20.2" "1.20.3" "1.20.4" "1.20.5" "1.20.6" "1.21" "1.21.1" "1.21.2" "1.21.3" "1.21.4" "1.21.5" "1.21.6" "1.21.7" "1.21.8" "1.21.9" "1.21.10" "1.21.11" "26.1" "26.1.1" "26.1.2" "26.2" "26.3" "26.4")
+MC_VERSIONS=("1.20" "1.20.1" "1.20.2" "1.20.3" "1.20.4" "1.20.5" "1.20.6" "1.21" "1.21.1" "1.21.2" "1.21.3" "1.21.4" "1.21.5" "1.21.6" "1.21.7" "1.21.8" "1.21.9" "1.21.10" "1.21.11" "26.1" "26.1.1" "26.1.2" "26.2" "26.3" "26.4" "26.4.1")
 LOADERS=("fabric" "forge" "neoforge")
 
 echo "Retromod multi-version build ${VERSION}"
 echo
 echo "Building for:"
-echo "  - ${#MC_VERSIONS[@]} Minecraft versions (1.20 - 26.4)"
+echo "  - ${#MC_VERSIONS[@]} Minecraft versions (1.20 - 26.4.1)"
 echo "  - ${#LOADERS[@]} mod loaders (Fabric, Forge, NeoForge)"
 echo ""
 
@@ -316,9 +316,8 @@ loader_supports_version() {
             esac
             ;;
         forge)
-            # Forge has builds up to 26.3 (66.x). It has none for 26.4 yet, so that column waits.
+            # Forge has builds for every listed host, 26.4 (67.x) and 26.4.1 (68.x) included.
             case $ver in
-                26.4*) return 1 ;;
                 *) return 0 ;;
             esac
             ;;
@@ -645,6 +644,8 @@ create_mod_jar() {
         1.21.6)                 FORGE_LV="56" ;;
         1.21.7|1.21.8)          FORGE_LV="57" ;;
         1.21.9|1.21.10|1.21.11) FORGE_LV="58" ;;
+        26.4.1*)                FORGE_LV="68" ;;   # Forge 26.4.1 → 68.x
+        26.4*)                  FORGE_LV="67" ;;   # Forge 26.4 → 67.x
         26.3*)                  FORGE_LV="66" ;;   # Forge 26.3 → 66.x
         26.2*)                  FORGE_LV="65" ;;   # Forge 26.2 → 65.x
         26.*)                   FORGE_LV="64" ;;   # Forge 26.1.2 → 64.x
@@ -680,6 +681,8 @@ create_mod_jar() {
         26.2*)                  NEOFORGE_LV="26.2.0.0-beta" ;;
         # 26.3 shipped the day this line was released; the only NeoForge build is the beta.
         26.3*)                  NEOFORGE_LV="26.3.0.0-beta" ;;
+        # 26.4.1 shipped on 2026-12-17; NeoForge's first build for it is 26.4.1.0-beta.
+        26.4.1*)                NEOFORGE_LV="26.4.1.0-beta" ;;
         # 26.4 shipped on 2026-12-08; NeoForge's first build for it is the beta.
         26.4*)                  NEOFORGE_LV="26.4.0.0-beta" ;;
         *)                      NEOFORGE_LV="20" ;;  # Permissive fallback
@@ -1015,9 +1018,9 @@ echo
 echo "Build complete"
 echo
 echo "Output structure:"
-echo "  dist/Fabric/     hosts 1.20 through 26.4"
-echo "  dist/Forge/      hosts 1.20 through 26.3"
-echo "  dist/NeoForge/   hosts 1.20.1 through 26.4"
+echo "  dist/Fabric/     hosts 1.20 through 26.4.1"
+echo "  dist/Forge/      hosts 1.20 through 26.4.1"
+echo "  dist/NeoForge/   hosts 1.20.1 through 26.4.1"
 echo "  dist/CLI/        retromod-${VERSION}-cli.jar"
 echo ""
 echo "Summary:"
@@ -1034,11 +1037,11 @@ if [ $FAILED -gt 0 ]; then
 fi
 
 # A successful command can still omit a target, so require the complete release matrix.
-EXPECTED_FABRIC=25
-EXPECTED_FORGE=24
-EXPECTED_NEOFORGE=24
+EXPECTED_FABRIC=26
+EXPECTED_FORGE=26
+EXPECTED_NEOFORGE=25
 EXPECTED_CLI=1
-EXPECTED_TOTAL=74
+EXPECTED_TOTAL=78
 RELEASE_OK=1
 for triple in \
         "Fabric:${FABRIC_COUNT}:${EXPECTED_FABRIC}" \

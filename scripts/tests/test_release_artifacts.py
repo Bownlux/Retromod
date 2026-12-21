@@ -1,3 +1,4 @@
+import fnmatch
 import hashlib
 import importlib.util
 import io
@@ -71,6 +72,16 @@ def _boot_jar(path):
     return path
 
 
+def _first_case_value(builder, variable, minecraft):
+    """The value build-all.sh's case statement assigns to variable for one Minecraft version."""
+    pattern = re.compile(r'^\s+([0-9.*|]+)\)\s+' + variable + r'="([^"]+)"')
+    for line in builder.splitlines():
+        row = pattern.match(line)
+        if row and any(fnmatch.fnmatchcase(minecraft, glob) for glob in row.group(1).split("|")):
+            return row.group(2)
+    return None
+
+
 class ReleaseArtifactValidationTest(unittest.TestCase):
 
     def setUp(self):
@@ -135,10 +146,11 @@ class ReleaseArtifactValidationTest(unittest.TestCase):
         artifacts = self._validate()
 
         self.assertEqual(EXPECTED_ARTIFACT_COUNT, len(artifacts))
-        # Forge has no 26.4 build yet, so its column is one version shorter than Fabric's, like NeoForge's.
-        self.assertEqual(25, sum(a.loader_name == "fabric" for a in artifacts))
-        self.assertEqual(24, sum(a.loader_name == "forge" for a in artifacts))
-        self.assertEqual(24, sum(a.loader_name == "neoforge" for a in artifacts))
+        # Fabric and Forge cover 1.20 through 26.4.1; NeoForge starts at 1.20.1, so its column is one shorter.
+        self.assertEqual(26, sum(a.loader_name == "fabric" for a in artifacts))
+        self.assertEqual(26, sum(a.loader_name == "forge" for a in artifacts))
+        self.assertEqual(25, sum(a.loader_name == "neoforge" for a in artifacts))
+        self.assertEqual(77, sum(a.is_mod for a in artifacts))
         self.assertEqual(1, sum(not a.is_mod for a in artifacts))
         self.assertTrue(all(a.sha256 for a in artifacts))
 
@@ -220,6 +232,9 @@ class ReleaseArtifactValidationTest(unittest.TestCase):
     def test_bootstrap_generations_cover_the_matrix(self):
         self.assertEqual("A", loader_bootstrap.boot_generation("forge", "1.20"))
         self.assertEqual("A", loader_bootstrap.boot_generation("forge", "26.3"))
+        # Forge 67 (26.4) and 68 (26.4.1) keep forgespi 8.0.0 and its IModLocator.
+        self.assertEqual("A", loader_bootstrap.boot_generation("forge", "26.4"))
+        self.assertEqual("A", loader_bootstrap.boot_generation("forge", "26.4.1"))
         self.assertEqual("A", loader_bootstrap.boot_generation("neoforge", "1.20.1"))
         self.assertEqual("A-neo", loader_bootstrap.boot_generation("neoforge", "1.20.2"))
         self.assertEqual("A-neo", loader_bootstrap.boot_generation("neoforge", "1.20.4"))
@@ -227,6 +242,7 @@ class ReleaseArtifactValidationTest(unittest.TestCase):
         self.assertEqual("A-neo+BC", loader_bootstrap.boot_generation("neoforge", "1.20.6"))
         self.assertEqual("BC", loader_bootstrap.boot_generation("neoforge", "1.21"))
         self.assertEqual("BC", loader_bootstrap.boot_generation("neoforge", "26.3"))
+        self.assertEqual("BC", loader_bootstrap.boot_generation("neoforge", "26.4.1"))
         self.assertIsNone(loader_bootstrap.boot_generation("fabric", "26.3"))
         self.assertEqual("forge", loader_bootstrap.runtime_loader("neoforge", "1.20.1"))
         self.assertEqual("neoforge", loader_bootstrap.runtime_loader("neoforge", "1.20.2"))
@@ -237,13 +253,16 @@ class ReleaseArtifactValidationTest(unittest.TestCase):
         for loader, minecraft, expected in (
                 ("forge", "1.20", forge_toml),
                 ("forge", "26.3", forge_toml),
+                ("forge", "26.4", forge_toml),
+                ("forge", "26.4.1", forge_toml),
                 ("neoforge", "1.20.1", forge_toml),
                 # FML 1 and 2 read only META-INF/mods.toml.
                 ("neoforge", "1.20.2", forge_toml),
                 ("neoforge", "1.20.3", forge_toml),
                 ("neoforge", "1.20.4", forge_toml),
                 ("neoforge", "1.20.5", neoforge_toml),
-                ("neoforge", "26.3", neoforge_toml)):
+                ("neoforge", "26.3", neoforge_toml),
+                ("neoforge", "26.4.1", neoforge_toml)):
             with self.subTest(loader=loader, minecraft=minecraft):
                 self.assertEqual(expected, loader_bootstrap.runtime_toml(loader, minecraft))
 
@@ -473,6 +492,25 @@ class ReleaseArtifactValidationTest(unittest.TestCase):
         for floors in (unix_floors, windows_floors):
             self.assertEqual("46", floors.get("1.20"))
             self.assertEqual("47", floors.get("1.20.1"))
+
+        # Forge 26.4 is 67.x and 26.4.1 is 68.x. The shell case takes the first pattern that
+        # matches, so 26.4.1 must not fall into the 26.4 row.
+        for minecraft, forge in (("26.3", "66"), ("26.4", "67"), ("26.4.1", "68")):
+            with self.subTest(minecraft=minecraft):
+                self.assertEqual(forge, _first_case_value(unix_builder, "FORGE_LV", minecraft))
+                self.assertEqual(forge, windows_floors.get(minecraft))
+
+    def test_release_builders_require_the_first_neoforge_build_of_26_4_1(self):
+        unix_builder = (REPOSITORY_ROOT / "build-all.sh").read_text(encoding="utf-8")
+        windows_builder = (REPOSITORY_ROOT / "build-all.bat").read_text(encoding="utf-8")
+        windows_floors = dict(re.findall(
+            r'(?m)^if "%MC_VERSION%"=="([0-9.]+)" set "NEOFORGE_LV=([^"]+)"', windows_builder))
+
+        for minecraft, neoforge in (("26.4", "26.4.0.0-beta"), ("26.4.1", "26.4.1.0-beta")):
+            with self.subTest(minecraft=minecraft):
+                self.assertEqual(neoforge,
+                                 _first_case_value(unix_builder, "NEOFORGE_LV", minecraft))
+                self.assertEqual(neoforge, windows_floors.get(minecraft))
 
     def test_rolling_release_serializes_and_verifies_the_uploaded_asset(self):
         workflow = (

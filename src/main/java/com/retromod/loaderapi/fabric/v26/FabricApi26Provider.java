@@ -19,7 +19,8 @@ public final class FabricApi26Provider implements LoaderApiProvider {
     public static final String ID = "fabric-26x";
 
     /** The newest host this provider has rows for; newer hosts get these rows and one warning. */
-    public static final String NEWEST_KNOWN_HOST = "26.4";
+    // Fabric API 0.170.0+26.4.1 changed only internal command members against 0.169.2+26.4, so the 26.4 rows serve it.
+    public static final String NEWEST_KNOWN_HOST = "26.4.1";
 
     private static volatile boolean newerHostWarned;
 

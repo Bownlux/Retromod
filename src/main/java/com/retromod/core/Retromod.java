@@ -116,7 +116,9 @@ public class Retromod implements ModInitializer {
         // Minecraft stopped obfuscating production names in 26.1.
         "26.1", "26.1-pre.1", "26.1-pre.2", "26.1-pre-1", "26.1-pre-2",
         "26.1.0", "26.1.1", "26.1.2",
-        "26.2", "26.2.0", "26.2.1"
+        "26.2", "26.2.0", "26.2.1",
+        "26.3", "26.3.0",
+        "26.4", "26.4.0", "26.4.1"
     };
     
     @Override
