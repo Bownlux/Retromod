@@ -39,6 +39,16 @@ class LegacyFlowingFluidAdapterTest {
     }
 
     @Test
+    void anOldForgeFlowingFormStepsAsideForForge264sFluid() {
+        byte[] source = withBucket(flowing("mod/OilFlowing", FORGE_STAND_IN + "$Flowing"), false);
+        ClassNode out = node(apply(source, (child, ancestor) -> false));
+
+        assertNull(method(out, "isSource"), "Forge 26.4's fluid answers isSource from the state");
+        assertNull(method(out, "getAmount"), "and getAmount from the level");
+        assertNull(method(out, "getBucket", NEW_BUCKET), "the rebuilt Forge fluid asks an old bucket getter itself");
+    }
+
+    @Test
     void aVanillaFlowingFluidStepsAsideAndAnswersItsBucket() {
         byte[] source = withBucket(flowing("mod/BloodFlowing", FLOWING_BASE), false);
         ClassNode out = node(apply(source, (child, ancestor) -> false));

@@ -26,6 +26,7 @@ public final class LegacyFlowingFluidAdapter {
     static final String OLD_NEO = "net/neoforged/neoforge/fluids/BaseFlowingFluid";
     static final String OLD_FORGE = "net/minecraftforge/fluids/ForgeFlowingFluid";
     static final String STAND_IN = RebuiltApiClasses.ROOT + "neoforge/fluids/LegacyFlowingFluid";
+    static final String FORGE_STAND_IN = RebuiltApiClasses.ROOT + "forge/fluids/LegacyForgeFlowingFluid264";
     static final String FLOWING_FLUID = "net/minecraft/world/level/material/FlowingFluid";
     static final String FLUID = "net/minecraft/world/level/material/Fluid";
     static final String MATERIAL = RebuiltApiClasses.ROOT + "minecraft/world/level/material/";
@@ -40,7 +41,7 @@ public final class LegacyFlowingFluidAdapter {
     static final String NEW_BUCKET = "()Lnet/minecraft/resources/ResourceKey;";
     static final String RENAMED_PREFIX = "retromod$legacy264$";
 
-    // Where a class sits: under NeoForge's rebuilt flowing fluid, under a vanilla flowing fluid, or under a plain fluid.
+    // Where a class sits: under NeoForge's or Forge's rebuilt flowing fluid, under a vanilla flowing fluid, or under a plain fluid.
     enum Kind { NEOFORGE, VANILLA_FLOWING, VANILLA_PLAIN }
 
     private LegacyFlowingFluidAdapter() {}
@@ -95,6 +96,7 @@ public final class LegacyFlowingFluidAdapter {
     static Kind kindOf(String superName, BiPredicate<String, String> inheritsFrom) {
         if (superName == null) return null;
         if (superName.equals(STAND_IN) || superName.startsWith(STAND_IN + "$")) return Kind.NEOFORGE;
+        if (superName.equals(FORGE_STAND_IN) || superName.startsWith(FORGE_STAND_IN + "$")) return Kind.NEOFORGE;
         if (superName.equals(FLOWING_BASE)) return Kind.VANILLA_FLOWING;
         if (superName.equals(FLUID_BASE)) return Kind.VANILLA_PLAIN;
         // NeoForge's old base is a vanilla flowing fluid too, so it is asked about first.

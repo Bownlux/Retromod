@@ -5814,8 +5814,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         repaired = com.retromod.shim.common.LegacyVanillaGapsAdapters.apply(repaired, postProcessFlags::contains, limitVersion());
         // Only on hosts from 26.4: old beam color, liquid placement, drop, sound and biome overrides get the forms the game calls.
         if (postProcessFlags.contains(com.retromod.shim.common.LegacyOverrides264Adapter.FLAG)) {
-            repaired = com.retromod.shim.common.LegacyOverrides264Adapter.apply(repaired,
-                    postProcessFlags.contains(com.retromod.shim.common.LegacyOverrides264Adapter.LEVEL_SOUNDS_FLAG),
+            repaired = com.retromod.shim.common.LegacyOverrides264Adapter.apply(repaired, postProcessFlags::contains,
                     RetromodTransformer::currentJarClassInheritsFrom);
         }
         repaired = com.retromod.shim.common.LegacyEntityOverrides264Adapter.apply(repaired, postProcessFlags::contains, RetromodTransformer::currentJarClassInheritsFrom);

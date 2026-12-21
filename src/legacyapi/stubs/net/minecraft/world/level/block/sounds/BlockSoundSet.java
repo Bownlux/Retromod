@@ -8,6 +8,7 @@ import java.util.Optional;
 
 // A record on the host.
 public final class BlockSoundSet {
+    public static final BlockSoundSet EMPTY = null;
     public BlockSoundSet(float volume, float pitch, Holder<SoundEvent> breakSound, Holder<SoundEvent> stepSound,
             Holder<SoundEvent> placeSound, Holder<SoundEvent> hitSound, Holder<SoundEvent> fallSound) {
         throw new UnsupportedOperationException();

@@ -19,6 +19,7 @@ import org.objectweb.asm.tree.MethodNode;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 
 /** Gives a mod's old beam color, liquid placement, drop, block sound and uncached biome overrides the 26.4 forms the game calls, and its calls and falling reads the new forms. */
 public final class LegacyOverrides264Adapter {
@@ -27,9 +28,16 @@ public final class LegacyOverrides264Adapter {
     public static final String FLAG = "legacy-overrides-264";
     /** Post-process flag: the host's block extension asks a block for its sound set with the level (NeoForge 26.4). */
     public static final String LEVEL_SOUNDS_FLAG = "legacy-overrides-264-level-sounds";
+    /** Post-process flag: Forge 26.4's block extension asks a block for its sound set or holder with the level. */
+    public static final String FORGE_LEVEL_SOUNDS_FLAG = "legacy-overrides-264-forge-level-sounds";
+
+    /** Which level-aware sound hook the host's blocks have. */
+    enum LevelSounds { NONE, NEOFORGE, FORGE }
 
     static final String BEAM_COLORS = RebuiltApiClasses.ROOT + "minecraft/world/level/block/LegacyBeamColors264";
     static final String SOUND_TYPES = RebuiltApiClasses.ROOT + "minecraft/world/level/block/LegacySoundTypes264";
+    /** The Forge 26.4 helper that reaches a block's level-aware sound hook; registered only by Forge's 26.4 step. */
+    public static final String FORGE_SOUND_HOOKS = RebuiltApiClasses.ROOT + "forge/common/LegacyForgeSoundHooks264";
     private static final String LEGACY_SOUND = RebuiltApiClasses.ROOT + "minecraft/world/level/block/LegacySoundType";
 
     // getColor() gave the dye; 26.4 gives the beam color. Only a proven beam block counts, since the shape is common.
@@ -61,6 +69,8 @@ public final class LegacyOverrides264Adapter {
     private static final String IN_LEVEL = "Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;";
     static final String OLD_SOUND_IN = "(" + STATE + IN_LEVEL + ")L" + LEGACY_SOUND + ";";
     static final String NEW_SOUND_IN = "(" + STATE + IN_LEVEL + ")Ljava/util/Optional;";
+    private static final String SOUND_SET = "Lnet/minecraft/world/level/block/sounds/BlockSoundSet;";
+    static final String FORGE_SOUND_SET_IN = "(" + STATE + IN_LEVEL + ")" + SOUND_SET;
 
     // A level's generator biome took block coordinates; 26.4's ServerLevel, ClientLevel and WorldGenRegion answer it themselves.
     static final String OLD_UNCACHED = "getUncachedNoiseBiome";
@@ -83,8 +93,25 @@ public final class LegacyOverrides264Adapter {
         t.enablePostProcess(LEVEL_SOUNDS_FLAG);
     }
 
+    /** Turns on Forge 26.4's level-aware sound hooks; the Forge 26.4 shim calls this where the host has them. */
+    public static void registerForgeLevelSounds(RetromodTransformer t) {
+        RebuiltApiClasses.registerTree(t, FORGE_SOUND_HOOKS);
+        t.enablePostProcess(FORGE_LEVEL_SOUNDS_FLAG);
+    }
+
+    /** Post-remap pass with the hooks the enabled flags name; the original array when nothing changes. */
+    public static byte[] apply(byte[] classBytes, Predicate<String> enabled, BiPredicate<String, String> inheritsFrom) {
+        LevelSounds levelSounds = enabled.test(FORGE_LEVEL_SOUNDS_FLAG) ? LevelSounds.FORGE
+                : enabled.test(LEVEL_SOUNDS_FLAG) ? LevelSounds.NEOFORGE : LevelSounds.NONE;
+        return apply(classBytes, levelSounds, inheritsFrom);
+    }
+
     /** Post-remap pass; the original array when nothing changes. {@code inheritsFrom} proves a class's ancestry. */
     public static byte[] apply(byte[] classBytes, boolean levelSounds, BiPredicate<String, String> inheritsFrom) {
+        return apply(classBytes, levelSounds ? LevelSounds.NEOFORGE : LevelSounds.NONE, inheritsFrom);
+    }
+
+    private static byte[] apply(byte[] classBytes, LevelSounds levelSounds, BiPredicate<String, String> inheritsFrom) {
         if (classBytes == null || !namesAnOldForm(classBytes)) return classBytes;
         ClassNode node = new ClassNode();
         new ClassReader(classBytes).accept(node, 0);
@@ -100,7 +127,7 @@ public final class LegacyOverrides264Adapter {
 
     // Every old-form call takes the new form. A class that declares an old override gets a bridge below, so a
     // call through it, virtual or super, still reaches that override.
-    private static int convertCalls(ClassNode node, boolean levelSounds, BiPredicate<String, String> inheritsFrom) {
+    private static int convertCalls(ClassNode node, LevelSounds levelSounds, BiPredicate<String, String> inheritsFrom) {
         int changes = 0;
         for (MethodNode method : node.methods) {
             if (method.instructions == null) continue;
@@ -125,14 +152,21 @@ public final class LegacyOverrides264Adapter {
                 } else if (call.name.equals("getSoundType") && call.desc.equals(OLD_SOUND)) {
                     last = convertSoundCall(method, call);
                     after.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SOUND_TYPES, "fromSounds", "(Ljava/util/Optional;)L" + LEGACY_SOUND + ";", false));
-                } else if (call.name.equals("getSoundType") && call.desc.equals(OLD_SOUND_IN) && levelSounds) {
+                } else if (call.name.equals("getSoundType") && call.desc.equals(OLD_SOUND_IN) && levelSounds == LevelSounds.NEOFORGE) {
                     // NeoForge's level-aware form: the block's 26.4 hook, which reaches an old override through its bridge.
                     call.name = "getSounds";
                     call.desc = NEW_SOUND_IN;
                     after.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SOUND_TYPES, "fromSounds", "(Ljava/util/Optional;)L" + LEGACY_SOUND + ";", false));
+                } else if (call.name.equals("getSoundType") && call.desc.equals(OLD_SOUND_IN) && levelSounds == LevelSounds.FORGE
+                        && call.getOpcode() == Opcodes.INVOKESPECIAL) {
+                    // A super call asks the superclass's Forge 26.4 hook itself; through the block it would reach this override again.
+                    call.name = "getSoundsAsHolder";
+                    call.desc = NEW_SOUND_IN;
+                    after.add(new MethodInsnNode(Opcodes.INVOKESTATIC, FORGE_SOUND_HOOKS, "fromHolder", "(Ljava/util/Optional;)L" + LEGACY_SOUND + ";", false));
                 } else if (call.name.equals("getSoundType") && call.desc.equals(OLD_SOUND_IN)) {
-                    // A host without that hook answers from the state and the level.
-                    method.instructions.set(call, new MethodInsnNode(Opcodes.INVOKESTATIC, SOUND_TYPES, "ofIn",
+                    // Forge 26.4's block answers through its own hook; a host without one answers from the state and the level.
+                    String helper = levelSounds == LevelSounds.FORGE ? FORGE_SOUND_HOOKS : SOUND_TYPES;
+                    method.instructions.set(call, new MethodInsnNode(Opcodes.INVOKESTATIC, helper, "ofIn",
                             "(Ljava/lang/Object;" + OLD_SOUND_IN.substring(1), false));
                     changes++;
                     continue;
@@ -208,7 +242,7 @@ public final class LegacyOverrides264Adapter {
 
     // Each bridge calls the class's own old method non-virtually, so a subclass override that calls super cannot loop.
     // An interface gets a default for the methods an interface declares; Block's own methods always win over a default.
-    private static int addBridges(ClassNode node, boolean levelSounds, BiPredicate<String, String> inheritsFrom) {
+    private static int addBridges(ClassNode node, LevelSounds levelSounds, BiPredicate<String, String> inheritsFrom) {
         boolean itf = (node.access & Opcodes.ACC_INTERFACE) != 0;
         int added = 0;
         if (declaresConcrete(node, "getColor", OLD_COLOR) && !declares(node, "getColor", "()I") && isBeamBlock(node, inheritsFrom)) {
@@ -255,12 +289,37 @@ public final class LegacyOverrides264Adapter {
             node.methods.add(soundBridge(node, "getSoundType", OLD_SOUND, NEW_SOUND, 1));
             added++;
         }
-        if (levelSounds && declaresConcrete(node, "getSoundType", OLD_SOUND_IN) && !declares(node, "getSounds", NEW_SOUND_IN)) {
+        if (levelSounds == LevelSounds.NEOFORGE && declaresConcrete(node, "getSoundType", OLD_SOUND_IN)
+                && !declares(node, "getSounds", NEW_SOUND_IN)) {
             // NeoForge's level-aware override, which its 26.4 block extension asks as getSounds(state, level, pos, entity).
             node.methods.add(soundBridge(node, "getSoundType", OLD_SOUND_IN, NEW_SOUND_IN, 4));
             added++;
         }
+        if (levelSounds == LevelSounds.FORGE && declaresConcrete(node, "getSoundType", OLD_SOUND_IN)) {
+            // Forge's level-aware override, which Forge 26.4 asks for as a sound set and as a holder.
+            if (!declares(node, "getSounds", FORGE_SOUND_SET_IN)) {
+                node.methods.add(forgeSoundBridge(node, "getSounds", FORGE_SOUND_SET_IN, "toSet", SOUND_SET));
+                added++;
+            }
+            if (!declares(node, "getSoundsAsHolder", NEW_SOUND_IN)) {
+                node.methods.add(forgeSoundBridge(node, "getSoundsAsHolder", NEW_SOUND_IN, "toHolder", "Ljava/util/Optional;"));
+                added++;
+            }
+        }
         return added;
+    }
+
+    // The old override's answer looked up in the level, or what the superclass answers when it names no set there.
+    private static MethodNode forgeSoundBridge(ClassNode node, String name, String newDesc, String helper, String answer) {
+        MethodNode method = bridge(name, newDesc);
+        for (int slot = 0; slot <= 4; slot++) method.visitVarInsn(Opcodes.ALOAD, slot);
+        method.visitMethodInsn(Opcodes.INVOKESPECIAL, node.name, "getSoundType", OLD_SOUND_IN, false);
+        for (int slot = 0; slot <= 4; slot++) method.visitVarInsn(Opcodes.ALOAD, slot);
+        method.visitMethodInsn(Opcodes.INVOKESPECIAL, node.superName, name, newDesc, false);
+        method.visitVarInsn(Opcodes.ALOAD, 2);
+        method.visitMethodInsn(Opcodes.INVOKESTATIC, FORGE_SOUND_HOOKS, helper,
+                "(L" + LEGACY_SOUND + ";" + answer + "Lnet/minecraft/world/level/LevelReader;)" + answer, false);
+        return finish(method, Opcodes.ARETURN);
     }
 
     // The old override's set; silence is none, and a sound no set matches keeps what the superclass answers.

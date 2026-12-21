@@ -138,8 +138,14 @@ public final class LegacyBrewingStore {
     }
 
     private static String activeNamespace(String fml) throws ReflectiveOperationException {
-        Object context = Class.forName(fml + ".ModLoadingContext").getMethod("get").invoke(null);
-        Object active = LegacyPublicMethods.method(context.getClass(), "getActiveNamespace").invoke(context);
+        Object active;
+        try {
+            // Forge 26.4 keeps the active mod in ActiveModContainer and dropped ModLoadingContext.get().
+            active = Class.forName(fml + ".ActiveModContainer").getMethod("getNamespace").invoke(null);
+        } catch (ClassNotFoundException olderLoader) {
+            Object context = Class.forName(fml + ".ModLoadingContext").getMethod("get").invoke(null);
+            active = LegacyPublicMethods.method(context.getClass(), "getActiveNamespace").invoke(context);
+        }
         // With no mod active both loaders answer minecraft, which is no mod's pack.
         return active == null || active.toString().equals("minecraft") ? null : active.toString();
     }

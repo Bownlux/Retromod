@@ -98,6 +98,48 @@ class LegacyOverrides264AdapterTest {
     }
 
     @Test
+    @DisplayName("With Forge 26.4's hooks, an old level-aware override answers the set and the holder query, and a call asks Forge's helper")
+    void forgeLevelAwareSounds(@TempDir Path dir) throws Throwable {
+        Map<String, byte[]> host = BridgeHarness.compile(dir.resolve("new"), host(true));
+        Map<String, byte[]> old = BridgeHarness.compile(dir.resolve("old"), oldMod());
+        Map<String, byte[]> mod = BridgeHarness.transform("26.4", t -> {
+            t.enablePostProcess(LegacyOverrides264Adapter.FLAG);
+            t.enablePostProcess(LegacyOverrides264Adapter.FORGE_LEVEL_SOUNDS_FLAG);
+        }, BridgeHarness.only(old, "mod/"), host);
+        byte[] disguised = mod.get("mod/Disguised");
+        assertTrue(declares(disguised, "getSounds", LegacyOverrides264Adapter.FORGE_SOUND_SET_IN));
+        assertTrue(declares(disguised, "getSoundsAsHolder", LegacyOverrides264Adapter.NEW_SOUND_IN));
+        assertFalse(declares(disguised, "getSounds", LegacyOverrides264Adapter.NEW_SOUND_IN), "NeoForge's form is not added on Forge");
+        ClassNode calls = new ClassNode();
+        new ClassReader(mod.get("mod/Calls")).accept(calls, 0);
+        boolean asksForge = calls.methods.stream().flatMap(m -> java.util.Arrays.stream(m.instructions.toArray()))
+                .anyMatch(insn -> insn instanceof org.objectweb.asm.tree.MethodInsnNode call
+                        && call.owner.equals(LegacyOverrides264Adapter.FORGE_SOUND_HOOKS) && call.name.equals("ofIn"));
+        assertTrue(asksForge, "the mod's own level-aware call goes through the block's Forge hook");
+    }
+
+    @Test
+    @DisplayName("On Forge 26.4 an old level-aware override's super call reaches the block's default instead of coming back to the override")
+    void forgeLevelAwareSuperCall(@TempDir Path dir) throws Throwable {
+        Map<String, byte[]> host = BridgeHarness.compile(dir.resolve("new"), forgeHost());
+        Map<String, byte[]> old = BridgeHarness.compile(dir.resolve("old"), oldMod());
+        Map<String, byte[]> mod = BridgeHarness.transform("26.4", t -> {
+            t.enablePostProcess(LegacyOverrides264Adapter.FLAG);
+            t.enablePostProcess(LegacyOverrides264Adapter.FORGE_LEVEL_SOUNDS_FLAG);
+        }, BridgeHarness.only(old, "mod/"), host);
+        BridgeHarness.Run run = new BridgeHarness.Run(host, mod);
+        Object block = run.loadClass("mod.Disguised").getConstructor().newInstance();
+        String game = "net/minecraft/world/level/block/ForgeGame";
+        assertEquals("Optional[wool]", run.call(game, "holder", block, true).toString());
+        assertEquals("Optional[stone]", run.call(game, "holder", block, false).toString(),
+                "the super call reads the block's default holder without looping through the override");
+        assertEquals("wool", run.call(game, "set", block, true).toString());
+        assertEquals("stone", run.call(game, "set", block, false).toString());
+        assertEquals("wool", run.call("mod/Calls", "soundIn", block, true).toString());
+        assertEquals("stone", run.call("mod/Calls", "soundIn", block, false).toString());
+    }
+
+    @Test
     @DisplayName("A mod's own level answers 26.4's uncached biome read at block coordinates from its old quart read")
     void uncachedBiome(@TempDir Path dir) throws Throwable {
         Map<String, byte[]> host = BridgeHarness.compile(dir.resolve("new"), host(true));
@@ -250,6 +292,55 @@ class LegacyOverrides264AdapterTest {
                         state.spawnAfterBreak(null, null, null, true);
                         return state.dropped;
                     }
+                }
+                """);
+        return sources;
+    }
+
+    // The 26.4 game on Forge 67: the block's Forge extension asks for a sound set and a holder with the level.
+    private static Map<String, String> forgeHost() {
+        Map<String, String> sources = host(true);
+        sources.put("net/minecraft/world/level/block/Block.java", sources.get("net/minecraft/world/level/block/Block.java")
+                .replace("net.neoforged.neoforge.common.extensions.IBlockExtension", "net.minecraftforge.common.extensions.IForgeBlock"));
+        sources.put("net/minecraft/world/level/block/sounds/BlockSoundSet.java",
+                "package net.minecraft.world.level.block.sounds; public record BlockSoundSet(String name) { public String toString() { return name; } }");
+        String place = "BlockState state, net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos pos, "
+                + "net.minecraft.world.entity.Entity entity";
+        sources.put("net/minecraftforge/common/extensions/IForgeBlock.java", """
+                package net.minecraftforge.common.extensions;
+                import net.minecraft.world.level.block.sounds.BlockSoundSet;
+                import net.minecraft.world.level.block.state.BlockState;
+                public interface IForgeBlock {
+                    default BlockSoundSet getSounds(%s) { return new BlockSoundSet("stone"); }
+                    default java.util.Optional<?> getSoundsAsHolder(%s) { return java.util.Optional.of("stone"); }
+                }
+                """.formatted(place, place));
+        // The rebuilt helper's contract, small: the block's holder reads as a type, and a type answers as a set or a holder.
+        sources.put("com/retromod/legacyapi/forge/common/LegacyForgeSoundHooks264.java", """
+                package com.retromod.legacyapi.forge.common;
+                import com.retromod.legacyapi.minecraft.world.level.block.LegacySoundType;
+                import java.util.Optional;
+                import net.minecraft.world.level.block.sounds.BlockSoundSet;
+                import net.minecraft.world.level.block.state.BlockState;
+                public final class LegacyForgeSoundHooks264 {
+                    public static LegacySoundType ofIn(Object block, %s) {
+                        return fromHolder(((net.minecraftforge.common.extensions.IForgeBlock) block).getSoundsAsHolder(state, level, pos, entity));
+                    }
+                    public static LegacySoundType fromHolder(Optional<?> sounds) { return new LegacySoundType(sounds.map(String::valueOf).orElse("none")); }
+                    public static Optional<?> toHolder(LegacySoundType type, Optional<?> inherited, net.minecraft.world.level.LevelReader level) {
+                        return Optional.of(type.key());
+                    }
+                    public static BlockSoundSet toSet(LegacySoundType type, BlockSoundSet inherited, net.minecraft.world.level.LevelReader level) {
+                        return new BlockSoundSet(type.key());
+                    }
+                }
+                """.formatted(place));
+        sources.put("net/minecraft/world/level/block/ForgeGame.java", """
+                package net.minecraft.world.level.block;
+                import net.minecraft.world.level.block.state.BlockState;
+                public class ForgeGame {
+                    public static Object holder(Block block, boolean lit) { return block.getSoundsAsHolder(new BlockState(block, lit), null, null, null); }
+                    public static Object set(Block block, boolean lit) { return block.getSounds(new BlockState(block, lit), null, null, null); }
                 }
                 """);
         return sources;
