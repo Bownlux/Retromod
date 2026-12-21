@@ -36,9 +36,13 @@ This page keeps the release history readable. The [full technical changelog](htt
 - Restores the command source for old NeoForge command listeners on NeoForge 26.4, and Collective's client hooks for Fabric 1.20.1 and 1.21.1 on 26.3 and 26.4.
 - Restores old mixin hooks on methods 26.4 moved to another class, such as those of MiniHUD, Tweakeroo, Litematica and Nerb, and Silk's client commands.
 - Keeps more old mixin hooks working: Yarn selectors keep their refmap names on Fabric, Forge and NeoForge, and call wraps with MixinExtras sugar follow calls that gained parameters.
+- Adds Minecraft 26.4.1 for Fabric, Quilt, Forge and NeoForge, and Forge 26.4.
+- Runs old Forge mods on Forge 26.4 and 26.4.1, including their entity renderers, particles, fluids and config screens, and shows the Retromod title screen button there.
+- Translates old mods for NeoForge 26.4.0.34 and later builds and for NeoForge 26.4.1, where earlier builds of this snapshot covered only NeoForge 26.4.0.0.
+- Translates Forge and NeoForge mods pinned to an older patch of the running release, such as 26.4 on 26.4.1, and repairs translated mods that send game rule changes the 26.4 way.
 - Adds `batch --game-registration` to compare the game's translation with the CLI's.
 
-Mods that build 26.3's GL samplers or patch the old login handshake still need an update for 26.4. Dye colors an old mod changes are not drawn by 26.4's own renderers. Mixins whose target 26.4 removed outright, such as old container slot hooks, stay inactive. Rendering engines stay on the list of mods that cannot be translated.
+Mods that build 26.3's GL samplers or patch the old login handshake still need an update for 26.4. Dye colors an old mod changes are not drawn by 26.4's own renderers. Mixins whose target 26.4 removed outright, such as old container slot hooks, stay inactive. On NeoForge 26.4.0.34 and later, data generation and `Entity.revive()` still fail, so Curios and Traveler's Backpack for Forge fail when a player respawns there. Rendering engines stay on the list of mods that cannot be translated.
 
 ### Snapshot 7, December 9, 2026
 
