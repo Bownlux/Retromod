@@ -1,0 +1,14 @@
+name: "decocraft"
+badge: borked
+mod_version: "3.0.9 for 1.21.11"
+host_mc: "26.1.2"
+loader: "fabric"
+retromod: "1.3.4"
+links:
+  modrinth: "https://modrinth.com/mod/decocraft"
+summary: "black window after loading the game"
+details: "the game start as usual but after the mojang loading screen, it all turn black, no error that show after loading in the console. I found an error relevant to the crash :  Caught error loading resourcepacks, removing all selected resourcepacks java.lang.AbstractMethodError: Receiver class com.razz.decocraft.models.bbmodel.BBModelLoadingPlugin does not define or inherit an implementation of the ... full log in the linked issue."
+reporter: "Nallandarr"
+date: "2026-12-01"
+issue: 448
+
