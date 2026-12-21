@@ -33,6 +33,9 @@ This page keeps the release history readable. The [full technical changelog](htt
 - Restores the command event hooks of Balm, CraterLib and Architectury and the `/locate` hooks of Repurposed Structures, Moogs Structure Lib and YUNG's structure mods on 26.4.
 - Keeps more 26.3 hooks working on 26.4, including Flashback's chunk rendering hook and the NeoForge tooltip hooks of GlitchCore and Iceberg, and fits old Yarn mods' call-wrapping mixins to calls that gained parameters.
 - Fixes Polytone block set names and old oshi platform checks on 26.4, and keeps vanilla clouds hidden under Better Clouds' clouds there.
+- Restores the command source for old NeoForge command listeners on NeoForge 26.4, and Collective's client hooks for Fabric 1.20.1 and 1.21.1 on 26.3 and 26.4.
+- Restores old mixin hooks on methods 26.4 moved to another class, such as those of MiniHUD, Tweakeroo, Litematica and Nerb, and Silk's client commands.
+- Keeps more old mixin hooks working: Yarn selectors keep their refmap names on Fabric, Forge and NeoForge, and call wraps with MixinExtras sugar follow calls that gained parameters.
 - Adds `batch --game-registration` to compare the game's translation with the CLI's.
 
 Mods that build 26.3's GL samplers or patch the old login handshake still need an update for 26.4. Dye colors an old mod changes are not drawn by 26.4's own renderers. Mixins whose target 26.4 removed outright, such as old container slot hooks, stay inactive. Rendering engines stay on the list of mods that cannot be translated.
