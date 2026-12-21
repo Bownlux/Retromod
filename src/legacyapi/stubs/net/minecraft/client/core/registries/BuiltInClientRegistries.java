@@ -6,4 +6,14 @@ import net.minecraft.core.Registry;
 
 public class BuiltInClientRegistries {
     public static final Registry<DebugScreenEntry> DEBUG_SCREEN_ENTRY = null;
+    public static final Registry<net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<?, ?>> MENU_SCREEN = null;
+    public static final Registry<net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider<?, ?>> BLOCK_ENTITY_RENDERER = null;
+    public static final Registry<net.minecraft.client.renderer.entity.EntityRendererProvider<?>> ENTITY_RENDERER = null;
+    // The element types are left general where no stub exists for them; only the erased field type links.
+    public static final Registry<com.mojang.serialization.MapCodec<?>> ITEM_MODEL_TYPE = null;
+    public static final Registry<com.mojang.serialization.MapCodec<?>> SPECIAL_MODEL_RENDERER_TYPE = null;
+    public static final Registry<com.mojang.serialization.MapCodec<?>> CONDITIONAL_ITEM_MODEL_PROPERTY_TYPE = null;
+    public static final Registry<com.mojang.serialization.MapCodec<?>> RANGE_SELECT_ITEM_MODEL_PROPERTY_TYPE = null;
+    public static final Registry<Object> SELECT_ITEM_MODEL_PROPERTY_TYPE = null;
+    public static final Registry<com.mojang.serialization.MapCodec<?>> ITEM_TINT_SOURCE_TYPE = null;
 }

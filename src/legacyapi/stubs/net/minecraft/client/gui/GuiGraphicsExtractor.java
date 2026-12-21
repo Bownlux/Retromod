@@ -56,4 +56,8 @@ public class GuiGraphicsExtractor {
     public void blitSprite(GuiPipeline pipeline, Identifier sprite, int a, int b, int c, int d, int e, int f, int g, int h, int i) { throw new UnsupportedOperationException(); }
     public void fill(GuiPipeline pipeline, int a, int b, int c, int d, int e) { throw new UnsupportedOperationException(); }
     public void fill(GuiPipeline pipeline, net.minecraft.client.gui.render.TextureSetup setup, int a, int b, int c, int d) { throw new UnsupportedOperationException(); }
+    public void setTooltipForNextFrame(Font font, List<net.minecraft.network.chat.Component> lines,
+            java.util.Optional<net.minecraft.world.inventory.tooltip.TooltipComponent> image, int x, int y, Identifier style) {
+        throw new UnsupportedOperationException();
+    }
 }

@@ -9,12 +9,14 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.renderer.block.FluidModel;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.client.event.CustomizeGuiOverlayEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterFluidModelsEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
+import org.lwjgl.sdl.SDLMouse;
 
-/** Client event members NeoForge 26.4 dropped or reordered, answered with its own members; used on 26.4 hosts only. */
+/** Client event members NeoForge 26.4 dropped or reordered, answered with its own or the game's members; used on 26.4 hosts only. */
 public final class LegacyClientEventMembers264 {
 
     private LegacyClientEventMembers264() {}
@@ -49,6 +51,23 @@ public final class LegacyClientEventMembers264 {
     /** {@code ScreenEvent.Render.getPartialTick()}, the tick the screen's render call took. */
     public static float screenPartialTick(ScreenEvent.Render event) {
         return event.getGuiGraphics().partialTicks();
+    }
+
+    // 26.4's scroll event dropped the button state, and the game reads its buttons from SDL; masks are SDL_BUTTON_MASK.
+
+    /** {@code InputEvent.MouseScrollingEvent.isLeftDown()}. */
+    public static boolean scrollLeftDown(InputEvent.MouseScrollingEvent event) {
+        return (SDLMouse.SDL_GetMouseState(null, null) & 1) != 0;
+    }
+
+    /** {@code InputEvent.MouseScrollingEvent.isMiddleDown()}. */
+    public static boolean scrollMiddleDown(InputEvent.MouseScrollingEvent event) {
+        return (SDLMouse.SDL_GetMouseState(null, null) & 2) != 0;
+    }
+
+    /** {@code InputEvent.MouseScrollingEvent.isRightDown()}. */
+    public static boolean scrollRightDown(InputEvent.MouseScrollingEvent event) {
+        return (SDLMouse.SDL_GetMouseState(null, null) & 4) != 0;
     }
 
     // 26.4 takes the fluid first, and a fluid's source and flowing forms are one fluid.

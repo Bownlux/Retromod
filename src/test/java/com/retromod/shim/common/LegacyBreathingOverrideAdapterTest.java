@@ -49,6 +49,35 @@ class LegacyBreathingOverrideAdapterTest {
     }
 
     @Test
+    void onNeoForge264TheOverrideAnswersTheBreathingHook() throws Exception {
+        ClassNode mob = node(apply(mob(false), (child, ancestor) -> true, BREATHE));
+
+        assertNotNull(method(mob, RENAMED), "the override must be renamed off the final method");
+        assertNull(method(mob, DROWN), "26.4 has no fluid type hook to answer");
+        MethodNode hook = method(mob, BREATHE);
+        assertNotNull(hook, "the breathing hook must be added");
+        assertEquals(BREATHE_DESC, hook.desc);
+        new Analyzer<>(new BasicVerifier()).analyze(mob.name, hook);
+        assertEquals(Opcodes.ICONST_1, firstConstant(hook), "a mob that breathes answers true to the breathing hook");
+        assertEquals(Opcodes.ICONST_0, firstConstant(method(node(apply(mob(false), (child, ancestor) -> true)), DROWN)),
+                "and false to the drowning hook");
+    }
+
+    @Test
+    void offlineNeoForge264TakesTheBreathingHook() {
+        assertEquals(BREATHE, LegacyBreathingOverrideAdapter.offlineHook("26.4"));
+        assertEquals(DROWN, LegacyBreathingOverrideAdapter.offlineHook("26.3"));
+        assertEquals(DROWN, LegacyBreathingOverrideAdapter.offlineHook("1.21.1"));
+    }
+
+    private static int firstConstant(MethodNode method) {
+        for (org.objectweb.asm.tree.AbstractInsnNode insn : method.instructions) {
+            if (insn.getOpcode() == Opcodes.ICONST_0 || insn.getOpcode() == Opcodes.ICONST_1) return insn.getOpcode();
+        }
+        return -1;
+    }
+
+    @Test
     void offlineANeoForgeTargetFrom1205OnGetsTheRepair() {
         assertTrue(LegacyBreathingOverrideAdapter.offlineNeedsRepair(true, "1.21.1"));
         assertTrue(LegacyBreathingOverrideAdapter.offlineNeedsRepair(true, "1.20.5"));

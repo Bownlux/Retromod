@@ -47,7 +47,7 @@ public class RetromodCli {
     private static final Logger LOGGER = LoggerFactory.getLogger("retromod-cli");
     private static final String VERSION = RetromodVersion.RETROMOD_VERSION;
     // The newest Minecraft version the release builds for. Each command can override it with --target.
-    private static final String DEFAULT_TARGET_MC_VERSION = "26.4";
+    private static final String DEFAULT_TARGET_MC_VERSION = "26.4.1";
     private static String TARGET_MC_VERSION = DEFAULT_TARGET_MC_VERSION;
     private static boolean targetMcVersionExplicit;
     private static final Pattern CLIENT_JAR_VERSION = Pattern.compile(
@@ -813,6 +813,8 @@ public class RetromodCli {
         Path outputFolder = modsFolder.resolve("retromod-output");
         boolean useAot = false;
         Path mcJarPath = null;
+        // A check of the game against the CLI: each jar gets what the host's entry point registers for every mod.
+        String gameRegistrationLoader = null;
         
         for (int i = 2; i < args.length; i++) {
             if ("--output".equals(args[i]) && i + 1 < args.length) {
@@ -821,6 +823,8 @@ public class RetromodCli {
                 useAot = true;
             } else if ("--mc-jar".equals(args[i]) && i + 1 < args.length) {
                 mcJarPath = Path.of(args[++i]);
+            } else if ("--game-registration".equals(args[i])) {
+                gameRegistrationLoader = gameEntryPointLoader(optionValue(args, "--target-loader"));
             }
         }
 
@@ -916,6 +920,11 @@ public class RetromodCli {
                     } else {
                         RetromodTransformer transformer = RetromodTransformer.getInstance();
                         transformer.resetOfflineRegistrations();
+                        // The game registers before it reads any mod, so a check of it does too.
+                        if (gameRegistrationLoader != null) {
+                            com.retromod.core.GameRegistration.register(transformer, gameRegistrationLoader,
+                                    TARGET_MC_VERSION);
+                        }
                         // As in transform: the mod's own version decides its SRG ids and skips
                         // redirects limited to older mods. The reset above cleared both.
                         String modSource = sourceVersionUnknown ? null : info.targetMcVersion();
@@ -931,8 +940,10 @@ public class RetromodCli {
                         // They are set before registration, where the GeckoLib moves read which GeckoLib a library holds.
                         transformer.setLinkedLibraries(libraries);
                         try {
-                            // The same registration as the single-mod command, in the game's order.
-                            registerAuxiliaryRedirects(transformer, info, versionShims);
+                            if (gameRegistrationLoader == null) {
+                                // The same registration as the single-mod command, in the game's order.
+                                registerAuxiliaryRedirects(transformer, info, versionShims);
+                            }
                             transformJar(modFile.toPath(), outputPath, transformer, info);
                         } finally {
                             transformer.clearLinkedLibraries();
@@ -1630,6 +1641,8 @@ public class RetromodCli {
             }
             }
 
+            // An old mixin hook on a method the host moved goes into a new mixin of the mod's own, as on the runtime paths.
+            com.retromod.mixin.MixinRelocations.applyToJar(tempOutput, transformer);
             JarSignatureSanitizer.sanitizeJar(tempOutput);
 
             // Opening the completed archive catches a missing central directory before it can
@@ -2047,6 +2060,8 @@ public class RetromodCli {
         Objects.requireNonNull(budget, "budget");
         Objects.requireNonNull(syntheticKey, "syntheticKey");
 
+        // A bundled jar that lists an entry twice keeps one copy of each, so every step below can read it.
+        jarData = com.retromod.core.NestedJarEntries.withSingleEntries(jarData, syntheticKey);
         budget.reserve(0, syntheticKey);
         if (com.retromod.core.NestedArchivePolicy.shouldPreserve(
                 jarData, budget, syntheticKey)) {
@@ -2284,6 +2299,12 @@ public class RetromodCli {
             }
 
             byte[] transformed = modified ? boundedOutput.toByteArray() : jarData;
+            // An old mixin hook on a method the host moved goes into a new mixin of the library's own.
+            byte[] relocated = com.retromod.mixin.MixinRelocations.applyToJarBytes(transformed, transformer);
+            if (relocated != transformed) {
+                transformed = relocated;
+                modified = true;
+            }
             var embedding = com.retromod.core.SyntheticEmbedder.embedIntoJarBytes(
                     transformed, syntheticKey, transformer);
             if (!embedding.succeeded()) {
@@ -2881,6 +2902,13 @@ public class RetromodCli {
         System.out.println();
         System.out.println("The mods folder is ready for Minecraft " + TARGET_MC_VERSION + ".");
         System.out.println("Some mods may still need manual work for APIs that changed substantially.");
+    }
+
+    /** The loader whose entry point a {@code --game-registration} batch copies: the target loader, else Fabric. */
+    static String gameEntryPointLoader(String targetLoader) {
+        if (targetLoader == null) return "fabric";
+        String loader = targetLoader.trim().toLowerCase(java.util.Locale.ROOT);
+        return "quilt".equals(loader) ? "fabric" : loader;
     }
 
     /** The value after {@code flag}, or null. */
@@ -3504,6 +3532,7 @@ public class RetromodCli {
         System.out.println("  --host-jar <path>              Read a loader jar as the host's classes (repeatable)");
         System.out.println("  --aot                          Prepare bytecode ahead of launch");
         System.out.println("  --verify                       Check unresolved references");
+        System.out.println("  --game-registration            Make batch register what the loader's entry point does in game");
         System.out.println("  --skip-risky                   Make aot skip a mod whose scan scores "
                 + ModComplexityAnalyzer.SKIP_SCORE + " or more");
         System.out.println("  --force                        Accepted for older scripts. It changes nothing");
@@ -3538,7 +3567,7 @@ public class RetromodCli {
                 case "--out" -> out = Path.of(args[++i]);
                 default -> {
                     System.err.println("Unknown option: " + args[i]);
-                    System.err.println("Usage: loader-api-coverage [--loader fabric] [--hosts 26.1,26.2,26.3] "
+                    System.err.println("Usage: loader-api-coverage [--loader fabric] [--hosts 26.1,26.2,26.3,26.4] "
                             + "[--status <status.tsv>] [--usage <ranked-members.tsv>] [--out <folder>]");
                     System.exit(1);
                 }

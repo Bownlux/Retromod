@@ -5,6 +5,8 @@ import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponentPatch;
 
 public interface TransferVariant<O> {
+    boolean isBlank();
+    O getObject();
     DataComponentPatch getComponentsPatch();
     DataComponentMap getComponents();
 }

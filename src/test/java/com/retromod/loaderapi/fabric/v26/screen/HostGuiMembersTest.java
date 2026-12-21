@@ -58,7 +58,7 @@ class HostGuiMembersTest {
         List<String> missing = new ArrayList<>();
         int checked = 0;
         for (Member member : members()) {
-            if (!member.owner().startsWith("net/fabricmc/fabric/")) continue;
+            if (!member.owner().startsWith("net/fabricmc/fabric/") || !calledOn(member, line)) continue;
             checked++;
             if (surface.member(member.owner(), member.name(), member.desc()) == HostSurface.Presence.MISSING) {
                 missing.add(member.owner() + "." + member.name() + member.desc());
@@ -96,11 +96,12 @@ class HostGuiMembersTest {
         assertEquals(List.of(), missing, "in " + jarName);
     }
 
-    /** Whether the helpers call {@code member} on {@code host}; old debug text takes another path on 26.4. */
+    /** Whether the helpers call {@code member} on {@code host}; old debug text and HUD elements take another path on 26.4. */
     private static boolean calledOn(Member member, String host) {
         if (RetromodVersion.compareMcVersions(host, "26.4") >= 0) {
-            return !member.equals(HostGui.DEBUG_REGISTER) && !member.equals(HostGui.DEBUG_ADD_GROUP);
+            return !member.equals(HostGui.DEBUG_REGISTER) && !member.equals(HostGui.DEBUG_ADD_GROUP)
+                    && !HostGui.BEFORE_264.contains(member);
         }
-        return !HostGui.DEBUG_REGISTRY_PATH.contains(member);
+        return !HostGui.DEBUG_REGISTRY_PATH.contains(member) && !HostGui.FROM_264.contains(member);
     }
 }

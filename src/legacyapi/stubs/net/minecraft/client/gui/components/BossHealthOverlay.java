@@ -2,4 +2,6 @@
 package net.minecraft.client.gui.components;
 
 public class BossHealthOverlay {
+    // 26.3 and 26.4.
+    public boolean shouldCreateWorldFog() { throw new UnsupportedOperationException(); }
 }

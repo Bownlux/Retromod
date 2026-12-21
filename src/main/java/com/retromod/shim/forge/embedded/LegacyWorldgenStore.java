@@ -437,9 +437,15 @@ public final class LegacyWorldgenStore {
 
     private static String activeNamespace() {
         try {
-            Object context = firstClass("net.minecraftforge.fml.ModLoadingContext", "net.neoforged.fml.ModLoadingContext")
-                    .getMethod("get").invoke(null);
-            Object namespace = LegacyPublicMethods.method(context.getClass(), "getActiveNamespace").invoke(context);
+            Object namespace;
+            try {
+                // Forge 26.4 keeps the active mod in ActiveModContainer and dropped ModLoadingContext.get().
+                namespace = Class.forName("net.minecraftforge.fml.ActiveModContainer").getMethod("getNamespace").invoke(null);
+            } catch (ClassNotFoundException olderLoader) {
+                Object context = firstClass("net.minecraftforge.fml.ModLoadingContext", "net.neoforged.fml.ModLoadingContext")
+                        .getMethod("get").invoke(null);
+                namespace = LegacyPublicMethods.method(context.getClass(), "getActiveNamespace").invoke(context);
+            }
             return namespace == null ? null : namespace.toString();
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             return null;

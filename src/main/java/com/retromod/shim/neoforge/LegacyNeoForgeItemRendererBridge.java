@@ -26,6 +26,10 @@ public final class LegacyNeoForgeItemRendererBridge {
     // A Forge mod's calls name Forge's interface until the Forge-to-NeoForge rename reaches them.
     static final String FORGE_EXTENSIONS = "net/minecraftforge/client/extensions/common/IClientItemExtensions";
     static final String REGISTER_ITEM_MODELS = "net/neoforged/neoforge/client/event/RegisterItemModelsEvent";
+    static final String CLIENT_REGISTRIES = "net/minecraft/client/core/registries/ClientRegistries";
+    static final String ITEM_MODEL_REGISTRY = "ITEM_MODEL_TYPE";
+    // The first NeoForge host that keeps item model types in a client registry.
+    static final String FIRST_REGISTRY_HOST = "26.4";
     // Every NeoForge host ships this class, so reading it tells a running NeoForge host from an offline run.
     static final String ANCHOR = "net/neoforged/neoforge/common/NeoForge";
     static final String UNBAKED = "net/minecraft/client/renderer/item/ItemModel$Unbaked";
@@ -60,12 +64,12 @@ public final class LegacyNeoForgeItemRendererBridge {
         ModConstructorHooks.register(t, HOOK_KEY, LegacyNeoForgeItemRendererBridge::plan);
     }
 
-    /** Whether the host has NeoForge's item model event, no old base, no old getter, and the 26.1 item model bake. */
+    /** Whether the host has NeoForge's item model event or registry, no old base, no old getter, and the 26.1 item model bake. */
     static boolean hostTakesBridge(Function<String, ClassNode> host) {
         // Offline the CLI reads only the vanilla jar, so the target version stands in for the host.
         if (host.apply(ANCHOR) == null) return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, FIRST_HOST) >= 0;
         ClassNode extensions = host.apply(NEO_EXTENSIONS);
-        if (host.apply(REGISTER_ITEM_MODELS) == null || extensions == null) return false;
+        if (extensions == null || !addsItemModelTypes(host)) return false;
         if (host.apply(LegacyItemRendererBridge.OLD_RENDERER) != null) return false;
         if (extensions.methods.stream().anyMatch(m -> m.name.equals(LegacyItemRendererBridge.GET_CUSTOM_RENDERER))) return false;
         // A dedicated server reads no client class, so the version rule decides there, as offline.
@@ -73,6 +77,15 @@ public final class LegacyNeoForgeItemRendererBridge {
         if (unbaked == null) return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, FIRST_HOST) >= 0;
         // NeoForge 1.21.4 to 1.21.11 bake item models without a transformation, which the rebuilt model is not written for.
         return unbaked.methods.stream().anyMatch(m -> m.name.equals("bake") && m.desc.equals(BAKE_DESC));
+    }
+
+    // NeoForge 26.4 adds item model types to a client registry instead of posting the item model event.
+    private static boolean addsItemModelTypes(Function<String, ClassNode> host) {
+        if (host.apply(REGISTER_ITEM_MODELS) != null) return true;
+        ClassNode registries = host.apply(CLIENT_REGISTRIES);
+        // A dedicated server reads no client class, so the version rule decides there, as offline.
+        if (registries == null) return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, FIRST_REGISTRY_HOST) >= 0;
+        return registries.fields.stream().anyMatch(field -> field.name.equals(ITEM_MODEL_REGISTRY));
     }
 
     /** Whether the host still has MultiBufferSource, which old renderers then take instead of Retromod's stand-in. */

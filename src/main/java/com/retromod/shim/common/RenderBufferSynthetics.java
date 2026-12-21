@@ -8,10 +8,14 @@ package com.retromod.shim.common;
 
 import com.retromod.core.ClassResourceInspector;
 import com.retromod.core.RetromodTransformer;
+import com.retromod.core.RetromodVersion;
 import com.retromod.util.GeneratedLog;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
 
 import static org.objectweb.asm.Opcodes.*;
 
@@ -30,12 +34,11 @@ import static org.objectweb.asm.Opcodes.*;
  * <ul>
  *   <li>{@code MultiBufferSource} interface with the exact 26.1 shape: abstract
  *       {@code getBuffer(rendertype/RenderType)} plus the {@code immediate(...)} statics.</li>
- *   <li>{@code BufferSource}: {@code getBuffer} returns a REAL 26.2
+ *   <li>{@code BufferSource}: {@code getBuffer} returns a REAL host
  *       {@code BufferBuilder} constructed from the RenderType's own {@code format()} and
- *       {@code primitiveTopology()} (both verified present on 26.2), so mod geometry code
- *       actually runs. The {@code endBatch} family is STAGED: building works, frame submission
- *       needs the 26.2 submit pipeline, so it warns once and drops the batch instead of
- *       crashing.</li>
+ *       {@code primitiveTopology()}, so mod geometry code actually runs. The {@code endBatch}
+ *       family is STAGED: building works, frame submission needs the 26.2 submit pipeline,
+ *       so it warns once and drops the batch instead of crashing.</li>
  *   <li>{@code Tesselator}: {@code getInstance()/begin(topology, format)} returns a real
  *       {@code BufferBuilder} backed by a {@code ByteBufferBuilder} (26.2 public ctors
  *       verified), so immediate-mode geometry code links and builds.</li>
@@ -58,6 +61,8 @@ public final class RenderBufferSynthetics {
     private static final String OLD_TES = "com/mojang/blaze3d/vertex/Tesselator";
     private static final String OLD_MODE = "com/mojang/blaze3d/vertex/VertexFormat$Mode";
     private static final String TOPOLOGY = "com/mojang/blaze3d/PrimitiveTopology";
+    private static final String RENDERPEARL_TOPOLOGY = "com/mojang/renderpearl/api/pipeline/PrimitiveTopology";
+    private static final String RENDERPEARL_FORMAT = "com/mojang/renderpearl/api/vertex/VertexFormat";
 
     static final String LEVEL_CONTEXT = "net/fabricmc/fabric/api/client/rendering/v1/level/LevelRenderContext";
     // Fabric API's older names for the context, in either package an old mod may name.
@@ -74,8 +79,6 @@ public final class RenderBufferSynthetics {
     private static final String L_VC = "L" + VERTEX_CONSUMER + ";";
     private static final String L_BB = "L" + BUFFER_BUILDER + ";";
     private static final String L_BBB = "L" + BYTE_BUFFER_BUILDER + ";";
-    private static final String L_VF = "L" + VERTEX_FORMAT + ";";
-    private static final String L_TOPO = "L" + TOPOLOGY + ";";
     private static final String L_MBS = "L" + MBS + ";";
     private static final String L_BS = "L" + BS + ";";
     static final String LEGACY_BEGIN = "(" + L_BB + "Ljava/lang/Object;Ljava/lang/Object;)V";
@@ -86,11 +89,28 @@ public final class RenderBufferSynthetics {
     /** Default per-RenderType buffer capacity, matching vanilla's transient buffer size. */
     private static final int BUFFER_CAPACITY = 786432;
 
+    /** The topology and vertex format classes one host's buffers take; 26.2, 26.3 and 26.4 pair them differently. */
+    record BufferTypes(String topology, String format) {
+        static final BufferTypes MC_26_2 = new BufferTypes(TOPOLOGY, VERTEX_FORMAT);
+        static final BufferTypes MC_26_3 = new BufferTypes(RENDERPEARL_TOPOLOGY, RENDERPEARL_FORMAT);
+        static final BufferTypes MC_26_4 = new BufferTypes(RENDERPEARL_TOPOLOGY, VERTEX_FORMAT);
+
+        String topologyDesc() {
+            return "L" + topology + ";";
+        }
+
+        String formatDesc() {
+            return "L" + format + ";";
+        }
+    }
+
     /** Register the synthetics and every redirect mapping the deleted 26.1 types onto them. */
     public static void register(RetromodTransformer t) {
+        // A jar whose chain starts at 26.3 takes no 26.2 to 26.3 moves, so the stand-ins are built in the host's own types.
+        BufferTypes types = hostTypes(ClassResourceInspector.read(RENDER_TYPE), RetromodVersion.TARGET_MC_VERSION);
         t.registerSyntheticClass(MBS, generateInterface());
-        t.registerSyntheticClass(BS, generateBufferSource());
-        t.registerSyntheticClass(TES, generateTesselator());
+        t.registerSyntheticClass(BS, generateBufferSource(types));
+        t.registerSyntheticClass(TES, generateTesselator(types));
 
         t.registerClassRedirect(OLD_MBS, MBS);
         t.registerClassRedirect(OLD_BS, BS);
@@ -115,7 +135,7 @@ public final class RenderBufferSynthetics {
      * started it and {@code end()} drew it. Each old builder is a position-only builder on the stand-in's buffer, so every
      * old vertex call links and runs; like the other stand-in batches, nothing it builds is drawn.
      */
-    private static void emitPre121ImmediateMode(ClassWriter cw) {
+    private static void emitPre121ImmediateMode(ClassWriter cw, BufferTypes types) {
         // public static synchronized BufferBuilder sink(): a builder of a small tesselator kept for dropped calls, so
         // handing one out never resets the shared tesselator's builder a mod may still be filling.
         cw.visitField(ACC_PRIVATE | ACC_STATIC, "sinkTesselator", "L" + TES + ";", null, null).visitEnd();
@@ -156,9 +176,9 @@ public final class RenderBufferSynthetics {
         gb.visitFieldInsn(GETFIELD, TES, "buffer", L_BBB);
         gb.visitMethodInsn(INVOKEVIRTUAL, BYTE_BUFFER_BUILDER, "clear", "()V", false);
         gb.visitVarInsn(ALOAD, 0);
-        gb.visitFieldInsn(GETSTATIC, TOPOLOGY, "QUADS", L_TOPO);
-        gb.visitFieldInsn(GETSTATIC, DEFAULT_VERTEX_FORMAT, "POSITION", L_VF);
-        gb.visitMethodInsn(INVOKEVIRTUAL, TES, "begin", "(" + L_TOPO + L_VF + ")" + L_BB, false);
+        gb.visitFieldInsn(GETSTATIC, types.topology(), "QUADS", types.topologyDesc());
+        gb.visitFieldInsn(GETSTATIC, DEFAULT_VERTEX_FORMAT, "POSITION", types.formatDesc());
+        gb.visitMethodInsn(INVOKEVIRTUAL, TES, "begin", "(" + types.topologyDesc() + types.formatDesc() + ")" + L_BB, false);
         gb.visitInsn(ARETURN);
         gb.visitMaxs(0, 0);
         gb.visitEnd();
@@ -217,6 +237,28 @@ public final class RenderBufferSynthetics {
         }
     }
 
+    /** The host's buffer types, read from its RenderType; a server or an offline run without the client answers by the target. */
+    static BufferTypes hostTypes(ClassNode renderType, String target) {
+        String topology = returnClass(renderType, "primitiveTopology");
+        String format = returnClass(renderType, "format");
+        if (topology != null && format != null) return new BufferTypes(topology, format);
+        if (RetromodVersion.compareMcVersions(target, "26.4") >= 0) return BufferTypes.MC_26_4;
+        if (RetromodVersion.compareMcVersions(target, "26.3") >= 0) return BufferTypes.MC_26_3;
+        return BufferTypes.MC_26_2;
+    }
+
+    // The class a no-argument method of the host class returns, or null when the class or method is missing.
+    private static String returnClass(ClassNode owner, String name) {
+        if (owner == null) return null;
+        for (MethodNode method : owner.methods) {
+            Type returned = Type.getReturnType(method.desc);
+            if (method.name.equals(name) && method.desc.startsWith("()") && returned.getSort() == Type.OBJECT) {
+                return returned.getInternalName();
+            }
+        }
+        return null;
+    }
+
     /** Whether the host's Fabric level render context still has consumers(); a host without Fabric API reads null. */
     static boolean levelContextHasConsumers(org.objectweb.asm.tree.ClassNode context) {
         if (context == null) return false;
@@ -272,10 +314,13 @@ public final class RenderBufferSynthetics {
         return cw.toByteArray();
     }
 
-    /**
-     * The BufferSource stand-in: real per-RenderType 26.2 BufferBuilders; staged endBatch.
-     */
+    /** The BufferSource stand-in in 26.2's shape. */
     public static byte[] generateBufferSource() {
+        return generateBufferSource(BufferTypes.MC_26_2);
+    }
+
+    /** The BufferSource stand-in: real per-RenderType host BufferBuilders in {@code types}; staged endBatch. */
+    static byte[] generateBufferSource(BufferTypes types) {
         ClassWriter cw = newWriter();
         cw.visit(V17, ACC_PUBLIC, BS, null, "java/lang/Object", new String[]{MBS});
 
@@ -351,11 +396,11 @@ public final class RenderBufferSynthetics {
         g.visitLdcInsn(BUFFER_CAPACITY);
         g.visitMethodInsn(INVOKESPECIAL, BYTE_BUFFER_BUILDER, "<init>", "(I)V", false);
         g.visitVarInsn(ALOAD, 1);
-        g.visitMethodInsn(INVOKEVIRTUAL, RENDER_TYPE, "primitiveTopology", "()" + L_TOPO, false);
+        g.visitMethodInsn(INVOKEVIRTUAL, RENDER_TYPE, "primitiveTopology", "()" + types.topologyDesc(), false);
         g.visitVarInsn(ALOAD, 1);
-        g.visitMethodInsn(INVOKEVIRTUAL, RENDER_TYPE, "format", "()" + L_VF, false);
+        g.visitMethodInsn(INVOKEVIRTUAL, RENDER_TYPE, "format", "()" + types.formatDesc(), false);
         g.visitMethodInsn(INVOKESPECIAL, BUFFER_BUILDER, "<init>",
-                "(" + L_BBB + L_TOPO + L_VF + ")V", false);
+                "(" + L_BBB + types.topologyDesc() + types.formatDesc() + ")V", false);
         g.visitVarInsn(ASTORE, 2);
         g.visitVarInsn(ALOAD, 0);
         g.visitFieldInsn(GETFIELD, BS, "buffers", "Ljava/util/Map;");
@@ -402,8 +447,13 @@ public final class RenderBufferSynthetics {
         m.visitEnd();
     }
 
-    /** The Tesselator stand-in: 26.1 shape over the surviving 26.2 buffer classes. */
+    /** The Tesselator stand-in in 26.2's shape. */
     public static byte[] generateTesselator() {
+        return generateTesselator(BufferTypes.MC_26_2);
+    }
+
+    /** The Tesselator stand-in: 26.1 shape over the surviving host buffer classes, which take {@code types}. */
+    static byte[] generateTesselator(BufferTypes types) {
         ClassWriter cw = newWriter();
         cw.visit(V17, ACC_PUBLIC, TES, null, "java/lang/Object", null);
 
@@ -462,7 +512,7 @@ public final class RenderBufferSynthetics {
         // (the mod's original VertexFormat$Mode parameter arrives as PrimitiveTopology
         // through the class redirect; the constant set is identical)
         MethodVisitor b = cw.visitMethod(ACC_PUBLIC, "begin",
-                "(" + L_TOPO + L_VF + ")" + L_BB, null, null);
+                "(" + types.topologyDesc() + types.formatDesc() + ")" + L_BB, null, null);
         b.visitCode();
         b.visitTypeInsn(NEW, BUFFER_BUILDER);
         b.visitInsn(DUP);
@@ -471,7 +521,7 @@ public final class RenderBufferSynthetics {
         b.visitVarInsn(ALOAD, 1);
         b.visitVarInsn(ALOAD, 2);
         b.visitMethodInsn(INVOKESPECIAL, BUFFER_BUILDER, "<init>",
-                "(" + L_BBB + L_TOPO + L_VF + ")V", false);
+                "(" + L_BBB + types.topologyDesc() + types.formatDesc() + ")V", false);
         b.visitInsn(ARETURN);
         b.visitMaxs(0, 0);
         b.visitEnd();
@@ -482,7 +532,7 @@ public final class RenderBufferSynthetics {
         cl.visitMaxs(0, 0);
         cl.visitEnd();
 
-        emitPre121ImmediateMode(cw);
+        emitPre121ImmediateMode(cw, types);
         cw.visitEnd();
         return cw.toByteArray();
     }

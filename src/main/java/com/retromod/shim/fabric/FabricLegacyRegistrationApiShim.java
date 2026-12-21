@@ -26,7 +26,8 @@ import static org.objectweb.asm.Opcodes.*;
  * instead of a {@code HolderLookup.Provider}. A mod's condition still implements the old method, so
  * the class would be abstract on 26.1 and fail when its codec builds one. The condition is given a
  * generated subinterface that keeps the old method abstract and implements the new one by calling
- * it with no provider, which the old contract already allowed.
+ * it with no provider, which the old contract already allowed. From 26.4 it passes the host's lookup
+ * when that is a full holder lookup.
  */
 public class FabricLegacyRegistrationApiShim implements MinecraftVersionedApiShim {
 
@@ -427,7 +428,8 @@ public class FabricLegacyRegistrationApiShim implements MinecraftVersionedApiShi
                 "java/lang/Object", new String[]{RESOURCE_CONDITION});
         cw.visitMethod(ACC_PUBLIC | ACC_ABSTRACT, "test", "(L" + HOLDER_PROVIDER + ";)Z", null, null)
                 .visitEnd();
-        MethodVisitor bridge = cw.visitMethod(ACC_PUBLIC, "test", "(L" + conditionLookupType() + ";)Z", null,
+        String lookupType = conditionLookupType();
+        MethodVisitor bridge = cw.visitMethod(ACC_PUBLIC, "test", "(L" + lookupType + ";)Z", null,
                 null);
         bridge.visitCode();
         // The lookup is kept for the test's length, so an old tag check inside it can still read it.
@@ -440,7 +442,23 @@ public class FabricLegacyRegistrationApiShim implements MinecraftVersionedApiShi
         bridge.visitVarInsn(ASTORE, 2);
         bridge.visitLabel(start);
         bridge.visitVarInsn(ALOAD, 0);
-        bridge.visitInsn(ACONST_NULL);
+        if (GETTER_PROVIDER.equals(lookupType)) {
+            // A 26.4 lookup that is a full holder lookup reaches the old test; any other gets null, as before 26.4.
+            Label notHolderLookup = new Label();
+            Label call = new Label();
+            bridge.visitVarInsn(ALOAD, 1);
+            bridge.visitTypeInsn(INSTANCEOF, HOLDER_PROVIDER);
+            bridge.visitJumpInsn(IFEQ, notHolderLookup);
+            bridge.visitVarInsn(ALOAD, 1);
+            bridge.visitTypeInsn(CHECKCAST, HOLDER_PROVIDER);
+            bridge.visitJumpInsn(GOTO, call);
+            bridge.visitLabel(notHolderLookup);
+            bridge.visitInsn(ACONST_NULL);
+            bridge.visitLabel(call);
+        } else {
+            // 26.1 to 26.3 pass a registry info lookup, which is never a holder lookup.
+            bridge.visitInsn(ACONST_NULL);
+        }
         bridge.visitMethodInsn(INVOKEINTERFACE, LEGACY_CONDITION, "test",
                 "(L" + HOLDER_PROVIDER + ";)Z", true);
         bridge.visitLabel(end);

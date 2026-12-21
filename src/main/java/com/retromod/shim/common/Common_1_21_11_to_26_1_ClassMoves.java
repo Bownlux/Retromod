@@ -26,6 +26,13 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
 
     /** Registers every vanilla and blaze3d move; loader API renames stay in each loader's shim. */
     public static void register(RetromodTransformer transformer) {
+        // Every mod takes these on a 26.x host, as the CLI registers them alone for a chain that starts after 26.1.
+        try (var everyMod = transformer.registeringForEveryMod()) {
+            registerMoves(transformer);
+        }
+    }
+
+    private static void registerMoves(RetromodTransformer transformer) {
         // Block properties' hasPostProcess setter went in 26.1; the helper keeps the old call harmless.
         LegacyStatePredicateBridge.register(transformer);
         LegacyItemSubPredicateBridge.register(transformer);
@@ -1197,6 +1204,9 @@ public final class Common_1_21_11_to_26_1_ClassMoves {
         t.registerSuperclassRebase(
                 "net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener",
                 ReloadListenerSynthetic.INTERNAL);
+        // A 26.x mod extends the live Codec listener; in the game this step reaches it too (Jade 26.3 on 26.4).
+        t.limitSuperclassRebaseToModsBefore(
+                "net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener", "26.1");
     }
 
     /** Register a Retromod class as an embeddable synthetic (idempotent and best-effort). */

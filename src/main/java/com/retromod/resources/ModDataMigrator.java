@@ -272,6 +272,10 @@ public final class ModDataMigrator {
             // {"Name", "Properties"} state, such as a world transmutation, failed to load.
             normalized = Worldgen26_3Migrator.migrateStates(normalized);
         }
+        // 26.4 reads a matching_fluids predicate without a state as every state of the fluid; 26.3 matched the form named.
+        if (FluidPredicates264Migrator.appliesTo(sourceMcVersion, targetMcVersion, entryName)) {
+            normalized = FluidPredicates264Migrator.migrate(normalized);
+        }
 
         // 1.21.2 replaced ingredient objects ({"item": ...}, {"tag": ...}) with a bare id or
         // "#tag" string, and skips a recipe in the old shape. 26.3 loads recipes with the

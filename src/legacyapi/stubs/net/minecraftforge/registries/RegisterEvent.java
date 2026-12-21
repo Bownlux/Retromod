@@ -13,5 +13,6 @@ public class RegisterEvent implements IModBusEvent {
     RegisterEvent() {}
     public static EventBus<RegisterEvent> getBus(BusGroup group) { throw new UnsupportedOperationException(); }
     public ResourceKey<? extends Registry<?>> getRegistryKey() { throw new UnsupportedOperationException(); }
+    public <T> Registry<T> getVanillaRegistry() { throw new UnsupportedOperationException(); }
     public <T> void register(ResourceKey<? extends Registry<T>> key, Identifier name, Supplier<T> valueSupplier) { throw new UnsupportedOperationException(); }
 }

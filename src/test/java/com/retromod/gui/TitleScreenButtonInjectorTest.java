@@ -13,6 +13,7 @@ import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Forge on EventBus 7 posts ScreenEvent.Init.Post only through the event's own static BUS. */
@@ -30,6 +31,29 @@ class TitleScreenButtonInjectorTest {
         assertEquals(before + 1, StaticBusEvent.listeners().size());
         assertSame(listener, StaticBusEvent.listeners().get(before),
                 "the bus must receive the listener Retromod passed in");
+    }
+
+    @Test
+    @DisplayName("Forge 26.4, whose MinecraftForge has no EVENT_BUS, still gets the listener through the event's BUS")
+    void forge264SubscribesWithoutTheGameBus() throws Exception {
+        int before = StaticBusEvent.listeners().size();
+        Consumer<Object> listener = event -> { };
+
+        TitleScreenButtonInjector.addForgeListener(Forge264MinecraftForge.class, StaticBusEvent.class, listener);
+        assertEquals(before + 1, StaticBusEvent.listeners().size());
+        assertSame(listener, StaticBusEvent.listeners().get(before));
+    }
+
+    @Test
+    @DisplayName("An EventBus 6 event on a host without a game bus fails loudly instead of subscribing nowhere")
+    void eventBus6WithoutAGameBusFails() {
+        assertThrows(NoSuchFieldException.class, () -> TitleScreenButtonInjector.addForgeListener(
+                Forge264MinecraftForge.class, StaticBusEvent.EventBus6Event.class, event -> { }));
+    }
+
+    /** Forge 67's MinecraftForge: the static EVENT_BUS field is gone. */
+    static final class Forge264MinecraftForge {
+        private Forge264MinecraftForge() {}
     }
 
     @Test

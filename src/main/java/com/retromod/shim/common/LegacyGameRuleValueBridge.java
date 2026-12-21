@@ -141,7 +141,10 @@ public final class LegacyGameRuleValueBridge {
         String ctor = "(L" + CATEGORY + ";L" + RULE_TYPE + ";Lcom/mojang/brigadier/arguments/ArgumentType;L" + RULES
                 + "$VisitorCaller;Lcom/mojang/serialization/Codec;Ljava/util/function/ToIntFunction;L" + OBJECT
                 + ";Lnet/minecraft/world/flag/FeatureFlagSet;)V";
-        return method(rule, "<init>", ctor) && method(rule, "category", "()L" + CATEGORY + ";")
+        // 26.4 takes a context-free argument there; LegacyCommandCalls264 turns the rebuilt rules' brigadier type into one.
+        String ctor264 = ctor.replace("Lcom/mojang/brigadier/arguments/ArgumentType;",
+                "Lnet/minecraft/commands/arguments/SerializableArgument$ContextFree;");
+        return (method(rule, "<init>", ctor) || method(rule, "<init>", ctor264)) && method(rule, "category", "()L" + CATEGORY + ";")
                 && CATEGORIES.stream().allMatch(name -> staticField(category, name, "L" + CATEGORY + ";"))
                 && staticField(type, "BOOL", "L" + RULE_TYPE + ";") && staticField(type, "INT", "L" + RULE_TYPE + ";")
                 && registries.fields.stream().anyMatch(f -> f.name.equals("GAME_RULE"))

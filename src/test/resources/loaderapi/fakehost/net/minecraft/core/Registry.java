@@ -12,4 +12,9 @@ public interface Registry<T> {
     java.util.Set<Identifier> keySet();
 
     default Holder<T> wrapAsHolder(T value) { return Holder.direct(value); }
+
+    static <V, T extends V> T register(Registry<V> registry, Identifier id, T value) {
+        ((DefaultedRegistry<V>) registry).put(id, value);
+        return value;
+    }
 }

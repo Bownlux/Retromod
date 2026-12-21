@@ -12,7 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.resources.Identifier;
 import net.neoforged.fml.ModLoadingContext;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
@@ -24,7 +26,9 @@ public final class LegacyGuiLayers {
 
     /** Each old vanilla overlay path, in the old drawing order, and the NeoForge layer fields that stand for it, newest first. */
     static final Map<String, List<String>> LAYER_FIELDS = layerFields();
-    private static final String VANILLA_LAYERS = "net.neoforged.neoforge.client.gui.VanillaGuiLayers";
+    // NeoForge 26.4.0.34 renamed the vanilla layer ids to VanillaHudLayers; the fields kept their names and values.
+    private static final List<String> VANILLA_LAYERS = List.of("net.neoforged.neoforge.client.gui.VanillaHudLayers",
+            "net.neoforged.neoforge.client.gui.VanillaGuiLayers");
 
     // The overlays this mod's copy registered, by their full id.
     private static final Map<Identifier, IGuiOverlay> OWN = new ConcurrentHashMap<>();
@@ -146,24 +150,27 @@ public final class LegacyGuiLayers {
     }
 
     private static GuiLayer layer(Identifier id, IGuiOverlay overlay) {
-        return (graphics, delta) -> {
-            if (DISABLED.contains(id)) return;
-            ForgeGui gui = ForgeGui.cast(Minecraft.getInstance().gui);
-            try {
-                overlay.render(gui, graphics, delta.getGameTimeDeltaPartialTick(false), graphics.guiWidth(), graphics.guiHeight());
-            } catch (LinkageError missing) {
-                // Every frame would fail the same way, so the overlay is left out from now on.
-                DISABLED.add(id);
-                LegacyLog.warn("Retromod stopped drawing the HUD overlay " + id + ", which uses " + missing
-                        + ". The rest of the HUD and the mod keep running. Report this line with the mod and its version.");
-            } catch (RuntimeException failure) {
-                // Forge 1.20.1 logged a failing overlay and went on with the rest of the HUD.
-                LegacyLog.warnOnce("neoforge hud overlay " + id, "The HUD overlay " + id + " threw while drawing: " + failure
-                        + ". Retromod went on with the rest of the HUD");
-            } finally {
-                ForgeGui.pushHeights();
-            }
-        };
+        return new LegacyOverlayLayer(id, overlay);
+    }
+
+    /** Draws one old overlay for a layer, with the frame's partial tick the old overlay took. */
+    static void draw(Identifier id, IGuiOverlay overlay, GuiGraphicsExtractor graphics, DeltaTracker delta) {
+        if (DISABLED.contains(id)) return;
+        ForgeGui gui = ForgeGui.cast(Minecraft.getInstance().gui);
+        try {
+            overlay.render(gui, graphics, delta.getGameTimeDeltaPartialTick(false), graphics.guiWidth(), graphics.guiHeight());
+        } catch (LinkageError missing) {
+            // Every frame would fail the same way, so the overlay is left out from now on.
+            DISABLED.add(id);
+            LegacyLog.warn("Retromod stopped drawing the HUD overlay " + id + ", which uses " + missing
+                    + ". The rest of the HUD and the mod keep running. Report this line with the mod and its version.");
+        } catch (RuntimeException failure) {
+            // Forge 1.20.1 logged a failing overlay and went on with the rest of the HUD.
+            LegacyLog.warnOnce("neoforge hud overlay " + id, "The HUD overlay " + id + " threw while drawing: " + failure
+                    + ". Retromod went on with the rest of the HUD");
+        } finally {
+            ForgeGui.pushHeights();
+        }
     }
 
     private static Map<Identifier, Identifier> toLayer() {
@@ -182,7 +189,7 @@ public final class LegacyGuiLayers {
         Map<Identifier, Identifier> to = new LinkedHashMap<>();
         Map<Identifier, Identifier> from = new LinkedHashMap<>();
         try {
-            Class<?> layers = Class.forName(VANILLA_LAYERS, true, LegacyGuiLayers.class.getClassLoader());
+            Class<?> layers = vanillaLayers();
             for (Map.Entry<String, List<String>> entry : LAYER_FIELDS.entrySet()) {
                 Identifier layer = firstLayer(layers, entry.getValue());
                 if (layer == null) continue;
@@ -197,6 +204,19 @@ public final class LegacyGuiLayers {
         }
         fromLayer = from;
         toLayer = to;
+    }
+
+    // The host's vanilla layer ids under whichever name it has.
+    private static Class<?> vanillaLayers() throws ClassNotFoundException {
+        ClassNotFoundException missing = null;
+        for (String name : VANILLA_LAYERS) {
+            try {
+                return Class.forName(name, true, LegacyGuiLayers.class.getClassLoader());
+            } catch (ClassNotFoundException absent) {
+                missing = absent;
+            }
+        }
+        throw missing;
     }
 
     private static Identifier firstLayer(Class<?> layers, List<String> names) {

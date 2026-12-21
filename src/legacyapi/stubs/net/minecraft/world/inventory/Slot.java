@@ -8,6 +8,7 @@ import net.minecraft.world.item.ItemStack;
 public class Slot {
     public int x;
     public int y;
+    public int index;
     public Slot(Container container, int slot, int x, int y) { throw new UnsupportedOperationException(); }
     public int getSlotIndex() { throw new UnsupportedOperationException(); }
     public void onQuickCraft(ItemStack picked, ItemStack original) { throw new UnsupportedOperationException(); }

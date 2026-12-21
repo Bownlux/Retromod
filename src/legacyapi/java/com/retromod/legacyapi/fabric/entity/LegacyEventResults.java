@@ -41,4 +41,10 @@ public final class LegacyEventResults {
             BlockPos sleepingPos, boolean vanillaResult) {
         return toInteraction(callback.allowNearbyMonsters(player, sleepingPos, vanillaResult));
     }
+
+    /** An old call to {@code callback.allowSleepTime(...)}, answered by the host's method. */
+    public static InteractionResult allowSleepTime(EntitySleepEvents.AllowSleepTime callback, Player player,
+            BlockPos sleepingPos, boolean vanillaResult) {
+        return toInteraction(callback.allowSleepTime(player, sleepingPos, vanillaResult));
+    }
 }

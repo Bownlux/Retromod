@@ -150,6 +150,33 @@ class PatternRuleModOwnerTest {
         }
     }
 
+    @Test
+    @DisplayName("A mod's own class named GuiGraphics keeps its name in a renamed screen call")
+    void modOwnGuiGraphicsKeepsItsName() {
+        // REI ships me.shedaniel.rei.api.client.gui.compat.GuiGraphics; the 26.1 rename is Minecraft's class only.
+        String addons = "test/mod/client/AddonsScreen";
+        jar.put(addons, modClass(addons, SCREEN, "init", "()V", false));
+        String compatDesc = "(Ltest/mod/gui/compat/GuiGraphics;IIF)V";
+
+        MethodInsnNode call = onlyCall(transform(caller("test/mod/Caller", INVOKEVIRTUAL, addons, "render", compatDesc)));
+
+        assertEquals(compatDesc, call.desc, "the mod's GuiGraphics became a GuiGraphicsExtractor class that does not exist");
+        assertEquals("render", call.name, "Minecraft's render takes Minecraft's GuiGraphics, not the mod's");
+    }
+
+    @Test
+    @DisplayName("A mod's own GuiGraphics subclass keeps its own drawString, as REI's compat wrapper declares it")
+    void modOwnGuiGraphicsDrawStringKeepsItsOwner() {
+        String compat = "test/mod/gui/compat/GuiGraphics";
+        String drawDesc = "(Lnet/minecraft/client/gui/Font;Lnet/minecraft/util/FormattedCharSequence;III)V";
+        jar.put(compat, modClass(compat, EXTRACTOR.substring(1, EXTRACTOR.length() - 1), "drawString", drawDesc, false));
+
+        MethodInsnNode call = onlyCall(transform(caller("test/mod/Caller", INVOKEVIRTUAL, compat, "drawString", drawDesc)));
+
+        assertEquals(compat, call.owner, "the owner became test/mod/gui/compat/GuiGraphicsExtractor, which REI does not have");
+        assertEquals("drawString", call.name, "the call must reach the mod's own drawString");
+    }
+
     private byte[] transform(byte[] classBytes) {
         String name = new ClassReader(classBytes).getClassName();
         return transformer.transformClass(classBytes, name);

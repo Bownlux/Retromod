@@ -7,8 +7,9 @@
 # rename that links, or names a member the host still has, and the table's name did not link.
 # Built with scripts/harvest-intermediary-skew.py --bridge-candidates from the 1.21.1 and 1.21.11
 # intermediary and Mojang client mappings against the 26.1.2, 26.2, and 26.3 client jars, then
-# filtered by translating a probe mod that calls every candidate. Rebuild it the same way when
-# bridges change.
+# filtered by translating a probe mod that calls every candidate. The one 1.20.1 row (method_3857,
+# getLootData, which the Fabric loot data bridge serves on 26.x) came from the same command on the
+# 1.20.1 mappings. Rebuild it the same way, from all three versions, when bridges change.
 # Format: KIND	ID	INTERMEDIARY_DESCRIPTOR	OLD_NAME	HOST_OWNER	SOURCE_VERSION
 FIELD	field_1475	Lcom/mojang/blaze3d/textures/GpuTexture;	colorTexture	com/mojang/blaze3d/pipeline/RenderTarget	1.21.11
 FIELD	field_4369	Lnet/minecraft/class_4730;	BOOK_TEXTURE	net/minecraft/client/renderer/blockentity/EnchantTableRenderer	1.21.11
@@ -43,6 +44,7 @@ METHOD	method_3577	(Lnet/minecraft/class_11972;Lnet/minecraft/class_4587;Lnet/mi
 METHOD	method_3589	(Lnet/minecraft/class_11973;Lnet/minecraft/class_4587;Lnet/minecraft/class_11659;Lnet/minecraft/class_12075;)V	submit	net/minecraft/client/renderer/blockentity/SpawnerRenderer	1.21.11
 METHOD	method_3926	(Lnet/minecraft/class_10017;Lnet/minecraft/class_4587;Lnet/minecraft/class_11659;Lnet/minecraft/class_12075;)V	submitNameTag	net/minecraft/client/renderer/entity/EntityRenderer	1.21.11
 METHOD	method_3936	(Lnet/minecraft/class_10017;Lnet/minecraft/class_4587;Lnet/minecraft/class_11659;Lnet/minecraft/class_12075;)V	submit	net/minecraft/client/renderer/entity/EntityRenderer	1.21.11
+METHOD	method_3857	()Lnet/minecraft/class_60;	getLootData	net/minecraft/server/MinecraftServer	1.20.1
 METHOD	method_6001	(Lnet/minecraft/class_5819;)V	randomizeAttributes	net/minecraft/world/entity/animal/equine/AbstractHorse	1.21.1
 METHOD	method_8105	()[Lnet/minecraft/class_1799;	getItems	net/minecraft/world/item/crafting/Ingredient	1.21.1
 METHOD	method_8433	()Lnet/minecraft/class_1863;	getRecipeManager	net/minecraft/world/level/Level	1.21.1

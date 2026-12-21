@@ -132,6 +132,40 @@ class OpenedFinalMethodsTest {
         assertEquals(Set.of("net/minecraft/data/tags/TagsProvider.getName()Ljava/lang/String;"), opened);
     }
 
+    @Test
+    @DisplayName("TerraBlender's NeoForge access transformer opens the final OverworldBiomeBuilder for subclassing")
+    void neoForgeAccessTransformerOpensAClass() {
+        McReflect.setForceNeoForge(true);
+        Map<String, String> jar = Map.of(OpenedFinalMethods.DEFAULT_AT,
+                "# OverworldBiomeBuilder\npublic-f net.minecraft.world.level.biome.OverworldBiomeBuilder\n"
+                        + "public-f net.minecraft.world.level.biome.OverworldBiomeBuilder *\n"
+                        + "public net.minecraft.world.level.biome.Climate$RTree\n");
+
+        Set<String> opened = read(jar, "26.4");
+
+        assertTrue(OpenedFinalMethods.opensClass(opened, "net/minecraft/world/level/biome/OverworldBiomeBuilder"));
+        assertFalse(OpenedFinalMethods.opensClass(opened, "net/minecraft/world/level/biome/Climate$RTree"),
+                "a line without -f only widens access");
+    }
+
+    @Test
+    @DisplayName("TerraBlender's Fabric access widener opens the final OverworldBiomeBuilder for subclassing")
+    void fabricAccessWidenerOpensAClass() {
+        Map<String, String> jar = Map.of("fabric.mod.json",
+                "{\"schemaVersion\":1,\"id\":\"terrablender\",\"accessWidener\":\"terrablender.accesswidener\"}",
+                "terrablender.accesswidener", "accessWidener v2 official\n\n# OverworldBiomeBuilder\n"
+                        + "accessible class net/minecraft/world/level/biome/OverworldBiomeBuilder\n"
+                        + "extendable class net/minecraft/world/level/biome/OverworldBiomeBuilder\n"
+                        + "accessible class net/minecraft/world/level/biome/Climate$RTree\n",
+                OpenedFinalMethods.DEFAULT_AT, "public-f net.minecraft.world.level.biome.Climate$RTree\n");
+
+        Set<String> opened = read(jar, "26.4");
+
+        assertTrue(OpenedFinalMethods.opensClass(opened, "net/minecraft/world/level/biome/OverworldBiomeBuilder"));
+        assertFalse(OpenedFinalMethods.opensClass(opened, "net/minecraft/world/level/biome/Climate$RTree"),
+                "accessible alone keeps final, and Fabric never applies the jar's access transformer");
+    }
+
     private static Set<String> read(Map<String, String> files, String target) {
         return OpenedFinalMethods.read(name -> {
             String content = files.get(name);

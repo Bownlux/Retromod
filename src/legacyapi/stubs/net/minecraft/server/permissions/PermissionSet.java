@@ -2,5 +2,6 @@
 package net.minecraft.server.permissions;
 
 public interface PermissionSet {
+    PermissionSet ALL_PERMISSIONS = null;
     boolean hasPermission(Permission permission);
 }

@@ -23,8 +23,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 
 /** Adds static calls to the constructors of a jar's Forge-family {@code @Mod} classes, for bridges that run while a mod constructs. */
@@ -65,31 +67,44 @@ public final class ModConstructorHooks {
     private static final byte[] MOD_NAME = "fml/common/Mod;".getBytes(StandardCharsets.ISO_8859_1);
 
     // Planners belong to one transformer's registration set and leave with it.
-    private static final Map<RetromodTransformer, Map<String, Planner>> PLANNERS =
+    private static final Map<RetromodTransformer, Planners> PLANNERS =
             Collections.synchronizedMap(new WeakHashMap<>());
+
+    /** One transformer's planners by key, in the order their keys were first registered. */
+    private record Planners(Map<String, Planner> byKey, Set<String> order) {
+        static Planners of(RetromodTransformer transformer) {
+            // A planner an old step registered reaches only the mods whose own chain holds that step, as in the CLI.
+            return new Planners(transformer.newChainMap(), Collections.synchronizedSet(new LinkedHashSet<>()));
+        }
+    }
 
     private ModConstructorHooks() {}
 
     /** Registers a bridge's planner under {@code key} until the transformer's registrations are cleared. */
     public static void register(RetromodTransformer transformer, String key, Planner planner) {
-        Map<String, Planner> planners;
+        Planners planners;
         synchronized (PLANNERS) {
-            planners = PLANNERS.computeIfAbsent(transformer, t -> Collections.synchronizedMap(new LinkedHashMap<>()));
+            planners = PLANNERS.computeIfAbsent(transformer, Planners::of);
         }
-        if (planners.put(key, planner) == null && planners.size() == 1) {
+        planners.order().add(key);
+        if (planners.byKey().put(key, planner) == null && planners.byKey().size() == 1) {
             transformer.onRegistrationReset(() -> PLANNERS.remove(transformer));
         }
     }
 
     /** The hooks for one jar, from its classes as read, or null when no registered bridge changes it. */
     public static JarHooks forJar(RetromodTransformer transformer, Iterable<byte[]> originalClasses) {
-        List<Planner> planners;
-        synchronized (PLANNERS) {
-            Map<String, Planner> registered = PLANNERS.get(transformer);
-            if (registered == null) return null;
-            synchronized (registered) {
-                planners = List.copyOf(registered.values());
-            }
+        List<Planner> planners = new ArrayList<>();
+        Planners registered = PLANNERS.get(transformer);
+        if (registered == null) return null;
+        List<String> keys;
+        synchronized (registered.order()) {
+            keys = List.copyOf(registered.order());
+        }
+        for (String key : keys) {
+            // The planner the current mod's own chain registered under this key, or none.
+            Planner planner = registered.byKey().get(key);
+            if (planner != null) planners.add(planner);
         }
         if (planners.isEmpty() || originalClasses == null) return null;
 

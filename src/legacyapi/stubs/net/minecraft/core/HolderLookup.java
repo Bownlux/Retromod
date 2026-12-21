@@ -18,10 +18,22 @@ public interface HolderLookup<T> extends HolderGetter<T> {
         ResourceKey<? extends Registry<? extends T>> key();
         Lifecycle registryLifecycle();
         default RegistryLookup<T> filterElements(Predicate<T> filter) { throw new UnsupportedOperationException(); }
+        // Every member but parent is a default on the host.
+        interface Delegate<T> extends RegistryLookup<T> {
+            RegistryLookup<T> parent();
+            default ResourceKey<? extends Registry<? extends T>> key() { throw new UnsupportedOperationException(); }
+            default Lifecycle registryLifecycle() { throw new UnsupportedOperationException(); }
+            default java.util.Optional<Holder.Reference<T>> get(ResourceKey<T> key) { throw new UnsupportedOperationException(); }
+            default Stream<Holder.Reference<T>> listElements() { throw new UnsupportedOperationException(); }
+            default java.util.Optional<HolderSet.Named<T>> get(net.minecraft.tags.TagKey<T> tag) { throw new UnsupportedOperationException(); }
+            default Stream<HolderSet.Named<T>> listTags() { throw new UnsupportedOperationException(); }
+        }
     }
 
     interface Provider extends HolderGetter.Provider {
         default <V> RegistryOps<V> createSerializationContext(DynamicOps<V> ops) { throw new UnsupportedOperationException(); }
         default <T> RegistryLookup<T> lookupOrThrow(ResourceKey<? extends Registry<? extends T>> key) { throw new UnsupportedOperationException(); }
+        // Abstract on the host.
+        default Stream<ResourceKey<? extends Registry<?>>> listRegistryKeys() { throw new UnsupportedOperationException(); }
     }
 }

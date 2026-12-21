@@ -23,6 +23,9 @@ public abstract class BlockBehaviour {
         public Properties mapColor(java.util.function.Function<BlockState, net.minecraft.world.level.material.MapColor> color) { throw new UnsupportedOperationException(); }
         public Properties pushReaction(net.minecraft.world.level.material.PushReaction reaction) { throw new UnsupportedOperationException(); }
         public Properties noCollision() { throw new UnsupportedOperationException(); }
+        public Properties lightLevel(java.util.function.ToIntFunction<BlockState> level) { throw new UnsupportedOperationException(); }
+        public Properties requiresCorrectToolForDrops() { throw new UnsupportedOperationException(); }
+        public Properties overrideLootTable(java.util.Optional<net.minecraft.resources.ResourceKey<net.minecraft.world.level.storage.loot.LootTable>> table) { throw new UnsupportedOperationException(); }
         public Properties noOcclusion() { throw new UnsupportedOperationException(); }
         public Properties ignitedByLava() { throw new UnsupportedOperationException(); }
         public Properties liquid() { throw new UnsupportedOperationException(); }

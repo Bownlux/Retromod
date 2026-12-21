@@ -82,7 +82,7 @@ public final class LoaderHooks {
         if (paths.isEmpty()) return;
         // These loaders have no public way to do this. Their scan skips every path in
         // ModDirTransformerDiscoverer.allExcluded(), which maps the private static list found.
-        // Checked in fmlloader 1.20.1-47.4.26 and 26.3-66.0.12 and NeoForge FML 47.2.2.
+        // Checked in fmlloader 1.20.1-47.4.26, 26.3-66.0.12, 26.4-67.0.8 and 26.4.1-68.0.1 and NeoForge FML 47.2.2.
         ClassLoader loader = LoaderHooks.class.getClassLoader();
         Class<?> discoverer = Class.forName(fmlLoadingPackage + ".ModDirTransformerDiscoverer",
                 false, loader);

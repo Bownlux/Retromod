@@ -10,6 +10,40 @@ This page keeps the release history readable. The [full technical changelog](htt
 
 ## 1.4.0 Snapshot Line
 
+### Snapshot 8, December 21, 2026
+
+- Keeps most mods built for 26.3 working on 26.4 without an update, on Fabric, Quilt and NeoForge. Of the 400 most downloaded 26.3 mods per loader on Modrinth, 389 Fabric and 390 NeoForge mods now link on 26.4 as fully as on 26.3, up from 198 and 195.
+- Translates NeoForge mods built for 26.3 that name a prerelease Minecraft range or only their own version, such as Balm, Waystones and Jade.
+- Rebuilds what 26.4 removed or sealed for those mods: render passes and pipelines, NeoForge's client registration events and fluid types, the item dispenser API, command arguments and suggestions, and many screen, sound, fluid and world members.
+- Keeps a mod's own fluids, old text fields, sign and merchant screens, list entries, commands and rule tests working on 26.4.
+- Translates 26.3 mods that already claim 26.4 support, such as Particle Rain, Carry On and Ecologics, when they use something 26.4 removed.
+- Translates mods built for both Forge and NeoForge, such as Collective, as NeoForge mods on NeoForge, without touching their Forge code.
+- Keeps TerraBlender's registry hook, old item command arguments, ViaFabricPlus's command check, Polytone's dye color and block sound changes, and NeoForge 26.3's scroll panels, HUD layers and creative tab pages working on 26.4.
+- Translates SkyBlocker, whose bundled library lists one file twice.
+- Keeps more mixins of mods built for 26.3 applying on 26.4, including GUI hooks, command registration, TerraBlender, Alternate Current, FancyMenu and chat mods.
+- Keeps old biome editing, map caches and fluid placement checks working as before on 26.4, which changed what these names mean without renaming them.
+- Fixes render stand-ins that named 26.2's types in mods translated for 26.3.
+- Keeps mods built for 26.3 that wrap their own OpenGL textures, register particles, or reload textures in the background working on 26.4.
+- Lets old Fabric mods read loot tables through the old loot manager on 26.x.
+- Serves more of old Fabric API on Fabric 26.3 and 26.4, including loot hooks, resource conditions, reload listeners, the transfer API, biome modifications, screen input callbacks and the old v0 modules.
+- Makes the game translate each mod with its own version chain, as the CLI does, so mods built for 26.3 no longer get rewrites meant for much older mods.
+- Fixes a 26.4 crash on the first frame with Bobby, and keeps more 26.3 mixins applying on 26.4, including tooltip hooks and command hooks on `Commands.performCommand`.
+- Fixes 26.4 load failures where Java rejected a translated class, in command arguments, world generation and system information code, which stopped Carpet's worlds from loading.
+- Fixes Polytone's block set reload, Biomes O' Plenty's blocks and Jade's data reloading on 26.4, and a REI settings screen on 26.1 and newer.
+- Restores the command event hooks of Balm, CraterLib and Architectury and the `/locate` hooks of Repurposed Structures, Moogs Structure Lib and YUNG's structure mods on 26.4.
+- Keeps more 26.3 hooks working on 26.4, including Flashback's chunk rendering hook and the NeoForge tooltip hooks of GlitchCore and Iceberg, and fits old Yarn mods' call-wrapping mixins to calls that gained parameters.
+- Fixes Polytone block set names and old oshi platform checks on 26.4, and keeps vanilla clouds hidden under Better Clouds' clouds there.
+- Restores the command source for old NeoForge command listeners on NeoForge 26.4, and Collective's client hooks for Fabric 1.20.1 and 1.21.1 on 26.3 and 26.4.
+- Restores old mixin hooks on methods 26.4 moved to another class, such as those of MiniHUD, Tweakeroo, Litematica and Nerb, and Silk's client commands.
+- Keeps more old mixin hooks working: Yarn selectors keep their refmap names on Fabric, Forge and NeoForge, and call wraps with MixinExtras sugar follow calls that gained parameters.
+- Adds Minecraft 26.4.1 for Fabric, Quilt, Forge and NeoForge, and Forge 26.4.
+- Runs old Forge mods on Forge 26.4 and 26.4.1, including their entity renderers, particles, fluids and config screens, and shows the Retromod title screen button there.
+- Translates old mods for NeoForge 26.4.0.34 and later builds and for NeoForge 26.4.1, where earlier builds of this snapshot covered only NeoForge 26.4.0.0.
+- Translates Forge and NeoForge mods pinned to an older patch of the running release, such as 26.4 on 26.4.1, and repairs translated mods that send game rule changes the 26.4 way.
+- Adds `batch --game-registration` to compare the game's translation with the CLI's.
+
+Mods that build 26.3's GL samplers or patch the old login handshake still need an update for 26.4. Dye colors an old mod changes are not drawn by 26.4's own renderers. Mixins whose target 26.4 removed outright, such as old container slot hooks, stay inactive. On NeoForge 26.4.0.34 and later, data generation and `Entity.revive()` still fail, so Curios and Traveler's Backpack for Forge fail when a player respawns there. Rendering engines stay on the list of mods that cannot be translated.
+
 ### Snapshot 7, December 9, 2026
 
 - Adds Minecraft 26.4 for Fabric, Quilt and NeoForge, and carries mods built for 26.3 and older across the main 26.4 changes. Forge has no 26.4 build yet.

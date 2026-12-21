@@ -18,4 +18,5 @@ public class Screen {
     public final void init(int width, int height) { throw new UnsupportedOperationException(); }
     protected void init() { throw new UnsupportedOperationException(); }
     public void onClose() { throw new UnsupportedOperationException(); }
+    public void setFocused(net.minecraft.client.gui.components.events.GuiEventListener listener) { throw new UnsupportedOperationException(); }
 }

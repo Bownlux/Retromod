@@ -26,10 +26,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -47,8 +49,9 @@ class HostCode264R1RuntimeTest {
     private static final String SENSITIVITY = SET_TYPE + "$PressurePlateSensitivity";
     private static final String WOOD_TYPE = "net/minecraft/world/level/block/state/properties/WoodType";
     private static final String SOUND_SETS = "net/minecraft/world/level/block/sounds/BlockSoundSets";
-    private static final List<String> VANILLA_SETS = List.of("iron", "copper", "gold", "stone", "polished_blackstone", "oak",
-            "cherry", "crimson", "warped", "bamboo");
+    // values() lists each distinct set once: 26.4's polished blackstone set equals stone's, and warped equals crimson.
+    private static final List<String> LISTED_VANILLA_SETS = List.of("iron", "copper", "gold", "stone", "oak", "cherry", "crimson",
+            "bamboo");
     private static final List<String> VANILLA_WOODS = List.of("oak", "spruce", "birch", "acacia", "cherry", "jungle", "dark_oak",
             "pale_oak", "poplar", "crimson", "warped", "mangrove", "bamboo");
     // Where every copy of the helpers keeps its shared registry; cleared so no test sees another's registrations.
@@ -111,19 +114,73 @@ class HostCode264R1RuntimeTest {
     void registeredSetsFollowVanillaOnePerName() throws Throwable {
         Loader game = game();
         Loader mod = modCopy(game);
-        Object x = mod.call(SET_HELPER, "create", "a:x");
+        Object x = mod.call(SET_HELPER, "create", ownSounds(game, mod, "a:x"));
         assertSame(x, mod.call(SET_HELPER, "register", x), "register hands the type back");
-        mod.call(SET_HELPER, "register", mod.call(SET_HELPER, "create", "b:y"));
+        mod.call(SET_HELPER, "register", mod.call(SET_HELPER, "create", ownSounds(game, mod, "b:y")));
         // A second set under a taken name replaces the first in its place, as 26.3's map did.
-        Object again = mod.call(SET_HELPER, "register", mod.call(SET_HELPER, "create", "a:x"));
+        Object again = mod.call(SET_HELPER, "register", mod.call(SET_HELPER, "create", ownSounds(game, mod, "a:x")));
 
         List<?> values = mod.values(SET_HELPER);
-        List<String> expected = new ArrayList<>(VANILLA_SETS);
+        List<String> expected = new ArrayList<>(LISTED_VANILLA_SETS);
         expected.addAll(List.of("a:x", "b:y"));
         assertEquals(expected, names(mod, values));
-        assertSame(again, values.get(VANILLA_SETS.size()), "the later a:x is the one listed");
+        assertSame(again, values.get(LISTED_VANILLA_SETS.size()), "the later a:x is the one listed");
         assertSame(game.constant(SET_TYPE, "IRON"), values.get(0), "vanilla's own objects come first");
-        assertSame(game.constant(SET_TYPE, "DEFAULT_WOOD"), values.get(VANILLA_SETS.indexOf("oak")));
+        assertSame(game.constant(SET_TYPE, "DEFAULT_WOOD"), values.get(LISTED_VANILLA_SETS.indexOf("oak")));
+    }
+
+    @Test
+    void valuesListEqualSetsOnceUnderTheirFirstName() throws Throwable {
+        Loader game = game();
+        Loader mod = modCopy(game);
+        // A plain wooden mod set is 26.4's default wooden set by value, as Biomes O' Plenty's fir is.
+        Object fir = mod.call(SET_HELPER, "register", mod.call(SET_HELPER, "create", "biomesoplenty:fir"));
+
+        List<?> values = mod.values(SET_HELPER);
+        assertEquals(LISTED_VANILLA_SETS, names(mod, values));
+        assertEquals(values.size(), new java.util.HashSet<>(values).size(),
+                "no two listed sets are equal, so a two-way map such as Polytone's takes them all");
+        // Every name still reads back, through name() and the codec.
+        assertEquals("polished_blackstone", mod.call(SET_HELPER, "name", game.constant(SET_TYPE, "POLISHED_BLACKSTONE")));
+        assertEquals("biomesoplenty:fir", mod.call(SET_HELPER, "name", fir));
+        assertSame(game.constant(SET_TYPE, "WARPED"), game.decoded(mod.call(SET_HELPER, "codec"), "warped"));
+        assertSame(fir, game.decoded(mod.call(SET_HELPER, "codec"), "biomesoplenty:fir"));
+    }
+
+    @Test
+    void polytoneFindsEvery26_3NameThroughItsRegistryOrTheCodec() throws Throwable {
+        Loader game = game();
+        Loader mod = modCopy(game);
+        Object fir = mod.call(SET_HELPER, "register", mod.call(SET_HELPER, "create", "fir"));
+        // Polytone files each listed set under Identifier.parse(name()), refusing a second equal value, and decodes a
+        // name its registry lacks through BlockSetType.CODEC (its "vanilla" alternative).
+        Map<String, Object> registry = new HashMap<>();
+        for (Object set : mod.values(SET_HELPER)) {
+            assertFalse(registry.containsValue(set), "a two-way map refuses a second equal set");
+            registry.put(namespaced((String) mod.call(SET_HELPER, "name", set)), set);
+        }
+        Object codec = mod.call(SET_HELPER, "codec");
+        Map<String, Object> expected = new HashMap<>();
+        for (String name : List.of("iron", "copper", "gold", "stone", "polished_blackstone", "oak", "cherry", "crimson", "warped",
+                "bamboo")) {
+            expected.put(name, game.constant(SET_TYPE, name.equals("oak") ? "DEFAULT_WOOD" : name.toUpperCase(Locale.ROOT)));
+        }
+        for (String wood : List.of("spruce", "birch", "acacia", "jungle", "dark_oak", "pale_oak", "poplar", "mangrove")) {
+            expected.put(wood, game.constant(SET_TYPE, "DEFAULT_WOOD"));
+        }
+        expected.put("fir", fir);
+        for (Map.Entry<String, Object> entry : expected.entrySet()) {
+            // A pack may write a name either way: 26.3's registry keys parsed both to the same identifier.
+            for (String spelling : List.of(entry.getKey(), "minecraft:" + entry.getKey())) {
+                Object found = registry.get(namespaced(spelling));
+                if (found == null) found = game.decoded(codec, spelling);
+                assertEquals(entry.getValue(), found, spelling + " finds its 26.3 set");
+            }
+        }
+        assertSame(game.constant(SET_TYPE, "POLISHED_BLACKSTONE"), game.decoded(codec, "minecraft:polished_blackstone"));
+        assertSame(fir, game.decoded(codec, "minecraft:fir"), "a set registered without a namespace reads back with one");
+        assertTrue(game.decodeError(codec, "other:warped").contains("other:warped"), "only the minecraft namespace is implied");
+        assertEquals("warped", game.encoded(codec, game.constant(SET_TYPE, "WARPED")), "names are written as 26.3 wrote them");
     }
 
     @Test
@@ -222,9 +279,9 @@ class HostCode264R1RuntimeTest {
         assertNotSame(first.loadClass(SET_HELPER.replace('/', '.')), second.loadClass(SET_HELPER.replace('/', '.')),
                 "each translated jar carries its own copy");
 
-        Object fir = first.call(SET_HELPER, "register", first.call(SET_HELPER, "create", "biomesoplenty:fir"));
+        Object fir = first.call(SET_HELPER, "register", first.call(SET_HELPER, "create", ownSounds(game, first, "biomesoplenty:fir")));
         assertEquals("biomesoplenty:fir", second.call(SET_HELPER, "name", fir), "another copy names it from the shared registry");
-        assertSame(fir, second.values(SET_HELPER).get(VANILLA_SETS.size()));
+        assertSame(fir, second.values(SET_HELPER).get(LISTED_VANILLA_SETS.size()));
         assertSame(fir, game.decoded(second.call(SET_HELPER, "codec"), "biomesoplenty:fir"));
 
         Object ebony = game.newInstance(WOOD_TYPE, "mymod:ebony", game.constant(SET_TYPE, "DEFAULT_WOOD"));
@@ -253,10 +310,20 @@ class HostCode264R1RuntimeTest {
         return args.toArray();
     }
 
+    /** A wooden set with sounds of its own, so it equals no other set. */
+    private static Object[] ownSounds(Loader game, Loader mod, String name) throws Throwable {
+        return eightSounds(game, name, true, true, true, game.constant(SENSITIVITY, "EVERYTHING"), mod.constant(SOUND_TYPE, "WOOD"));
+    }
+
     private static List<String> names(Loader mod, List<?> sets) throws Throwable {
         List<String> names = new ArrayList<>();
         for (Object set : sets) names.add((String) mod.call(SET_HELPER, "name", set));
         return names;
+    }
+
+    // Identifier.parse's reading of a name: a name without a namespace is in minecraft's.
+    private static String namespaced(String name) {
+        return name.contains(":") ? name : "minecraft:" + name;
     }
 
     private static List<String> woodNames(List<?> woods) throws Exception {

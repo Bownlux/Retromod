@@ -12,12 +12,17 @@ public interface Registry<T> extends Iterable<T>, HolderOwner<T> {
     T getValue(Identifier id);
     default Optional<T> getOptional(Identifier id) { throw new UnsupportedOperationException(); }
     Identifier getKey(T value);
+    Optional<ResourceKey<T>> getResourceKey(T value);
+    ResourceKey<? extends Registry<T>> key();
     boolean containsKey(Identifier id);
     Set<Identifier> keySet();
     Set<Map.Entry<ResourceKey<T>, T>> entrySet();
     Optional<Holder.Reference<T>> get(ResourceKey<T> key);
     Optional<Holder.Reference<T>> get(Identifier id);
     int size();
+    // IdMap's, which every registry is on the host.
+    int getId(T value);
+    T byId(int id);
     Holder<T> wrapAsHolder(T value);
     default T getValueOrThrow(ResourceKey<T> key) { throw new UnsupportedOperationException(); }
     // 1.20.5 to 1.21.1 shape, before a registry was its own lookup.

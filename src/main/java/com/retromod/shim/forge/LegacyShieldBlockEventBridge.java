@@ -41,8 +41,13 @@ public final class LegacyShieldBlockEventBridge {
     /** NeoForge mods from 1.20.2 on cancel with NeoForge's meaning, which stops later listeners and nothing else. */
     static final String FIRST_NEOFORGE_MOD = "1.20.2";
 
-    /** The host event's shape: the type of its shield damage, whether it can still be cancelled, and whether its constructor takes the blocked amount. */
-    record Shape(char damageType, boolean cancellable, boolean amountInConstructor) {}
+    /** The host event's shape: its shield damage type, whether it can be cancelled, and how its constructor takes the blocked amount. */
+    record Shape(char damageType, boolean cancellable, boolean amountInConstructor, boolean amountOptional) {
+        // NeoForge 26.4.0.34 and later take the amount as an Optional<Float>; every older shape takes a plain float or none.
+        Shape(char damageType, boolean cancellable, boolean amountInConstructor) {
+            this(damageType, cancellable, amountInConstructor, false);
+        }
+    }
 
     private LegacyShieldBlockEventBridge() {}
 
@@ -81,12 +86,16 @@ public final class LegacyShieldBlockEventBridge {
         if (damageType == null) return null;
         boolean amountInConstructor = event.methods.stream().anyMatch(m -> m.name.equals("<init>")
                 && m.desc.equals("(Lnet/minecraft/world/entity/LivingEntity;L" + CONTAINER + ";FZ)V"));
-        return new Shape(damageType, event.interfaces.contains(CANCELLABLE), amountInConstructor);
+        boolean amountOptional = event.methods.stream().anyMatch(m -> m.name.equals("<init>")
+                && m.desc.equals("(Lnet/minecraft/world/entity/LivingEntity;L" + CONTAINER + ";Ljava/util/Optional;Z)V"));
+        return new Shape(damageType, event.interfaces.contains(CANCELLABLE), amountInConstructor || amountOptional, amountOptional);
     }
 
     /** NeoForge 1.21.1 has a float and cancellable event; 1.21.11 and 26.x an int one. The versions between are unchecked. */
     static Shape offlineShape(String target) {
         if (target == null) return null;
+        // The newest NeoForge build for 26.4 and 26.4.1 (26.4.0.34 and later) takes the amount as an Optional; players install it.
+        if (RetromodVersion.compareMcVersions(target, "26.4") >= 0) return new Shape('I', false, true, true);
         if (RetromodVersion.compareMcVersions(target, "1.21.11") >= 0) return new Shape('I', false, true);
         if (RetromodVersion.compareMcVersions(target, "1.21") >= 0
                 && RetromodVersion.compareMcVersions(target, "1.21.1") <= 0) {
@@ -116,9 +125,15 @@ public final class LegacyShieldBlockEventBridge {
         create.visitVarInsn(Opcodes.FLOAD, 2);
         create.visitMethodInsn(Opcodes.INVOKESPECIAL, CONTAINER, "<init>", "(Lnet/minecraft/world/damagesource/DamageSource;F)V", false);
         if (shape.amountInConstructor()) create.visitVarInsn(Opcodes.FLOAD, 2);
+        // NeoForge 26.4.0.34 and later take the blocked amount as Optional.of(amount).
+        if (shape.amountOptional()) {
+            create.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Float", "valueOf", "(F)Ljava/lang/Float;", false);
+            create.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/Optional", "of", "(Ljava/lang/Object;)Ljava/util/Optional;", false);
+        }
         create.visitInsn(Opcodes.ICONST_1);
+        String amount = shape.amountOptional() ? "Ljava/util/Optional;" : shape.amountInConstructor() ? "F" : "";
         create.visitMethodInsn(Opcodes.INVOKESPECIAL, NEO_EVENT, "<init>", "(Lnet/minecraft/world/entity/LivingEntity;L" + CONTAINER
-                + ";" + (shape.amountInConstructor() ? "F" : "") + "Z)V", false);
+                + ";" + amount + "Z)V", false);
         create.visitInsn(Opcodes.ARETURN);
         create.visitMaxs(0, 0);
         create.visitEnd();

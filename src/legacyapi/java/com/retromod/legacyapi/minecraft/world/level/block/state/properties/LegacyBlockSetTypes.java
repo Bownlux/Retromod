@@ -15,11 +15,14 @@ import net.minecraft.world.level.block.state.properties.BlockSetType.PressurePla
 
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /** 26.3's BlockSetType constructors, name, sound type and registry on 26.4's nameless record; it links only on 26.4 and newer. */
@@ -37,6 +40,7 @@ public final class LegacyBlockSetTypes {
     private static final Map<Built, Origin> BUILT = new HashMap<>();
     private static final ReferenceQueue<BlockSetType> CLEARED = new ReferenceQueue<>();
     private static final Codec<BlockSetType> CODEC = Codec.stringResolver(LegacyBlockSetTypes::name, LegacyBlockSetTypes::byName);
+    private static final String MINECRAFT_NAMESPACE = "minecraft:";
 
     private LegacyBlockSetTypes() {}
 
@@ -79,6 +83,16 @@ public final class LegacyBlockSetTypes {
         return type;
     }
 
+    /** Fabric API 26.3's {@code BlockSetTypeBuilder.build(id)}: 26.4 builds a nameless type, so the name is kept here. */
+    public static BlockSetType named(BlockSetType type, String name) {
+        return remember(type, name, null);
+    }
+
+    /** Fabric API 26.3's {@code BlockSetTypeBuilder.register(id)}: the named type joins the shared registry. */
+    public static BlockSetType register(BlockSetType type, String name) {
+        return register(named(type, name));
+    }
+
     /** {@code type.name()}: the name it was built or registered with, 26.3's name for a vanilla type, else its sound set's id. */
     public static String name(BlockSetType type) {
         Origin origin = originOf(type);
@@ -106,13 +120,21 @@ public final class LegacyBlockSetTypes {
         return key == null ? LegacySoundType.EMPTY : LegacySoundType.forKey(key);
     }
 
-    /** {@code BlockSetType.values()}: vanilla's types, then every registered one, one per name as 26.3 kept them. */
+    /** {@code BlockSetType.values()}: vanilla's types, then every registered one, each distinct set once. */
     public static Stream<BlockSetType> values() {
         Map<String, BlockSetType> all = new LinkedHashMap<>(VANILLA);
         synchronized (REGISTERED) {
             all.putAll(REGISTERED);
         }
-        return all.values().stream();
+        // 26.3's names kept every listed set unequal, and callers rely on it: Polytone files each set in a two-way map that
+        // refuses a second equal value. 26.4's equal records are one set, as the merged woods are, so the first name stays;
+        // name() and CODEC still answer every name.
+        Set<BlockSetType> seen = new HashSet<>();
+        List<BlockSetType> distinct = new ArrayList<>();
+        for (BlockSetType type : all.values()) {
+            if (seen.add(type)) distinct.add(type);
+        }
+        return distinct.stream();
     }
 
     /** {@code BlockSetType.CODEC}: a type by its name, as 26.3 wrote it. */
@@ -121,6 +143,15 @@ public final class LegacyBlockSetTypes {
     }
 
     private static BlockSetType byName(String name) {
+        BlockSetType type = byExactName(name);
+        if (type != null || !name.startsWith(MINECRAFT_NAMESPACE)) return type;
+        // Polytone keys every listed set by Identifier.parse(name()), so on 26.3 "minecraft:warped" found the warped set
+        // through its own registry. On 26.4 values() lists equal sets once, and Polytone falls back to this codec for
+        // the rest, so the namespaced spelling of a 26.3 name has to resolve here.
+        return byExactName(name.substring(MINECRAFT_NAMESPACE.length()));
+    }
+
+    private static BlockSetType byExactName(String name) {
         BlockSetType registered = REGISTERED.get(name);
         if (registered != null) return registered;
         return MERGED_WOODS.contains(name) ? BlockSetType.DEFAULT_WOOD : VANILLA.get(name);

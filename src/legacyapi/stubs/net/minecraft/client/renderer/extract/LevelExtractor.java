@@ -13,4 +13,9 @@ public class LevelExtractor {
     public void setSectionDirtyWithNeighbors(int x, int y, int z) { throw new UnsupportedOperationException(); }
     public void setSectionRangeDirty(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) { throw new UnsupportedOperationException(); }
     public void setSectionDirty(int x, int y, int z) { throw new UnsupportedOperationException(); }
+    // 26.4.
+    public void sectionStatistics(
+            java.util.function.BiConsumer<String, java.util.function.Consumer<net.minecraft.client.gui.components.debug.DebugFact>> facts) {
+        throw new UnsupportedOperationException();
+    }
 }

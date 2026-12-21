@@ -43,6 +43,13 @@ public final class LegacyWoodTypeRegistry {
         return all.values().stream();
     }
 
+    /** A read of {@code WoodType.TYPES}: every type by its name, vanilla's first, as a copy that reading code can keep. */
+    public static Map<String, WoodType> types() {
+        Map<String, WoodType> all = new LinkedHashMap<>();
+        values().forEach(type -> all.put(type.name(), type));
+        return all;
+    }
+
     /** {@code WoodType.CODEC}: a type by its name, as 26.3 wrote it. */
     public static Codec<WoodType> codec() {
         return CODEC;

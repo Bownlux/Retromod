@@ -37,11 +37,12 @@ final class MixinLinkCheck {
     private static final String SHADOW_DESC = "Lorg/spongepowered/asm/mixin/Shadow;";
     private static final Set<String> OBJECT_METHODS = Set.of("equals", "hashCode", "toString", "getClass",
             "notify", "notifyAll", "wait");
-    // Libraries every loader puts beside Minecraft. The host index holds none of their classes.
+    // Libraries every loader puts beside Minecraft. The host index holds none of their classes. Minecraft itself ships
+    // OSHI, JNA, ICU4J, JSpecify and jopt-simple, which mods call too (Chat Patches reads OSHI's Memoizer).
     private static final List<String> LIBRARY_PREFIXES = List.of("java/", "javax/", "jdk/", "sun/", "com/mojang/",
             "org/spongepowered/", "com/llamalad7/", "com/google/", HostLibraryNames.SLF4J_PACKAGE + "/", "org/apache/", "it/unimi/",
             "io/netty/", "org/joml/", "org/lwjgl/", "org/objectweb/", "net/minecraftforge/", "net/neoforged/",
-            "net/fabricmc/", "com/retromod/");
+            "net/fabricmc/", "com/retromod/", "oshi/", "com/sun/jna/", "com/ibm/icu/", "org/jspecify/", "joptsimple/");
     private static final int MAX_JAR_CLASSES = 32;
 
     private final FuzzyMethodResolver host;
@@ -58,6 +59,16 @@ final class MixinLinkCheck {
 
     /** What the mixin's code, every method but its shadows and {@code skipped}, would fail to load, or null. */
     String firstMissing(ClassNode mixin, MethodNode skipped) {
+        return firstMissing(mixin, skipped, false);
+    }
+
+    /** As above, for a mixin that already applies and only gets a point back, so only what the host lacks counts. */
+    String firstMissingOnHost(ClassNode mixin) {
+        // A class from another jar (a library mod or the mod's own nested jar) loaded on the old host too.
+        return firstMissing(mixin, null, true);
+    }
+
+    private String firstMissing(ClassNode mixin, MethodNode skipped, boolean otherJarsLoad) {
         Set<String> initialized = new LinkedHashSet<>();
         for (MethodNode method : mixin.methods) {
             if (method == skipped || isShadow(method)) continue;
@@ -70,7 +81,7 @@ final class MixinLinkCheck {
         initialized.remove(mixin.name);
         Set<String> checked = new HashSet<>();
         for (String owner : initialized) {
-            String missing = missingInModClass(owner, checked);
+            String missing = missingInModClass(owner, checked, otherJarsLoad);
             if (missing != null) return missing;
         }
         return null;
@@ -130,7 +141,7 @@ final class MixinLinkCheck {
     }
 
     /** What a mod class the mixin initializes, or a supertype of it from the mod, would fail to load, or null. */
-    private String missingInModClass(String owner, Set<String> checked) {
+    private String missingInModClass(String owner, Set<String> checked, boolean otherJarsLoad) {
         // Only the classes they name are checked, not their members, because the jar still holds
         // them in the names of the version they were built for.
         Deque<Supertype> pending = new ArrayDeque<>(List.of(new Supertype(owner, null)));
@@ -150,7 +161,7 @@ final class MixinLinkCheck {
             byte[] bytes = jarClasses == null ? null : jarClasses.apply(name);
             if (bytes == null) {
                 // A library is there at run time. A class from another mod cannot be checked here.
-                if (isLibrary(name)) continue;
+                if (isLibrary(name) || (otherJarsLoad && !name.startsWith("net/minecraft/"))) continue;
                 return name + ", which Retromod cannot read from this jar";
             }
             if (checked.size() > MAX_JAR_CLASSES) return name + " and more classes than Retromod checks";

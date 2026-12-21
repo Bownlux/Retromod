@@ -27,6 +27,15 @@ public final class LegacyNeoForgeClient264 {
         RebuiltApiClasses.registerTree(t, MEMBERS);
         registerGuiReads(t);
         registerFluidModels(t);
+        registerScrollButtons(t);
+    }
+
+    // The scroll event no longer carries the mouse buttons; they are read from the game's input library instead.
+    private static void registerScrollButtons(RetromodTransformer t) {
+        String scroll = EVENT + "InputEvent$MouseScrollingEvent";
+        for (String button : List.of("Left", "Middle", "Right")) {
+            read(t, scroll, "is" + button + "Down", "Z", "scroll" + button + "Down", scroll);
+        }
     }
 
     // The GUI and screen events carry only the graphics extractor, which holds the mouse and the frame's timing.

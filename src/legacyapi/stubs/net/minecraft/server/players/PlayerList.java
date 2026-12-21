@@ -2,5 +2,6 @@
 package net.minecraft.server.players;
 
 public class PlayerList {
+    public java.util.List<net.minecraft.server.level.ServerPlayer> getPlayers() { throw new UnsupportedOperationException(); }
     public boolean isOp(NameAndId player) { throw new UnsupportedOperationException(); }
 }

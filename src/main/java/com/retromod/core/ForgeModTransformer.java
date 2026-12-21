@@ -233,6 +233,8 @@ public class ForgeModTransformer {
                 LOGGER.debug(RetromodLog.DETAIL, "Updated {} resource and data file(s)", dataMigrated);
             }
 
+            // An old mixin hook on a method the host moved goes into a new mixin of the mod's own, before the embed reads it.
+            com.retromod.mixin.MixinRelocations.applyToDirectory(tempDir, bytecodeTransformer);
             // Embed registered synthetic classes this mod references under a
             // unique-per-mod Retromod package (split-package-safe) and redirect
             // the mod's references there.
@@ -343,7 +345,14 @@ public class ForgeModTransformer {
             ZipEntry entry = metadata == null ? null : jar.getEntry(metadata);
 
             if (entry != null) {
-                String declared = minecraftDependencyVersion(readUtf8Metadata(jar, entry));
+                String toml = readUtf8Metadata(jar, entry);
+                // A finite range that holds the host can hide a build for the release before it; the detector's rule decides.
+                String older = ModVersionDetector.olderBuildInsideRange(jarPath,
+                        ModVersionDetector.minecraftVersionRange(toml), targetMcVersion);
+                if (older != null) {
+                    return older;
+                }
+                String declared = minecraftDependencyVersion(toml);
                 if (declared != null) {
                     return declared;
                 }
@@ -750,6 +759,8 @@ public class ForgeModTransformer {
     private boolean patchSingleJijJar(Path jijJar, int depth,
             RetromodTransformer.NestedArchiveBudget budget, String archiveKey)
             throws IOException {
+        // A bundled jar that lists an entry twice keeps one copy of each, so every step below can read it.
+        NestedJarEntries.withSingleEntries(jijJar, archiveKey);
         budget.reserve(0, archiveKey);
         if (NestedArchivePolicy.shouldPreserve(jijJar, budget, archiveKey)) {
             LOGGER.debug("Keeping bundled provider JAR unchanged: {}", jijJar.getFileName());
@@ -786,6 +797,8 @@ public class ForgeModTransformer {
             // the outer mod, so no converter reads Retromod's embedded classes as the library's.
             int dataMigrated = com.retromod.resources.ModResourceMigrations.migrateDirectory(
                     tempDir, resourceContext(jijJar, true));
+            // As for the outer mod, an old mixin hook on a moved method goes into a new mixin of the library's own.
+            int relocatedMixins = com.retromod.mixin.MixinRelocations.applyToDirectory(tempDir, bytecodeTransformer);
             // A bundled library loads as its own mod file, so it needs its own copy of every
             // synthetic its rewritten classes now name, exactly like the outer mod. The key carries
             // the parent path, as on the CLI and AOT paths, so two parents bundling different
@@ -823,7 +836,7 @@ public class ForgeModTransformer {
                     || accessTransformerNormalized || strippedSynthetic || synthetics > 0 || clientStandIns > 0
                     || droppedModuleInfo
                     || hasForgeToml || hasNeoForgeToml
-                    || dataMigrated > 0 || nestedPatched > 0;
+                    || dataMigrated > 0 || nestedPatched > 0 || relocatedMixins > 0;
             if (!changed) {
                 return false;
             }

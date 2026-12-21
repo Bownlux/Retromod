@@ -344,6 +344,7 @@ public final class MixinRefmapRemapper {
         if (repair == null) return;
         repairs.put(mixinClassName, sourceSelector, new MixinRefmapRepairIndex.Repair(
                 repair.targetOwner(), repair.oldTargetDescriptor(),
-                repair.newTargetDescriptor(), repair.targetAccess(), repair.insertions()));
+                repair.newTargetDescriptor(), repair.targetAccess(), repair.insertions(),
+                repair.targetName()));
     }
 }

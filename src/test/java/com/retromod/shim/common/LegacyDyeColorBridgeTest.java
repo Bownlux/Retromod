@@ -4,6 +4,7 @@
  */
 package com.retromod.shim.common;
 
+import com.retromod.core.ClassResourceInspector;
 import com.retromod.core.RetromodTransformer;
 import com.retromod.core.RetromodVersion;
 import com.retromod.shim.fabric.Fabric_1_20_6_to_1_21;
@@ -146,6 +147,51 @@ class LegacyDyeColorBridgeTest {
         new Fabric_1_20_6_to_1_21().registerRedirects(transformer);
         assertFalse(transformer.getSyntheticClasses().containsKey(INTERMEDIARY_HELPER));
         assertNull(transformer.getMethodRedirects().get(key));
+    }
+
+    @Test
+    void theHostGateReadsEachHostShape() {
+        ClassLoader saved = ClassResourceInspector.offlineHost();
+        Map<String, byte[]> shapes = Map.of(
+                // 1.20.6: the float array getter and its field.
+                "gate/v1206/DyeColor", dyeShape("gate/v1206/DyeColor", "getTextureDiffuseColors", "()[F", "textureDiffuseColors", "[F"),
+                // 1.21 to 26.3: the ARGB int getter and its field.
+                "gate/v121/DyeColor", dyeShape("gate/v121/DyeColor", NEW_NAME, "()I", "textureDiffuseColor", "I"),
+                // 26.4: neither the getter nor the field; the colors live in a table.
+                "gate/v264/DyeColor", dyeShape("gate/v264/DyeColor", null, null, null, null),
+                // Forge 1.20.1 read in SRG names: nothing matches, as before.
+                "gate/srg/DyeColor", dyeShape("gate/srg/DyeColor", "m_41068_", "()[F", "f_41039_", "[F"),
+                // A Fabric 1.21 host read in intermediary names, through the intermediary owner and method.
+                "gate/intermediary/DyeColor", dyeShape("gate/intermediary/DyeColor", INTERMEDIARY_NAME, "()I", "field_7942", "I"));
+        ClassResourceInspector.setOfflineHost(new ClassLoader(null) {
+            @Override
+            public java.io.InputStream getResourceAsStream(String name) {
+                byte[] bytes = shapes.get(name.replace(".class", ""));
+                return bytes == null ? null : new java.io.ByteArrayInputStream(bytes);
+            }
+        });
+        try {
+            assertFalse(hostUsesArgbColor("gate/v1206/DyeColor", OLD_NAME, NEW_NAME), "1.20.6 still has the float getter");
+            assertTrue(hostUsesArgbColor("gate/v121/DyeColor", OLD_NAME, NEW_NAME), "1.21 to 26.3 have the int getter");
+            assertTrue(hostUsesArgbColor("gate/v264/DyeColor", OLD_NAME, NEW_NAME), "26.4 keeps the colors in a table");
+            assertFalse(hostUsesArgbColor("gate/srg/DyeColor", OLD_NAME, NEW_NAME), "an SRG-named read answers as before");
+            assertTrue(hostUsesArgbColor("gate/intermediary/DyeColor", INTERMEDIARY_NAME, INTERMEDIARY_NAME),
+                    "an intermediary 1.21 read answers as before");
+        } finally {
+            ClassResourceInspector.setOfflineHost(saved);
+        }
+    }
+
+    /** A DyeColor class with a Mojang-named getName only when the shape is Mojang-named, plus one color getter and field. */
+    private static byte[] dyeShape(String name, String getter, String getterDesc, String field, String fieldDesc) {
+        ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, name, null, "java/lang/Object", null);
+        boolean mojang = !name.startsWith("gate/srg/") && !name.startsWith("gate/intermediary/");
+        cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, mojang ? "getName" : "m_41065_", "()Ljava/lang/String;", null, null).visitEnd();
+        if (getter != null) cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, getter, getterDesc, null, null).visitEnd();
+        if (field != null) cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, field, fieldDesc, null, null).visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
     }
 
     private static MethodInsnNode lastCall(byte[] bytes) {

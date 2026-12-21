@@ -555,6 +555,76 @@ class MixinHostDriftRepairTest {
     }
 
     @Test
+    void aPublicHandlerMadeStaticBecomesPrivate() {
+        byte[] mixin = mixin("FeatureMixin", FEATURES, c -> {
+            MethodVisitor handler = inject(c, "tester", "(" + CI + ")V", "renderAllFeatures", "TAIL", 0);
+            handler.visitInsn(Opcodes.RETURN);
+            handler.visitMaxs(0, 2);
+            handler.visitEnd();
+        });
+        ClassNode publicHandler = read(mixin);
+        method(publicHandler, "tester").access = Opcodes.ACC_PUBLIC;
+        ClassWriter writer = new ClassWriter(0);
+        publicHandler.accept(writer);
+
+        MethodNode handler = method(repair.apply(writer.toByteArray()), "tester");
+
+        assertEquals(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, handler.access,
+                "Mixin refuses a static mixin method that is not private");
+    }
+
+    @Test
+    void aPublicHandlerMadeStaticWakesItsMixinOnlyWhenItsCodeLinks() {
+        // Minecraft.isPaused is on the host, so the woken mixin's helper links and the handler is repaired.
+        MethodNode linked = method(repair.apply(publicTesterBeside(c -> callingHelper(c, "isPaused"))), "tester");
+        assertEquals(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, linked.access);
+
+        byte[] unlinked = publicTesterBeside(c -> callingHelper(c, "wasRemoved"));
+        assertArrayEquals(unlinked, repair.apply(unlinked),
+                "a helper calling a method the host lacks keeps the handler as Mixin refuses it, with its whole mixin");
+    }
+
+    @Test
+    void aPublicHandlerMadeStaticKeepsItsMixinAsItWasWhenASiblingCannotApply() {
+        byte[] mixin = publicTesterBeside(c -> {
+            MethodVisitor sibling = inject(c, "sibling", "(" + CI + ")V", "renderNothing", "HEAD", Opcodes.ACC_STATIC);
+            sibling.visitInsn(Opcodes.RETURN);
+            sibling.visitMaxs(0, 1);
+            sibling.visitEnd();
+        });
+
+        assertArrayEquals(mixin, repair.apply(mixin),
+                "a sibling requiring a match in a method the target lacks would fail the woken mixin");
+    }
+
+    // A public @Inject at the tail of renderAllFeatures, which the host made static, beside the given members.
+    private static byte[] publicTesterBeside(Consumer<ClassWriter> siblings) {
+        byte[] mixin = mixin("FeatureMixin", FEATURES, c -> {
+            MethodVisitor handler = inject(c, "tester", "(" + CI + ")V", "renderAllFeatures", "TAIL", 0);
+            handler.visitInsn(Opcodes.RETURN);
+            handler.visitMaxs(0, 2);
+            handler.visitEnd();
+            siblings.accept(c);
+        });
+        ClassNode node = read(mixin);
+        method(node, "tester").access = Opcodes.ACC_PUBLIC;
+        ClassWriter writer = new ClassWriter(0);
+        node.accept(writer);
+        return writer.toByteArray();
+    }
+
+    // A helper of the mixin that calls Minecraft.<name>()Z.
+    private static void callingHelper(ClassWriter writer, String name) {
+        MethodVisitor helper = writer.visitMethod(Opcodes.ACC_PRIVATE, "helper", "()Z", null, null);
+        helper.visitCode();
+        helper.visitInsn(Opcodes.ACONST_NULL);
+        helper.visitMethodInsn(Opcodes.INVOKEVIRTUAL, MINECRAFT, name, "()Z", false);
+        helper.visitInsn(Opcodes.IRETURN);
+        helper.visitMaxs(1, 1);
+        helper.visitEnd();
+    }
+
+    @Test
     void retypesAReadOnlyJomlShadowAndCastsEachRead() {
         byte[] mixin = mixin("CameraMixin", CAMERA, c -> {
             FieldVisitor field = c.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "FORWARDS",

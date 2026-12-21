@@ -77,5 +77,10 @@ public class MinecraftVanillaPolyfill implements PolyfillProvider {
                         "(Ljava/util/function/Supplier;)Ljava/util/function/Supplier;");
             }
         }
+
+        // 26.4.1 made the game rule packet entry hold the rule's registry holder instead of its key. A polyfill
+        // reaches every jar Retromod translates, so a 26.4 mod, which takes no version step to 26.4.1, gets it
+        // too. A 26.4 jar the loader accepts on 26.4.1 as it is never reaches a transformer.
+        com.retromod.shim.common.LegacyGameRuleEntryBridge.register(transformer);
     }
 }

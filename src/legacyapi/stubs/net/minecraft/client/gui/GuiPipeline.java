@@ -15,6 +15,9 @@ public class GuiPipeline {
     public static final GuiPipeline NAUSEA_OVERLAY = null;
     public static final GuiPipeline TEXT = null;
     public static final GuiPipeline TEXT_GRAYSCALE = null;
+    public static final GuiPipeline VIGNETTE = null;
+    public static final GuiPipeline CROSSHAIR = null;
+    public static final GuiPipeline MOJANG_LOGO = null;
 
     private GuiPipeline() {}
 

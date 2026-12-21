@@ -12,6 +12,7 @@ public class Player extends LivingEntity {
     public net.minecraft.world.inventory.AbstractContainerMenu containerMenu;
     public Inventory getInventory() { throw new UnsupportedOperationException(); }
     public GameProfile getGameProfile() { throw new UnsupportedOperationException(); }
+    public net.minecraft.server.players.NameAndId nameAndId() { throw new UnsupportedOperationException(); }
     public ItemEntity drop(ItemStack stack, boolean randomly, Prediction prediction) { throw new UnsupportedOperationException(); }
     public boolean isCreative() { throw new UnsupportedOperationException(); }
     public net.minecraft.server.permissions.PermissionSet permissions() { throw new UnsupportedOperationException(); }

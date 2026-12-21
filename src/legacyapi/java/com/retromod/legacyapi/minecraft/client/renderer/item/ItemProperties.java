@@ -35,6 +35,11 @@ public class ItemProperties {
         return function;
     }
 
+    /** Fabric API 1.16.5's generic register for an unclamped function, which also returned nothing. */
+    public static void fabricRegisterGeneric(Identifier id, ItemPropertyFunction function) {
+        LegacyItemPropertyStore.recordGeneric(id.toString(), function);
+    }
+
     /** Fabric API's generic register, which returned nothing. */
     public static void fabricRegisterGeneric(Identifier id, ClampedItemPropertyFunction function) {
         LegacyItemPropertyStore.recordGeneric(id.toString(), function);

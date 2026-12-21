@@ -3,4 +3,7 @@ package net.minecraft.client.gui.components;
 
 public final class WidgetSprites {
     public WidgetSprites(net.minecraft.resources.Identifier sprite) { throw new UnsupportedOperationException(); }
+    public WidgetSprites(net.minecraft.resources.Identifier enabled, net.minecraft.resources.Identifier enabledFocused) {
+        throw new UnsupportedOperationException();
+    }
 }

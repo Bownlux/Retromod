@@ -14,6 +14,8 @@ import net.minecraft.world.entity.Entity;
 public class Minecraft {
     public ClientLevel level;
     public Gui gui;
+    // Final on the host.
+    public KeyboardHandler keyboardHandler;
     public MultiPlayerGameMode gameMode;
     public LocalPlayer player;
     // Final on the host.
@@ -31,6 +33,7 @@ public class Minecraft {
     public net.minecraft.client.renderer.extract.LevelExtractor levelExtractor;
 
     public static Minecraft getInstance() { throw new UnsupportedOperationException(); }
+    public net.minecraft.client.server.IntegratedServer getSingleplayerServer() { throw new UnsupportedOperationException(); }
     // 1.20 to 1.21.1, down to the next comment.
     public net.minecraft.client.renderer.RenderBuffers renderBuffers() { throw new UnsupportedOperationException(); }
     public net.minecraft.client.renderer.entity.ItemRenderer getItemRenderer() { throw new UnsupportedOperationException(); }
@@ -56,6 +59,7 @@ public class Minecraft {
     public long getFrameTimeNs() { throw new UnsupportedOperationException(); }
     // Inherited from BlockableEventLoop on the host.
     public void execute(Runnable task) { throw new UnsupportedOperationException(); }
+    public void schedule(Runnable task) { throw new UnsupportedOperationException(); }
     public void setScreenAndShow(net.minecraft.client.gui.screens.Screen screen) { throw new UnsupportedOperationException(); }
     public static void fillReport(Minecraft minecraft, net.minecraft.client.resources.language.LanguageManager languages, String version, Options options, net.minecraft.CrashReport report) { throw new UnsupportedOperationException(); }
     public net.minecraft.client.resources.language.LanguageManager getLanguageManager() { throw new UnsupportedOperationException(); }

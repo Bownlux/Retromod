@@ -232,6 +232,8 @@ public final class NeoForgeAbstractEventListeners {
         if (event == null) return List.of();
         Map<String, List<String>> section = section(target);
         List<String> listed = section == null ? null : section.get(event);
+        // NeoForge 26.4.0.34 renamed the HUD events after the table's newest section; a Hud event takes its Gui row.
+        if (listed == null && section != null) listed = renamedHudChildren(section, event);
         if (listed == null) return List.of();
         // Offline the table answers; a host that can be read confirms the parent and each child.
         if (host.apply(EVENT) == null) return listed;
@@ -243,6 +245,16 @@ public final class NeoForgeAbstractEventListeners {
             if (node != null && (node.access & Opcodes.ACC_ABSTRACT) == 0) children.add(child);
         }
         return children;
+    }
+
+    // The Gui row of a renamed Hud event, with each child under its Hud name too; null when the event is no renamed one.
+    private static List<String> renamedHudChildren(Map<String, List<String>> section, String event) {
+        Map<String, String> renames = com.retromod.shim.neoforge.LegacyNeoForgeBeta34.HUD_RENAMES;
+        for (Map.Entry<String, String> rename : renames.entrySet()) {
+            List<String> old = rename.getValue().equals(event) ? section.get(rename.getKey()) : null;
+            if (old != null) return old.stream().map(child -> renames.getOrDefault(child, child)).toList();
+        }
+        return null;
     }
 
     /** The newest section at or below the target, or null below the first NeoForge read. */

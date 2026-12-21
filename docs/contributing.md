@@ -36,7 +36,7 @@ Use a loader-specific jar from `build-all.sh` for in-game testing. The raw `-all
 The published standalone CLI is executable because it keeps the bundled dependencies:
 
 ```bash
-java -jar dist/CLI/retromod-1.4.0-snapshot.7-cli.jar --help
+java -jar dist/CLI/retromod-1.4.0-snapshot.8-cli.jar --help
 ```
 
 From a source checkout, `mvn exec:java` remains the fallback while developing.
@@ -138,13 +138,13 @@ Please, Keep `SignatureVerifier.EXPECTED_SELF_HASH` empty during development. Fi
 
 ```bash
 mvn clean package -Dexec.skip=true
-python3 scripts/compute-self-hash.py target/retromod-1.4.0-snapshot.7-all.jar
+python3 scripts/compute-self-hash.py target/retromod-1.4.0-snapshot.8-all.jar
 # Update EXPECTED_SELF_HASH programmatically, then rebuild.
 mvn clean package -Dexec.skip=true
 bash build-all.sh --skip-build --require-self-hash
 ```
 
-The required matrix is 25 Fabric host jars for 1.20 through 26.4, 24 Forge host jars for 1.20 through 26.3, 24 NeoForge host jars for 1.20.1 through 26.4, and one standalone CLI jar. That is 73 loader jars plus the CLI, or 74 artifacts total. Forge has no 26.4 build yet. `dist/SHA256SUMS.txt` must have one row per artifact.
+The required matrix is 26 Fabric host jars for 1.20 through 26.4.1, 26 Forge host jars for 1.20 through 26.4.1, 25 NeoForge host jars for 1.20.1 through 26.4.1, and one standalone CLI jar. That is 77 loader jars plus the CLI, or 78 artifacts total. `dist/SHA256SUMS.txt` must have one row per artifact.
 
 Validate the complete tree before publishing:
 
