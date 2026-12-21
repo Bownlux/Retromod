@@ -32,7 +32,7 @@ public final class LegacyCommandParseResults264 {
     }
 
     /** The brigadier parse inside 26.4's parse result, which holds its parse context as the source. */
-    static ParseResults<?> parseOf(ParseBox.Result result) {
+    public static ParseResults<?> parseOf(ParseBox.Result result) {
         try {
             Field field = resultsField;
             if (field == null) {

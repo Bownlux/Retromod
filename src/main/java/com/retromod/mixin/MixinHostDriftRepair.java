@@ -218,14 +218,18 @@ public final class MixinHostDriftRepair {
                 + dropDeadCompilerBridges(classNode, target)
                 // Last, so every bridge above has claimed the shadows it can still serve.
                 + dropUnreferencedShadowMethods(classNode, target);
+        // Each handler whose retype wakes its mixin, with its copy from before the retype.
+        Map<MethodNode, MethodNode> woken = new LinkedHashMap<>();
         for (MethodNode method : classNode.methods) {
-            if (repairInjectHandler(method, target, mayBecomeInstance(classNode, method))) repairs++;
+            if (repairInjectHandler(method, target, mayBecomeInstance(classNode, method), woken)) repairs++;
             if (repairGrownInvokeTarget(method)) repairs++;
             if (repairShrunkInvokeTarget(method)) repairs++;
         }
         // After the retype, so only a handler it could not fit is removed.
         repairs += dropRefusedSugarInjects(classNode, target);
         repairs += dropInstanceHandlersOnStaticTargets(classNode, target);
+        // Last, so the check sees the mixin as it would apply.
+        repairs -= keepUnlinkedWakeUps(classNode, target, woken);
         if (repairs == 0) return classBytes;
         return write(classNode, classBytes, repairs, target);
     }
@@ -1943,7 +1947,8 @@ public final class MixinHostDriftRepair {
      * Retypes one {@code @Inject} handler to its live target's layout when the handler provably
      * does not depend on the parts that changed.
      */
-    private boolean repairInjectHandler(MethodNode handler, String target, boolean mayBecomeInstance) {
+    private boolean repairInjectHandler(MethodNode handler, String target, boolean mayBecomeInstance,
+            Map<MethodNode, MethodNode> woken) {
         AnnotationNode inject = retypableInject(handler);
         if (inject == null) return false;
         // A constructor can gain parameters too, as Inventory(Player) did in 1.21.5, so only here may it be the target.
@@ -1951,6 +1956,7 @@ public final class MixinHostDriftRepair {
         if (live != null) {
             InjectPlan plan = planInject(handler, live, mayBecomeInstance);
             if (plan == null || !plan.changesHandler()) return false;
+            noteWakeUp(handler, plan, woken);
             applyInject(handler, inject, plan, false);
             return true;
         }
@@ -1965,8 +1971,42 @@ public final class MixinHostDriftRepair {
         }
         // A handler that already fits the overload Mixin picks for a bare name needs nothing.
         if (only == null || (!only.changesHandler() && only.live().equals(overloads.get(0)))) return false;
+        noteWakeUp(handler, only, woken);
         applyInject(handler, inject, only, true);
         return true;
+    }
+
+    /** Keeps a copy of a handler that is not private and becomes static, which wakes its mixin. */
+    private static void noteWakeUp(MethodNode handler, InjectPlan plan, Map<MethodNode, MethodNode> woken) {
+        // Made private and static, it stops keeping Mixin from the whole mixin. A handler that was private already woke
+        // its mixin unchecked in earlier builds, and that stays as it was.
+        if (!plan.makeStatic() || (handler.access & Opcodes.ACC_PRIVATE) != 0) return;
+        MethodNode copy = new MethodNode(Opcodes.ASM9, handler.access, handler.name, handler.desc, handler.signature,
+                handler.exceptions == null ? null : handler.exceptions.toArray(new String[0]));
+        handler.accept(copy);
+        woken.put(handler, copy);
+    }
+
+    /** Puts back the woken handlers when a sibling would not apply or the mixin's code would not link; returns how many. */
+    private int keepUnlinkedWakeUps(ClassNode classNode, String target, Map<MethodNode, MethodNode> woken) {
+        if (woken.isEmpty()) return 0;
+        String reason = MixinStaticTargetHandlers.staleSibling(classNode, host, target, woken.keySet(), Set.of());
+        if (reason == null) {
+            String missing = new MixinLinkCheck(host, classRedirects, jarClasses).firstMissing(classNode, null);
+            if (missing != null) reason = "its code needs " + missing + ", which this host lacks";
+        }
+        if (reason == null) return 0;
+        // As they were before the retype, the handlers keep Mixin from applying the mixin, as before.
+        int restored = 0;
+        for (Map.Entry<MethodNode, MethodNode> entry : woken.entrySet()) {
+            int index = classNode.methods.indexOf(entry.getKey());
+            if (index < 0) continue;
+            classNode.methods.set(index, entry.getValue());
+            restored++;
+        }
+        LOGGER.debug(RetromodLog.DETAIL, "Left the handlers of the Mixin {} that its static target refuses as they were, "
+                + "so Mixin still skips it on this host: {}", classNode.name, reason);
+        return restored;
     }
 
     /** How a handler is retyped to {@code live}: its new descriptor and where each parameter slot moves. */
@@ -2094,7 +2134,7 @@ public final class MixinHostDriftRepair {
         } else {
             bareSelector(inject, plan.live());
         }
-        if (plan.makeStatic()) handler.access |= Opcodes.ACC_STATIC;
+        if (plan.makeStatic()) handler.access = MixinStaticTargetHandlers.privateStatic(handler.access);
         if (plan.makeInstance()) handler.access &= ~Opcodes.ACC_STATIC;
         handler.maxLocals = Math.max(0, handler.maxLocals + plan.newParamEnd() - plan.oldParamEnd());
     }
@@ -2186,7 +2226,7 @@ public final class MixinHostDriftRepair {
     }
 
     /** The type a @Local parameter captures, or {@code null} for the generic LocalRef, whose type is not in the descriptor. */
-    private static Type localType(Type parameter) {
+    static Type localType(Type parameter) {
         if (parameter.getSort() != Type.OBJECT || !parameter.getInternalName().startsWith(REF_PACKAGE)) return parameter;
         return switch (parameter.getInternalName().substring(REF_PACKAGE.length())) {
             case "LocalBooleanRef" -> Type.BOOLEAN_TYPE;

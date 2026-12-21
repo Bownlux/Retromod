@@ -216,6 +216,8 @@ public final class LegacyWorldContent264 {
         };
         for (String[] method : moved) {
             t.registerMethodRedirect(category, method[0], method[1], util, method[0], method[1]);
+            // An old mixin hook on one follows it into a new mixin on CrashReportUtil.
+            com.retromod.mixin.MixinRelocations.registerStaticMove(t, category, method[0], method[1], util);
         }
     }
 

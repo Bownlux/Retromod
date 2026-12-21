@@ -132,7 +132,7 @@ public final class MixinCommandsRetarget {
             }
             hook.localVariables = kept;
         }
-        hook.access |= Opcodes.ACC_STATIC;
+        hook.access = MixinStaticTargetHandlers.privateStatic(hook.access);
         hook.desc = "(" + DISPATCHER + SELECTION + CONTEXT + CALLBACK + ")V";
         hook.signature = null;
         hook.parameters = null;

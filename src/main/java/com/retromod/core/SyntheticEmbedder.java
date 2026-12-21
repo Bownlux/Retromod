@@ -283,6 +283,16 @@ public final class SyntheticEmbedder {
                 }
                 embeddedOutputs.put(target, generated.getValue());
             }
+            // A rebuilt class that needs a hook in the game brings a mixin of Retromod's, listed in the mod's toml.
+            Map<String, byte[]> mixins = !EmbeddedMixins.needed(relocation.local()) ? Map.of()
+                    : EmbeddedMixins.entries(base, relocation.local(), rename, tomls(modDir), uniqueKey);
+            for (Map.Entry<String, byte[]> entry : mixins.entrySet()) {
+                Path target = ZipSecurity.safeResolve(modDir, entry.getKey());
+                if (!EmbeddedMixins.isToml(entry.getKey()) && Files.exists(target, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IOException("Retromod's mixin collides with an existing mod file: " + entry.getKey());
+                }
+                embeddedOutputs.put(target, entry.getValue());
+            }
             for (Map.Entry<Path, byte[]> output : embeddedOutputs.entrySet()) {
                 Files.createDirectories(output.getKey().getParent());
                 Files.write(output.getKey(), output.getValue());
@@ -448,7 +458,7 @@ public final class SyntheticEmbedder {
                         () -> "jar contains duplicate normalized entry during synthetic embed: " + entryName)) {
                     continue;
                 }
-                // Only classes, mixin configs and the manifest are read now; the rest stream on write.
+                // Only classes, mixin configs, the manifest and the tomls are read now; the rest stream on write.
                 // The aggregate cap stops a many-entry decompression bomb. On overflow, bail: the
                 // outer catch returns 0 and the original jar is untouched, since writes go through
                 // the temp-then-move below.
@@ -541,6 +551,7 @@ public final class SyntheticEmbedder {
                 }
                 out.put(generatedName, remap(synthetics.get(n), syntheticRemapper));
             }
+            EmbeddedMixins.addTo(out, EmbeddedMixins.entries(base, relocation.local(), rename, tomls(entries), uniqueKey));
             JarSignatureSanitizer.sanitizeEntries(out);
 
             // write to a sibling temp + move: rewriting in place with a truncating stream
@@ -581,10 +592,29 @@ public final class SyntheticEmbedder {
         return relocation.local().size();
     }
 
-    /** Whether the embed needs an entry's bytes: classes, mixin configs and the manifest. */
+    /** Whether the embed needs an entry's bytes: classes, mixin configs, the manifest and the tomls. */
     private static boolean keptInMemory(String entryName) throws IOException {
         return entryName.endsWith(".class") || StandInAdapters.mayBeMixinConfig(entryName)
-                || JarSignatureSanitizer.isManifest(entryName);
+                || JarSignatureSanitizer.isManifest(entryName) || EmbeddedMixins.isToml(entryName);
+    }
+
+    /** The tomls among a jar's entries held in memory. */
+    private static Map<String, byte[]> tomls(Map<String, byte[]> entries) {
+        Map<String, byte[]> tomls = new java.util.LinkedHashMap<>();
+        for (String name : EmbeddedMixins.TOMLS) {
+            if (entries.get(name) != null) tomls.put(name, entries.get(name));
+        }
+        return tomls;
+    }
+
+    /** The tomls of an extracted mod. */
+    private static Map<String, byte[]> tomls(Path modDir) throws IOException {
+        Map<String, byte[]> tomls = new java.util.LinkedHashMap<>();
+        for (String name : EmbeddedMixins.TOMLS) {
+            Path toml = ZipSecurity.safeResolve(modDir, name);
+            if (Files.isRegularFile(toml, java.nio.file.LinkOption.NOFOLLOW_LINKS)) tomls.put(name, Files.readAllBytes(toml));
+        }
+        return tomls;
     }
 
     /**
@@ -689,6 +719,7 @@ public final class SyntheticEmbedder {
             }
             outputEntries.put(generatedName, remap(synthetics.get(internalName), syntheticRemapper));
         }
+        EmbeddedMixins.addTo(outputEntries, EmbeddedMixins.entries(base, referenced, rename, tomls(entries), uniqueKey));
         JarSignatureSanitizer.sanitizeEntries(outputEntries);
 
         BoundedMemoryOutput encoded = new BoundedMemoryOutput(maxOutputBytes, jarData.length);

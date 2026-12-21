@@ -19,7 +19,7 @@ public final class LegacyNeoForge264Bridge {
     static final String HELPER = "com/retromod/generated/LegacyDeferredRegistries264";
     static final String DEFERRED_SOUND_TYPE = RebuiltApiClasses.ROOT + "neoforge/common/util/LegacyDeferredSoundType";
     static final String MADE_REGISTRIES = RebuiltApiClasses.ROOT + "neoforge/registries/LegacyMadeRegistries";
-    static final String COMMAND_RESULTS = RebuiltApiClasses.ROOT + "neoforge/event/LegacyCommandEventResults";
+    public static final String COMMAND_RESULTS = RebuiltApiClasses.ROOT + "neoforge/event/LegacyCommandEventResults";
     private static final String KEY = "net/minecraft/resources/ResourceKey";
     private static final String ID = "net/minecraft/resources/Identifier";
     private static final String L_KEY = "L" + KEY + ";";
@@ -70,7 +70,7 @@ public final class LegacyNeoForge264Bridge {
                 "(" + handlerSlot + "L" + section + ";)V", section, "CONTAINER", "L" + section + ";");
     }
 
-    // The command event carries 26.4's parsed command, so old listeners read a view of it and cannot replace it.
+    // The command event carries 26.4's parse result, so old listeners read and replace old results through a view of it.
     private static void registerCommandResults(RetromodTransformer t) {
         RebuiltApiClasses.registerTree(t, COMMAND_RESULTS);
         String results = "Lcom/mojang/brigadier/ParseResults;";

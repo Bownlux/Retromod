@@ -66,6 +66,19 @@ class MixinCommandsRetargetTest {
     }
 
     @Test
+    @DisplayName("A public hook that moves onto the static registration becomes private, since Mixin refuses one that is not")
+    void publicHookBecomesPrivate() throws Exception {
+        ClassNode mixin = read(commandsMixin());
+        method(mixin, "mod$atReturn").access = Opcodes.ACC_PUBLIC;
+        ClassWriter writer = new ClassWriter(0);
+        mixin.accept(writer);
+
+        ClassNode out = read(new MixinCompatibilityTransformer(transformer(true)).applyPostRemapRepairs(writer.toByteArray()));
+
+        assertEquals(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, method(out, "mod$atReturn").access);
+    }
+
+    @Test
     @DisplayName("On 26.3, where the constructor and the dispatcher field remain, the mixin stays as written")
     void olderHostIsLeftAlone() throws Exception {
         byte[] original = commandsMixin();

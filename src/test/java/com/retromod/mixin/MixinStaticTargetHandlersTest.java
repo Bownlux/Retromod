@@ -71,6 +71,21 @@ class MixinStaticTargetHandlersTest {
     }
 
     @Test
+    @DisplayName("A public or protected handler made static becomes private, since Mixin refuses one that is not")
+    void handlerMadeStaticBecomesPrivate() {
+        for (int access : new int[] {Opcodes.ACC_PUBLIC, Opcodes.ACC_PROTECTED, 0}) {
+            ClassNode node = node(carpetMixin("performCommand", false));
+            node.methods.stream().filter(m -> m.name.equals("doesOutputCommandStackTrace")).findFirst().orElseThrow().access = access;
+            ClassWriter writer = new ClassWriter(0);
+            node.accept(writer);
+
+            MethodNode handler = method(MixinStaticTargetHandlers.apply(writer.toByteArray(), host), "doesOutputCommandStackTrace");
+
+            assertEquals(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, handler.access, "access " + access + " made static");
+        }
+    }
+
+    @Test
     @DisplayName("Carpet's redirect that never reads this becomes static, and its logger moves to slot 0")
     void redirectBecomesStatic() throws Exception {
         byte[] repaired = MixinStaticTargetHandlers.apply(carpetMixin("performCommand", false), host);
@@ -183,6 +198,55 @@ class MixinStaticTargetHandlersTest {
             returnFirstArgument(handler, Opcodes.IRETURN);
         });
         assertArrayEquals(sugarLocal, MixinStaticTargetHandlers.apply(sugarLocal, host));
+    }
+
+    @Test
+    @DisplayName("A sibling whose argsOnly sugar the target no longer takes keeps the whole mixin, which would fail to apply")
+    void siblingSugarTheTargetLostKeepsTheMixinAsItWas() {
+        // Falling Leaves' shape on 26.4: a sibling reads an Identifier argument of a method that now takes a ResourceKey.
+        byte[] lost = carpetMixin("performCommand", false, cw -> argumentReader(cw, "Lcom/mojang/brigadier/ParseResults;"));
+        assertArrayEquals(lost, MixinStaticTargetHandlers.apply(lost, host));
+        // performPrefixedCommand still takes its String, so the same sibling binds and the redirect is repaired.
+        byte[] kept = carpetMixin("performCommand", false, cw -> argumentReader(cw, "Ljava/lang/String;"));
+        assertEquals(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC,
+                method(MixinStaticTargetHandlers.apply(kept, host), "doesOutputCommandStackTrace").access);
+    }
+
+    @Test
+    @DisplayName("A sibling's argsOnly LocalRef is checked by the type it refers to")
+    void siblingSugarRefIsCheckedByItsReferredType() {
+        String ref = "Lcom/llamalad7/mixinextras/sugar/ref/LocalRef;";
+        String refOf = "(ZLcom/llamalad7/mixinextras/sugar/ref/LocalRef<%s>;)Z";
+        byte[] kept = carpetMixin("performCommand", false,
+                cw -> argumentReader(cw, ref, refOf.formatted("Ljava/lang/String;")));
+        assertEquals(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC,
+                method(MixinStaticTargetHandlers.apply(kept, host), "doesOutputCommandStackTrace").access,
+                "performPrefixedCommand takes the String the LocalRef refers to");
+
+        byte[] lost = carpetMixin("performCommand", false,
+                cw -> argumentReader(cw, ref, refOf.formatted("Lcom/mojang/brigadier/ParseResults;")));
+        assertArrayEquals(lost, MixinStaticTargetHandlers.apply(lost, host));
+        // A LocalIntRef refers to an int, which performPrefixedCommand does not take.
+        byte[] intRef = carpetMixin("performCommand", false,
+                cw -> argumentReader(cw, "Lcom/llamalad7/mixinextras/sugar/ref/LocalIntRef;", null));
+        assertArrayEquals(intRef, MixinStaticTargetHandlers.apply(intRef, host));
+    }
+
+    // A @ModifyExpressionValue in performPrefixedCommand that takes one argument of the given type through @Local(argsOnly = true).
+    private static void argumentReader(ClassWriter cw, String argument) {
+        argumentReader(cw, argument, null);
+    }
+
+    private static void argumentReader(ClassWriter cw, String argument, String signature) {
+        MethodVisitor handler = cw.visitMethod(Opcodes.ACC_PRIVATE, "readArgument", "(Z" + argument + ")Z", signature, null);
+        AnnotationVisitor annotation = handler.visitAnnotation("Lcom/llamalad7/mixinextras/injector/ModifyExpressionValue;", true);
+        selectors(annotation, "performPrefixedCommand");
+        at(annotation, "INVOKE", "Lorg/slf4j/Logger;isDebugEnabled()Z");
+        annotation.visitEnd();
+        AnnotationVisitor local = handler.visitParameterAnnotation(1, "Lcom/llamalad7/mixinextras/sugar/Local;", false);
+        local.visit("argsOnly", true);
+        local.visitEnd();
+        returnFirstArgument(handler, Opcodes.IRETURN);
     }
 
     // Commands_customCommandsMixin's @Redirect of Logger.isDebugEnabled() in performCommand, plus a handler that reads this.

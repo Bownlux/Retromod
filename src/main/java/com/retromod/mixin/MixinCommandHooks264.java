@@ -485,11 +485,7 @@ public final class MixinCommandHooks264 {
             entry.getValue().setOpcode(Opcodes.INVOKESTATIC);
             entry.getValue().itf = false;
         }
-        for (MethodNode helper : plan.helpers) {
-            MixinStaticTargetHandlers.makeStatic(helper);
-            // Mixin refuses a static mixin method that is not private.
-            helper.access = (helper.access & ~(Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED)) | Opcodes.ACC_PRIVATE;
-        }
+        for (MethodNode helper : plan.helpers) MixinStaticTargetHandlers.makeStatic(helper);
         Changed changed = plan.hook.changed();
         AnnotationNode annotation = plan.hook.annotation();
         setValue(annotation, "method", new ArrayList<>(List.of(changed.name() + changed.newDesc())));
@@ -552,7 +548,7 @@ public final class MixinCommandHooks264 {
         handler.desc = plan.newDesc;
         handler.signature = null;
         handler.parameters = null;
-        handler.access = (handler.access & ~(Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED)) | Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC;
+        handler.access = MixinStaticTargetHandlers.privateStatic(handler.access);
         handler.maxLocals = fresh;
     }
 

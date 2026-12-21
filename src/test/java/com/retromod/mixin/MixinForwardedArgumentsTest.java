@@ -75,6 +75,7 @@ class MixinForwardedArgumentsTest {
     Path tempDir;
 
     private AutomaticMixinTranslator translator;
+    private FuzzyMethodResolver resolver;
 
     @BeforeEach
     void indexHost() throws Exception {
@@ -86,7 +87,7 @@ class MixinForwardedArgumentsTest {
                 out.closeEntry();
             }
         }
-        FuzzyMethodResolver resolver = new FuzzyMethodResolver();
+        resolver = new FuzzyMethodResolver();
         resolver.indexJar(jar);
         assertTrue(resolver.isIndexed(), "the stand-in host jar must be indexed");
         translator = new AutomaticMixinTranslator(resolver, name -> null);
@@ -588,6 +589,212 @@ class MixinForwardedArgumentsTest {
         assertEquals(helperDesc, method(output, "fog").desc);
     }
 
+    @Test
+    @DisplayName("An argument the handler captures with @Local(argsOnly = true) after its Operation moves along with the inserts")
+    void argsOnlySugarMovesWithTheAddedArgument() throws Exception {
+        byte[] input = sugarMixin("SugarFogMixin", "paint", "L" + PASS + ";", sugarLocal(true, -1), fogWrapBody(5));
+
+        byte[] output = hostTranslator().translate(input);
+
+        MethodNode handler = handler(output);
+        assertEquals("L" + FOG + ";setupFog" + NEW_FOG, atTarget(handler, WRAP_OPERATION));
+        assertEquals("(L" + FOG + ";Ljava/lang/String;IFZ" + OPERATION_DESC + "L" + PASS + ";)Ljava/lang/Object;", handler.desc,
+                "the boss flag goes in before the Operation and the captured pass follows it");
+        assertEquals(LOCAL, handler.invisibleParameterAnnotations[6].get(0).desc, "the capture stays on the pass parameter");
+        assertEquals(null, handler.invisibleParameterAnnotations[5], "the Operation takes no annotation");
+        StandIns standIns = new StandIns(Map.of("test.mixin.SugarFogMixin", output));
+        Object fog = standIns.instance(FOG);
+        List<Object[]> calls = new ArrayList<>();
+        standIns.invoke("test.mixin.SugarFogMixin", fog, "sky", 32, 0.5f, true, standIns.recordingOperation(calls),
+                standIns.instance(PASS));
+        assertArrayEquals(new Object[]{fog, "sky", 32, 0.5f, true}, calls.get(0));
+    }
+
+    @Test
+    @DisplayName("An argument capture that names a slot of the injected method keeps that slot, which a grown call does not move")
+    void argsOnlySugarKeepsItsSlot() {
+        byte[] input = sugarMixin("SlotSugarMixin", "paint(L" + PASS + ";Ljava/lang/String;)V", "L" + PASS + ";",
+                sugarLocal(true, 1), fogWrapBody(5));
+
+        MethodNode handler = handler(hostTranslator().translate(input));
+
+        assertEquals("(L" + FOG + ";Ljava/lang/String;IFZ" + OPERATION_DESC + "L" + PASS + ";)Ljava/lang/Object;", handler.desc);
+        assertEquals(1, value(handler.invisibleParameterAnnotations[6].get(0), "index"),
+                "slot 1 of paint is still its pass; moving it with the handler's inserts would point past it");
+    }
+
+    @Test
+    @DisplayName("A capture by slot keeps the old point when the selector names no descriptor, which would prove the slot")
+    void argsOnlySugarBySlotWithoutADescriptorIsDeclined() {
+        byte[] input = sugarMixin("BareSlotSugarMixin", "paint", "L" + PASS + ";", sugarLocal(true, 1), fogWrapBody(5));
+
+        assertArrayEquals(input, hostTranslator().translate(input));
+    }
+
+    @Test
+    @DisplayName("A capture by ordinal keeps the old point when the injected method may have gained an argument of that type")
+    void argsOnlySugarByOrdinalIsDeclinedWhereTheMethodGrew() {
+        AnnotationNode first = sugarLocal(true, -1);
+        first.values.addAll(List.of("ordinal", 0));
+        // The mod's paintBoth took one pass; the host's took a second one ahead of it, so ordinal 0 now picks that one.
+        byte[] bare = sugarMixin("OrdinalSugarMixin", "paintBoth", "L" + PASS + ";", first, fogWrapBody(5));
+        byte[] old = sugarMixin("OldOrdinalSugarMixin", "paintBoth(L" + PASS + ";)V", "L" + PASS + ";", first, fogWrapBody(5));
+
+        assertArrayEquals(bare, hostTranslator().translate(bare), "a bare name matches the host's grown paintBoth");
+        assertArrayEquals(old, hostTranslator().translate(old), "the mod's descriptor matches no host method");
+    }
+
+    @Test
+    @DisplayName("A capture by ordinal moves with the inserts when the selector's descriptor is the host method's")
+    void argsOnlySugarByOrdinalMovesWithAMatchingDescriptor() {
+        AnnotationNode second = sugarLocal(true, -1);
+        second.values.addAll(List.of("ordinal", 1));
+        byte[] input = sugarMixin("PinnedOrdinalSugarMixin", "paintBoth(L" + PASS + ";L" + PASS + ";)V", "L" + PASS + ";",
+                second, fogWrapBody(5));
+
+        MethodNode handler = handler(hostTranslator().translate(input));
+
+        assertEquals("(L" + FOG + ";Ljava/lang/String;IFZ" + OPERATION_DESC + "L" + PASS + ";)Ljava/lang/Object;", handler.desc);
+        assertEquals(1, value(handler.invisibleParameterAnnotations[6].get(0), "ordinal"));
+    }
+
+    @Test
+    @DisplayName("A capture of a body local keeps the old point, since the injected method's code at the call is not checked")
+    void bodyLocalSugarIsDeclined() {
+        byte[] input = sugarMixin("BodySugarMixin", "paint", "L" + PASS + ";", sugarLocal(false, -1), fogWrapBody(5));
+
+        assertArrayEquals(input, hostTranslator().translate(input));
+    }
+
+    @Test
+    @DisplayName("An argument capture that the injected method answers twice keeps the old point")
+    void ambiguousArgsOnlySugarIsDeclined() {
+        byte[] input = sugarMixin("TwinSugarMixin", "paintTwice", "Ljava/lang/String;", sugarLocal(true, -1), fogWrapBody(5));
+
+        assertArrayEquals(input, hostTranslator().translate(input), "paintTwice takes two Strings, so the capture picks neither");
+    }
+
+    @Test
+    @DisplayName("An argument capture is declined where the injected method's code cannot be read")
+    void argsOnlySugarWithoutHostCodeIsDeclined() {
+        byte[] input = sugarMixin("BlindSugarMixin", "paint", "L" + PASS + ";", sugarLocal(true, -1), fogWrapBody(5));
+
+        assertArrayEquals(input, translator.translate(input));
+    }
+
+    @Test
+    @DisplayName("A @Share after the Operation moves along without any check of the injected method")
+    void shareSugarMovesWithTheAddedArgument() {
+        AnnotationNode share = new AnnotationNode("Lcom/llamalad7/mixinextras/sugar/Share;");
+        share.values = new ArrayList<>(List.of("value", "count"));
+        byte[] input = sugarMixin("ShareFogMixin", "run", "Lcom/llamalad7/mixinextras/sugar/ref/LocalIntRef;", share,
+                fogWrapBody(5));
+
+        MethodNode handler = handler(translator.translate(input));
+
+        assertEquals("(L" + FOG + ";Ljava/lang/String;IFZ" + OPERATION_DESC
+                + "Lcom/llamalad7/mixinextras/sugar/ref/LocalIntRef;)Ljava/lang/Object;", handler.desc);
+        assertEquals(share.desc, handler.invisibleParameterAnnotations[6].get(0).desc);
+    }
+
+    @Test
+    @DisplayName("Sugar annotated on a mirrored argument instead of after the Operation keeps the old point")
+    void sugarOnACallArgumentIsDeclined() {
+        byte[] input = sugarMixin("MisplacedSugarMixin", "paint", "L" + PASS + ";", sugarLocal(true, -1), fogWrapBody(5), 1);
+
+        assertArrayEquals(input, hostTranslator().translate(input));
+    }
+
+    @Test
+    @DisplayName("An old Yarn mod's refmap-linked wrap with an argument capture takes the grown call's layout")
+    void refmapLinkedWrapWithArgsOnlySugarIsRetyped() {
+        String yarnKey = "Lnet/minecraft/client/render/FogThing;applyFog(Ljava/lang/String;IF)Ljava/lang/Object;";
+        byte[] input = sugarMixin("YarnSugarMixin", "paint", "L" + PASS + ";", sugarLocal(true, -1), fogWrapBody(5), 5, yarnKey);
+        MixinRefmapRepairIndex index = MixinRefmapRepairIndex.builder().put("test/mixin/YarnSugarMixin", yarnKey,
+                new MixinRefmapRepairIndex.Repair(FOG, OLD_FOG, NEW_FOG, Opcodes.ACC_PUBLIC,
+                        List.of(new MixinHandlerResignature.ParamInsert(3, "Z")), "setupFog")).build();
+
+        MethodNode handler = handler(hostTranslator().translate(input, index));
+
+        assertEquals(yarnKey, atTarget(handler, WRAP_OPERATION), "the annotation text stays the refmap key");
+        assertEquals("(L" + FOG + ";Ljava/lang/String;IFZ" + OPERATION_DESC + "L" + PASS + ";)Ljava/lang/Object;", handler.desc);
+        assertEquals(LOCAL, handler.invisibleParameterAnnotations[6].get(0).desc);
+    }
+
+    private static final String LOCAL = "Lcom/llamalad7/mixinextras/sugar/Local;";
+
+    /** A translator that also reads the stand-in host's code, which an argument capture is checked against. */
+    private AutomaticMixinTranslator hostTranslator() {
+        Map<String, byte[]> host = hostClasses();
+        return new AutomaticMixinTranslator(resolver, name -> {
+            byte[] bytes = host.get(name);
+            if (bytes == null) return null;
+            ClassNode node = new ClassNode();
+            new ClassReader(bytes).accept(node, ClassReader.SKIP_FRAMES);
+            return node;
+        });
+    }
+
+    /** {@code @Local}, with {@code argsOnly} and a slot when {@code index} is not -1. */
+    private static AnnotationNode sugarLocal(boolean argsOnly, int index) {
+        AnnotationNode local = new AnnotationNode(LOCAL);
+        local.values = new ArrayList<>();
+        if (argsOnly) local.values.addAll(List.of("argsOnly", Boolean.TRUE));
+        if (index >= 0) local.values.addAll(List.of("index", index));
+        return local;
+    }
+
+    /** The handler body: Operation.call with the Fog, String, int and float, the Operation at {@code operationSlot}. */
+    private static Consumer<MethodVisitor> fogWrapBody(int operationSlot) {
+        return handler -> {
+            handler.visitVarInsn(Opcodes.ALOAD, operationSlot);
+            newArray(handler, 4);
+            store(handler, 0, Opcodes.ALOAD, 1, null);
+            store(handler, 1, Opcodes.ALOAD, 2, null);
+            store(handler, 2, Opcodes.ILOAD, 3, "java/lang/Integer");
+            store(handler, 3, Opcodes.FLOAD, 4, "java/lang/Float");
+            callOperation(handler);
+            handler.visitInsn(Opcodes.ARETURN);
+        };
+    }
+
+    private byte[] sugarMixin(String name, String method, String sugarType, AnnotationNode sugar, Consumer<MethodVisitor> body) {
+        return sugarMixin(name, method, sugarType, sugar, body, 5);
+    }
+
+    private byte[] sugarMixin(String name, String method, String sugarType, AnnotationNode sugar, Consumer<MethodVisitor> body,
+            int annotated) {
+        return sugarMixin(name, method, sugarType, sugar, body, annotated, "L" + FOG + ";setupFog" + OLD_FOG);
+    }
+
+    /** A wrap of 26.3's setupFog in {@code Outer.method}, whose handler takes one sugar parameter after its Operation. */
+    private byte[] sugarMixin(String name, String method, String sugarType, AnnotationNode sugar, Consumer<MethodVisitor> body,
+            int annotated, String target) {
+        String handlerDesc = "(L" + FOG + ";Ljava/lang/String;IF" + OPERATION_DESC + sugarType + ")Ljava/lang/Object;";
+        ClassNode node = new ClassNode();
+        new ClassReader(mixin(name, WRAP_OPERATION, target, handlerDesc, body)).accept(node, 0);
+        MethodNode handler = handlerOf(node);
+        for (AnnotationNode injector : handler.invisibleAnnotations) {
+            for (int i = 0; i + 1 < injector.values.size(); i += 2) {
+                if ("method".equals(injector.values.get(i))) injector.values.set(i + 1, new ArrayList<>(List.of(method)));
+            }
+        }
+        // MixinExtras reads sugar from the handler's parameter annotations: the Operation is parameter 4, the sugar 5.
+        @SuppressWarnings("unchecked")
+        List<AnnotationNode>[] table = (List<AnnotationNode>[]) new List<?>[6];
+        table[annotated] = new ArrayList<>(List.of(sugar));
+        handler.invisibleParameterAnnotations = table;
+        handler.invisibleAnnotableParameterCount = 6;
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        node.accept(writer);
+        return writer.toByteArray();
+    }
+
+    private static Object value(AnnotationNode annotation, String key) {
+        for (int i = 0; i + 1 < annotation.values.size(); i += 2) if (key.equals(annotation.values.get(i))) return annotation.values.get(i + 1);
+        return null;
+    }
+
     /** A method that calls the Operation at {@code operationSlot} with its own Fog, String, int and float, as a lambda or helper does. */
     private static void fogArrayMethod(ClassWriter writer, int access, String name, String desc, int operationSlot) {
         fogArrayMethod(writer, access, name, desc, operationSlot, false);
@@ -637,7 +844,13 @@ class MixinForwardedArgumentsTest {
             stubMethod(writer, "draw", "(Ljava/lang/String;Z)V");
             stubMethod(writer, "width", "(I)I");
         }));
-        classes.put(OUTER, hostClass(OUTER, writer -> stubMethod(writer, "run", "()V")));
+        classes.put(OUTER, hostClass(OUTER, writer -> {
+            stubMethod(writer, "run", "()V");
+            // Methods that make 26.4's grown setupFog call, with the arguments a sugar capture picks from.
+            callingMethod(writer, "paint", "(L" + PASS + ";Ljava/lang/String;)V");
+            callingMethod(writer, "paintTwice", "(Ljava/lang/String;Ljava/lang/String;)V");
+            callingMethod(writer, "paintBoth", "(L" + PASS + ";L" + PASS + ";)V");
+        }));
         classes.put(SECTIONS, hostClass(SECTIONS, writer -> stubMethod(writer, "renderGroup", NEW_RENDER_GROUP)));
         classes.put(TWIN, hostClass(TWIN, writer -> stubMethod(writer, "draw", "(ZZ)V")));
         classes.put(DROPS, hostClass(DROPS, writer -> {
@@ -683,6 +896,24 @@ class MixinForwardedArgumentsTest {
         methods.accept(writer);
         writer.visitEnd();
         return writer.toByteArray();
+    }
+
+    /** An instance method whose body makes the host's grown {@code setupFog} call. */
+    private static void callingMethod(ClassWriter writer, String name, String desc) {
+        MethodVisitor method = writer.visitMethod(Opcodes.ACC_PUBLIC, name, desc, null, null);
+        method.visitCode();
+        method.visitTypeInsn(Opcodes.NEW, FOG);
+        method.visitInsn(Opcodes.DUP);
+        method.visitMethodInsn(Opcodes.INVOKESPECIAL, FOG, "<init>", "()V", false);
+        method.visitLdcInsn("sky");
+        method.visitInsn(Opcodes.ICONST_1);
+        method.visitInsn(Opcodes.FCONST_1);
+        method.visitInsn(Opcodes.ICONST_1);
+        method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, FOG, "setupFog", NEW_FOG, false);
+        method.visitInsn(Opcodes.POP);
+        method.visitInsn(Opcodes.RETURN);
+        method.visitMaxs(0, 0);
+        method.visitEnd();
     }
 
     private static void stubMethod(ClassWriter writer, String name, String desc) {

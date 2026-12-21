@@ -45,12 +45,120 @@ final class MixinForwardedArguments {
     private static final String OPERATION = "com/llamalad7/mixinextras/injector/wrapoperation/Operation";
     private static final String OPERATION_CALL = "([Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String LAMBDA_FACTORY = "java/lang/invoke/LambdaMetafactory";
+    private static final String LOCAL = "Lcom/llamalad7/mixinextras/sugar/Local;";
+    // Sugar MixinExtras resolves in the method the handler injects into, which a grown call leaves as it was.
+    private static final Set<String> SUGAR = Set.of(LOCAL, "Lcom/llamalad7/mixinextras/sugar/Share;",
+            "Lcom/llamalad7/mixinextras/sugar/Cancellable;");
 
     private MixinForwardedArguments() {}
 
     /** Whether a handler of this injector receives the wrapped call's arguments, so a grown call can retype it. */
     static boolean mirrorsCall(String injectorDesc) {
         return REDIRECT.equals(injectorDesc) || WRAP_OPERATION.equals(injectorDesc) || WRAP_WITH_CONDITION.contains(injectorDesc);
+    }
+
+    /** The sugar parameters of a call-mirroring handler, with the arguments its {@code @Local(argsOnly = true)} pick. */
+    record Sugar(boolean present, List<ArgumentCapture> captures) {
+        static final Sugar NONE = new Sugar(false, List.of());
+    }
+
+    /** One {@code @Local(argsOnly = true)}: the type it picks and the ordinal or local slot it names, each -1 when unset. */
+    record ArgumentCapture(Type type, int ordinal, int index) {}
+
+    /** The handler parameter sugar starts at: after the call's receiver and arguments, and after a wrap's Operation. */
+    static int firstSugarParameter(String injectorDesc, int receiverOffset, int oldCount) {
+        return receiverOffset + oldCount + (WRAP_OPERATION.equals(injectorDesc) ? 1 : 0);
+    }
+
+    /** The handler's sugar from parameter {@code firstSugar} on, or null for a parameter annotation a grown call may change. */
+    static Sugar sugar(MethodNode handler, int firstSugar) {
+        Type[] args = Type.getArgumentTypes(handler.desc);
+        List<ArgumentCapture> captures = new ArrayList<>();
+        boolean present = false;
+        for (List<AnnotationNode>[] table : List.of(nonNull(handler.visibleParameterAnnotations),
+                nonNull(handler.invisibleParameterAnnotations))) {
+            if (table.length == 0) continue;
+            // A shortened table counts synthetic parameters its own way, which this cannot follow.
+            if (table.length != args.length) return null;
+            for (int i = 0; i < table.length; i++) {
+                if (table[i] == null) continue;
+                for (AnnotationNode annotation : table[i]) {
+                    if (!annotation.desc.startsWith("Lorg/spongepowered/") && !annotation.desc.startsWith("Lcom/llamalad7/")) continue;
+                    // Only @Share, @Cancellable and @Local(argsOnly = true) after the mirrored arguments are shown to keep
+                    // their meaning when the call grows.
+                    if (i < firstSugar || !SUGAR.contains(annotation.desc)) return null;
+                    present = true;
+                    if (!LOCAL.equals(annotation.desc)) continue;
+                    ArgumentCapture capture = argumentCapture(annotation, args[i]);
+                    if (capture == null) return null;
+                    captures.add(capture);
+                }
+            }
+        }
+        return present ? new Sugar(true, List.copyOf(captures)) : Sugar.NONE;
+    }
+
+    /** The argument a {@code @Local} picks, or null for a local of the method's body, a name, or a reference type. */
+    private static ArgumentCapture argumentCapture(AnnotationNode local, Type parameter) {
+        // A body local depends on the injected method's code at the call, which only argsOnly rules out here.
+        if (!Boolean.TRUE.equals(annotationValue(local, "argsOnly")) || annotationValue(local, "name") != null) return null;
+        Type type = annotationValue(local, "type") instanceof Type explicit && explicit.getSort() == Type.OBJECT
+                ? explicit : parameter;
+        // A LocalRef holds a type the descriptor does not say.
+        if (type.getSort() == Type.OBJECT && type.getInternalName().startsWith("com/llamalad7/mixinextras/sugar/ref/")) return null;
+        int ordinal = annotationValue(local, "ordinal") instanceof Integer n ? n : -1;
+        int index = annotationValue(local, "index") instanceof Integer n ? n : -1;
+        return new ArgumentCapture(type, ordinal, index);
+    }
+
+    /** Whether each capture picks exactly one argument of host method {@code desc}, as Mixin's discriminator would. */
+    static boolean capturesResolve(List<ArgumentCapture> captures, String desc, boolean isStatic, boolean descriptorProven) {
+        Type[] args = Type.getArgumentTypes(desc);
+        for (ArgumentCapture capture : captures) {
+            // An ordinal or slot counts the mod's own arguments, which match the host's only where the selector names its
+            // descriptor; a type alone picks the one argument of that type whatever the order.
+            if ((capture.ordinal() >= 0 || capture.index() >= 0) && !descriptorProven) return false;
+            List<Integer> slots = new ArrayList<>();
+            int slot = isStatic ? 0 : 1;
+            for (Type arg : args) {
+                if (arg.equals(capture.type())) slots.add(slot);
+                slot += arg.getSize();
+            }
+            boolean picked = capture.index() >= 0 ? slots.contains(capture.index())
+                    : capture.ordinal() >= 0 ? capture.ordinal() < slots.size() : slots.size() == 1;
+            if (!picked) return false;
+        }
+        return true;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<AnnotationNode>[] nonNull(List<AnnotationNode>[] table) {
+        return table == null ? (List<AnnotationNode>[]) new List<?>[0] : table;
+    }
+
+    private static Object annotationValue(AnnotationNode annotation, String key) {
+        if (annotation.values == null) return null;
+        for (int i = 0; i + 1 < annotation.values.size(); i += 2) {
+            if (key.equals(annotation.values.get(i))) return annotation.values.get(i + 1);
+        }
+        return null;
+    }
+
+    /** The slot each {@code @Local} names now, which a grown call leaves pointing where it did. */
+    private static Map<AnnotationNode, Integer> localSlots(MethodNode handler) {
+        Map<AnnotationNode, Integer> slots = new IdentityHashMap<>();
+        for (List<AnnotationNode>[] table : List.of(nonNull(handler.visibleParameterAnnotations),
+                nonNull(handler.invisibleParameterAnnotations))) {
+            for (List<AnnotationNode> parameter : table) {
+                if (parameter == null) continue;
+                for (AnnotationNode annotation : parameter) {
+                    if (LOCAL.equals(annotation.desc) && annotationValue(annotation, "index") instanceof Integer index) {
+                        slots.put(annotation, index);
+                    }
+                }
+            }
+        }
+        return slots;
     }
 
     /** Plans the body change for a handler about to gain {@code inserts}, or null when its body may not hand every argument on. */
@@ -65,7 +173,8 @@ final class MixinForwardedArguments {
         // A condition handler only answers whether the call runs; MixinExtras makes the call with the new arguments.
         // Its old point names a call the host no longer makes, so the repair is what first lets its code run.
         if (WRAP_WITH_CONDITION.contains(injectorDesc)) {
-            return new Plan(inserts, receiverOffset, newDesc, List.of(), List.of(), List.of(), List.of(), true);
+            return new Plan(inserts, receiverOffset, newDesc, List.of(), List.of(), List.of(), List.of(), true,
+                    localSlots(handler));
         }
         boolean wrap = WRAP_OPERATION.equals(injectorDesc);
         if (!wrap && !REDIRECT.equals(injectorDesc)) return null;
@@ -91,7 +200,10 @@ final class MixinForwardedArguments {
                     : null;
             if (appended != null) defaults.add(appended);
         }
-        if (!wrap) return new Plan(inserts, receiverOffset, newDesc, ownCalls, List.of(), defaults, List.of(), false);
+        if (!wrap) {
+            return new Plan(inserts, receiverOffset, newDesc, ownCalls, List.of(), defaults, List.of(), false,
+                    localSlots(handler));
+        }
 
         // A wrap hands the call its arguments in the array it gives Operation.call, which must grow with them.
         int oldSize = receiverOffset + oldCount;
@@ -105,7 +217,8 @@ final class MixinForwardedArguments {
             handoffs.add(followed);
         }
         // Such a handler kept its old point before, which found nothing, so its class must link before it runs.
-        return new Plan(inserts, receiverOffset, newDesc, ownCalls, uses.arrays, defaults, handoffs, !handoffs.isEmpty());
+        return new Plan(inserts, receiverOffset, newDesc, ownCalls, uses.arrays, defaults, handoffs, !handoffs.isEmpty(),
+                localSlots(handler));
     }
 
     /** The default constants pushed right before {@code call} for every inserted argument when all of them come last, or null. */
@@ -155,10 +268,11 @@ final class MixinForwardedArguments {
         private final List<List<AbstractInsnNode>> defaults;
         private final List<Handoff> handoffs;
         private final boolean wakesHandler;
+        private final Map<AnnotationNode, Integer> localSlots;
 
         private Plan(List<MixinHandlerResignature.ParamInsert> inserts, int receiverOffset, String newDesc,
                 List<MethodInsnNode> ownCalls, List<ArrayRewrite> arrays, List<List<AbstractInsnNode>> defaults,
-                List<Handoff> handoffs, boolean wakesHandler) {
+                List<Handoff> handoffs, boolean wakesHandler, Map<AnnotationNode, Integer> localSlots) {
             List<MixinHandlerResignature.ParamInsert> sorted = new ArrayList<>(inserts);
             // insertRawParams keeps inserts at one position in their given order, so a stable sort matches it.
             sorted.sort(Comparator.comparingInt(MixinHandlerResignature.ParamInsert::paramIndex));
@@ -170,6 +284,7 @@ final class MixinForwardedArguments {
             this.defaults = List.copyOf(defaults);
             this.handoffs = List.copyOf(handoffs);
             this.wakesHandler = wakesHandler;
+            this.localSlots = localSlots;
         }
 
         /** Whether the handler's point found nothing before this repair, so its code first runs once the repair applies. */
@@ -179,11 +294,16 @@ final class MixinForwardedArguments {
 
         /** The same plan for a handler whose point found nothing before, so the class's links are checked before it runs. */
         Plan waking() {
-            return new Plan(inserts, receiverOffset, newDesc, ownCalls, arrays, defaults, handoffs, true);
+            return new Plan(inserts, receiverOffset, newDesc, ownCalls, arrays, defaults, handoffs, true, localSlots);
         }
 
         /** Applies the plan to a handler whose parameters {@code insertRawParams} has just inserted. */
         void apply(MethodNode handler) {
+            // insertRawParams moved each @Local slot for an injected method that grew, but here only the call grew.
+            for (Map.Entry<AnnotationNode, Integer> local : localSlots.entrySet()) {
+                List<Object> values = local.getKey().values;
+                for (int i = 0; i + 1 < values.size(); i += 2) if ("index".equals(values.get(i))) values.set(i + 1, local.getValue());
+            }
             Type[] args = Type.getArgumentTypes(handler.desc);
             int[] slots = new int[args.length];
             int slot = (handler.access & Opcodes.ACC_STATIC) != 0 ? 0 : 1;

@@ -158,7 +158,10 @@ public class RetromodTestModServer implements ModInitializer {
                     // After Test142 registered its sets, which the listing must take without two equal ones.
                     new com.retromod.testmod.tests.Test194DistinctBlockSetTypes(),
                     // The tool check reads block tags, which are bound once the server has loaded its data.
-                    new com.retromod.testmod.tests.Test202RefmapWrapGrownCall())));
+                    new com.retromod.testmod.tests.Test202RefmapWrapGrownCall(),
+                    // Hooks on methods 26.4 moved to another class; both need the server's overworld.
+                    new com.retromod.testmod.tests.Test214MovedOverrideHook(server),
+                    new com.retromod.testmod.tests.Test215MovedStaticHook(server))));
             // Only GeckoLib 4 has the bone API this case turns; without it the case is left out.
             if (Test92GeckoLibBone.applies()) {
                 ServerLifecycleEvents.SERVER_STARTED.register(server -> TestPhases.run("server-started-geckolib",

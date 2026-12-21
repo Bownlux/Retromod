@@ -278,6 +278,8 @@ public class RetromodForge {
 
     /** What the Forge entry point registers after its version shims, which reaches every mod. */
     private static void registerEveryModPasses(RetromodTransformer transformer) {
+        // An Architectury mod built with Yarn keeps those names in its selectors, which are its searge refmap's keys.
+        com.retromod.shim.common.YarnSelectorNames.register(transformer);
         // NeoForge transfer polyfills target a different runtime and must stay disabled here.
         try {
             com.retromod.polyfill.PolyfillRegistry polyfillRegistry =

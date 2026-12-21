@@ -5,9 +5,7 @@
 package com.retromod.legacyapi.neoforge.event;
 
 import com.mojang.brigadier.ParseResults;
-import com.mojang.brigadier.StringReader;
-import com.mojang.brigadier.context.CommandContextBuilder;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.retromod.legacyapi.minecraft.commands.LegacyCommandParseResults264;
 import com.retromod.shim.common.embedded.LegacyLog;
 import java.util.Collections;
 import java.util.Map;
@@ -16,33 +14,69 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.ParseBox;
 import net.neoforged.neoforge.event.CommandEvent;
 
-/** NeoForge 26.3's command event parse results, as a read-only view of the command NeoForge 26.4 parsed. */
+/** NeoForge 26.3's command event parse results, rebuilt from the command NeoForge 26.4 parsed and the source it runs as. */
 public final class LegacyCommandEventResults {
 
-    // The view handed out for each event, so a listener that hands it back unchanged changes nothing.
-    private static final Map<CommandEvent, ParseResults<CommandSourceStack>> VIEWS = Collections.synchronizedMap(new WeakHashMap<>());
+    // NeoForge 26.4's event carries no source, so the mixin Retromod adds beside this class records it at the head of
+    // Commands.performCommand, before the event is posted. A parse result is equal only to itself.
+    private static final Map<ParseBox.Result, CommandSourceStack> SOURCES = Collections.synchronizedMap(new WeakHashMap<>());
+    // What each event last showed old listeners, so results handed back unchanged leave 26.4's parse in place.
+    private static final Map<CommandEvent, Shown> SHOWN = Collections.synchronizedMap(new WeakHashMap<>());
+
+    /** The command an event is about: the text the player typed and the source it runs as. */
+    private record Command(String text, CommandSourceStack source) {}
+
+    /** What an event shows old listeners: its command, and the old results that stand for its current parse result. */
+    private record Shown(Command command, ParseBox.Result result, ParseResults<CommandSourceStack> results) {}
 
     private LegacyCommandEventResults() {}
 
-    /** {@code event.getParseResults()}: the command text and its source; 26.4 parses against another context type. */
+    /** Records the source NeoForge 26.4 runs {@code result} as; the mixin Retromod adds with this class calls it. */
+    public static void remember(ParseBox.Result result, CommandSourceStack source) {
+        if (result != null && source != null) SOURCES.put(result, source);
+    }
+
+    /** {@code event.getParseResults()}: 26.4's parse with the command source at every level, as 26.3 parsed it. */
     public static ParseResults<CommandSourceStack> getParseResults(CommandEvent event) {
-        return VIEWS.computeIfAbsent(event, unused -> view(event.getParseResults()));
+        ParseBox.Result current = event.getParseResults();
+        Shown shown = SHOWN.get(event);
+        if (shown != null && shown.result() == current) return shown.results();
+        // A listener before this one dropped the results, and 26.3 handed on its null too.
+        if (current == null) return null;
+        Command command = shown != null ? shown.command() : commandOf(current, null);
+        ParseResults<CommandSourceStack> results = LegacyCommandParseResults264.of(command.source(), current);
+        SHOWN.put(event, new Shown(command, current, results));
+        return results;
     }
 
-    /** {@code event.setParseResults(results)}: the command runs as typed, since 26.4 cannot take old results back. */
+    /** {@code event.setParseResults(results)}: other results run in place of the command's, as on 26.3. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
     public static void setParseResults(CommandEvent event, ParseResults<CommandSourceStack> results) {
-        if (results == VIEWS.get(event)) return;
-        LegacyLog.warnOnce("command event parse results", "An old command listener replaced a command's parse results,"
-                + " which NeoForge 26.4 keeps in another form, so the command runs as it was typed");
+        ParseBox.Result current = event.getParseResults();
+        Shown shown = SHOWN.get(event);
+        if (shown != null && shown.result() == current && shown.results() == results) return;
+        Command command = shown != null ? shown.command() : commandOf(current, results);
+        // 26.3 built the new results with the text the player typed and ran them as the command's source; 26.4 does
+        // the same with a parse result that holds them. Null stays null, and the command fails on it as on 26.3.
+        ParseBox.Result replaced = results == null ? null : new ParseBox.Result(command.text(), (ParseResults) results);
+        event.setParseResults(replaced);
+        SHOWN.put(event, new Shown(command, replaced, results));
     }
 
-    private static ParseResults<CommandSourceStack> view(ParseBox.Result parsed) {
-        CommandSourceStack source = null;
-        try {
-            source = parsed.unpack().getTopContext().getSource();
-        } catch (CommandSyntaxException | RuntimeException unparsed) {
-            // A command that does not parse has no source here; it fails as it would have.
+    // The command as the event first shows it; a parse result another listener dropped leaves only the new results' text.
+    private static Command commandOf(ParseBox.Result current, ParseResults<?> results) {
+        if (current == null) return new Command(results == null ? null : results.getReader().getString(), null);
+        CommandSourceStack source = SOURCES.get(current);
+        // Results another mod's copy of this class set are not recorded here, but they carry the source they were shown with.
+        if (source == null) {
+            Object parsedWith = LegacyCommandParseResults264.parseOf(current).getContext().getSource();
+            if (parsedWith instanceof CommandSourceStack own) source = own;
         }
-        return new ParseResults<>(new CommandContextBuilder<>(null, source, null, 0), new StringReader(parsed.commandString()), Map.of());
+        if (source == null) {
+            LegacyLog.warnOnce("command event source", "An old NeoForge command listener read a command without its source. "
+                    + "On NeoForge 26.4 it sees no source when its mod got no Retromod command hook, or when a listener built "
+                    + "for 26.4 replaced the command before it.");
+        }
+        return new Command(current.commandString(), source);
     }
 }

@@ -1703,6 +1703,9 @@ public final class MixinCompatibilityTransformer {
         if (direct != null) {
             return remapDescriptorClasses(direct);
         }
+        // A selector that names a class the mod keeps is its refmap key, so none of its other class names may move.
+        java.util.function.UnaryOperator<String> selectorClass =
+                namesKeptDevClass(target) ? this::refmapKeyClass : this::finalRedirect;
 
         // owner-qualified form: [Lowner;]methodName[(descriptor)] or the FIELD form
         // [Lowner;]fieldName:Ltype; (a @At(value="FIELD") / @Redirect field target)
@@ -1711,7 +1714,7 @@ public final class MixinCompatibilityTransformer {
             String owner = target.substring(1, semiIdx);
             String rest = target.substring(semiIdx + 1);
 
-            String newOwner = selectorClass(owner);
+            String newOwner = selectorClass.apply(owner);
 
             int descIdx = rest.indexOf('(');
             // FIELD selector: "fieldName:Ltype;" (a ':' with no method descriptor). This was
@@ -1721,7 +1724,7 @@ public final class MixinCompatibilityTransformer {
             int colonIdx = rest.indexOf(':');
             if (descIdx < 0 && colonIdx >= 0) {
                 String fieldName = rest.substring(0, colonIdx);
-                String fieldDesc = remapSelectorDescriptor(rest.substring(colonIdx + 1));
+                String fieldDesc = remapDescriptorClasses(rest.substring(colonIdx + 1), selectorClass);
                 String newField = transformer.remapQualifiedFieldName(
                         newOwner, fieldName, fieldDesc);
                 return "L" + newOwner + ";" + newField + ":" + fieldDesc;
@@ -1729,7 +1732,7 @@ public final class MixinCompatibilityTransformer {
             String methodName = descIdx >= 0 ? rest.substring(0, descIdx) : rest;
             String desc = descIdx >= 0 ? rest.substring(descIdx) : "";
 
-            desc = remapSelectorDescriptor(desc);
+            desc = remapDescriptorClasses(desc, selectorClass);
             String newMethod = transformer.remapQualifiedMethodName(
                     newOwner, remapMethodName(methodName, desc), desc);
 
@@ -1756,7 +1759,7 @@ public final class MixinCompatibilityTransformer {
             String desc = target.substring(descIdx);
 
             // never rename constructors/static initializers
-            desc = remapSelectorDescriptor(desc);
+            desc = remapDescriptorClasses(desc, selectorClass);
             String newMethod = methodName.startsWith("<")
                 ? methodName
                 : remapOwnerlessMethodName(methodName, desc);
@@ -1918,13 +1921,31 @@ public final class MixinCompatibilityTransformer {
         return fieldName;
     }
 
-    /** A class a member selector names; a newer Fabric mod's refmap looks a Yarn name up as written. */
-    private String selectorClass(String internal) {
-        return transformer.keepsDevNameInSelector(internal) ? internal : finalRedirect(internal);
+    /** Whether a member selector names a class the mod keeps, so only its refmap entry, looked up as written, resolves it. */
+    private boolean namesKeptDevClass(String selector) {
+        int memberStart = 0;
+        if (selector.startsWith("L") && selector.indexOf(';') > 0) {
+            if (transformer.keepsDevNameInSelector(selector.substring(1, selector.indexOf(';')))) return true;
+            memberStart = selector.indexOf(';') + 1;
+        }
+        // The descriptor follows the member name: every L in it starts a class name, which runs to its semicolon.
+        int paren = selector.indexOf('(', memberStart);
+        int colon = selector.indexOf(':', memberStart);
+        int descriptor = paren < 0 ? colon : colon < 0 ? paren : Math.min(paren, colon);
+        if (descriptor < 0) return false;
+        for (int i = descriptor + 1; i < selector.length(); i++) {
+            if (selector.charAt(i) != 'L') continue;
+            int end = selector.indexOf(';', i);
+            if (end < 0) return false;
+            if (transformer.keepsDevNameInSelector(selector.substring(i + 1, end))) return true;
+            i = end;
+        }
+        return false;
     }
 
-    private String remapSelectorDescriptor(String descriptor) {
-        return remapDescriptorClasses(descriptor, this::selectorClass);
+    /** A class in a refmap key: an intermediary id moves, as the refmap pass moves it in the key, and any other name stays. */
+    private String refmapKeyClass(String internal) {
+        return internal.substring(internal.lastIndexOf('/') + 1).startsWith("class_") ? finalRedirect(internal) : internal;
     }
 
     /**

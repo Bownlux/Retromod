@@ -10,6 +10,9 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.signature.SignatureReader;
+import org.objectweb.asm.signature.SignatureVisitor;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
@@ -28,6 +31,7 @@ import org.slf4j.LoggerFactory;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +49,7 @@ public final class MixinStaticTargetHandlers {
             EXTRAS + "ModifyReturnValue;", EXTRAS + "ModifyReceiver;", EXTRAS + "WrapWithCondition;", EXTRAS + "v2/WrapWithCondition;",
             EXTRAS + "wrapoperation/WrapOperation;", EXTRAS + "wrapmethod/WrapMethod;");
     private static final byte[] MARKER = "Lorg/spongepowered/asm/mixin/Mixin;".getBytes(StandardCharsets.ISO_8859_1);
+    private static final String SUGAR_LOCAL = "Lcom/llamalad7/mixinextras/sugar/Local;";
 
     private MixinStaticTargetHandlers() {}
 
@@ -126,20 +131,123 @@ public final class MixinStaticTargetHandlers {
         return false;
     }
 
-    /** The first other injector that requires a match in a method of the target the host lacks, or null. */
-    private static String staleSibling(ClassNode node, FuzzyMethodResolver host, String target,
+    /** The first other injector that requires a match in a method of the target the host lacks, or that cannot bind; or null. */
+    static String staleSibling(ClassNode node, FuzzyMethodResolver host, String target,
             Set<MethodNode> made, Set<MethodNode> removed) {
         for (MethodNode method : node.methods) {
             if (made.contains(method) || removed.contains(method)) continue;
             AnnotationNode injector = injector(method);
             if (injector == null) injector = annotation(method, INJECTION + "Inject;");
+            if (injector == null || !(value(injector, "method") instanceof List<?> selectors)) continue;
+            // A sugar argument the target no longer takes fails the whole mixin once its point matches, so none is allowed.
+            String unbound = unboundArgument(method, host, target, selectors);
+            if (unbound != null) return unbound;
             // Only an explicit require of 0 is known to allow no match; the config's default can be any count.
-            if (injector == null || Integer.valueOf(0).equals(value(injector, "require"))) continue;
-            if (!(value(injector, "method") instanceof List<?> selectors)) continue;
+            if (Integer.valueOf(0).equals(value(injector, "require"))) continue;
             for (Object selector : selectors) {
                 if (selector instanceof String text && provablyAbsent(host, target, text)) {
                     return method.name + " requires a match in " + text + ", which this host's " + target + " lacks";
                 }
+            }
+        }
+        return null;
+    }
+
+    /** Why a {@code @Local(argsOnly = true)} parameter of {@code method} finds no argument of its type in its one target, or null. */
+    private static String unboundArgument(MethodNode method, FuzzyMethodResolver host, String target, List<?> selectors) {
+        if (selectors.size() != 1 || !(selectors.get(0) instanceof String selector)) return null;
+        FuzzyMethodResolver.MethodInfo live = soleTarget(host, target, selector);
+        if (live == null) return null;
+        List<Type> arguments = Arrays.asList(Type.getArgumentTypes(live.descriptor()));
+        Type[] parameters = Type.getArgumentTypes(method.desc);
+        for (int i = 0; i < parameters.length; i++) {
+            AnnotationNode local = parameterAnnotation(method, i, SUGAR_LOCAL);
+            // A local picked by index or among the body's locals is not checked here.
+            if (local == null || !Boolean.TRUE.equals(value(local, "argsOnly")) || value(local, "index") != null) continue;
+            // A LocalIntRef and the like name their argument's type; a LocalRef<T> names it only in its Signature.
+            Type argument = MixinHostDriftRepair.localType(parameters[i]);
+            if (argument == null) argument = refTypeArgument(method, i);
+            if (argument == null) continue;
+            Object ordinal = value(local, "ordinal");
+            int needed = (ordinal instanceof Integer n ? n : 0) + 1;
+            if (Collections.frequency(arguments, argument) < needed) {
+                return method.name + " reads a " + argument.getClassName() + " argument that " + live.name()
+                        + " no longer takes on this host";
+            }
+        }
+        return null;
+    }
+
+    /** The class or array {@code T} of the {@code LocalRef<T>} parameter {@code index}, from the method's Signature, or null. */
+    private static Type refTypeArgument(MethodNode method, int index) {
+        if (method.signature == null) return null;
+        TypeArgument argument = new TypeArgument();
+        new SignatureReader(method.signature).accept(new SignatureVisitor(Opcodes.ASM9) {
+            private int parameter = -1;
+
+            @Override
+            public SignatureVisitor visitParameterType() {
+                if (++parameter != index) return this;
+                return new SignatureVisitor(Opcodes.ASM9) {
+                    @Override
+                    public SignatureVisitor visitTypeArgument(char wildcard) {
+                        return wildcard == INSTANCEOF ? argument : new SignatureVisitor(Opcodes.ASM9) {};
+                    }
+                };
+            }
+        });
+        return argument.type();
+    }
+
+    /** The erasure of one type argument; a type variable has none here. */
+    private static final class TypeArgument extends SignatureVisitor {
+        private final StringBuilder arrays = new StringBuilder();
+        private String className;
+        private char base;
+
+        TypeArgument() {
+            super(Opcodes.ASM9);
+        }
+
+        @Override
+        public SignatureVisitor visitArrayType() {
+            arrays.append('[');
+            return this;
+        }
+
+        @Override
+        public void visitBaseType(char descriptor) {
+            base = descriptor;
+        }
+
+        @Override
+        public void visitClassType(String name) {
+            className = name;
+        }
+
+        @Override
+        public void visitInnerClassType(String name) {
+            className = className + "$" + name;
+        }
+
+        // The type's own arguments are erased.
+        @Override
+        public SignatureVisitor visitTypeArgument(char wildcard) {
+            return new SignatureVisitor(Opcodes.ASM9) {};
+        }
+
+        Type type() {
+            if (base != 0) return Type.getType(arrays + String.valueOf(base));
+            return className == null ? null : Type.getType(arrays + "L" + className + ";");
+        }
+    }
+
+    private static AnnotationNode parameterAnnotation(MethodNode method, int index, String desc) {
+        for (List<AnnotationNode>[] parameters : Arrays.asList(method.visibleParameterAnnotations,
+                method.invisibleParameterAnnotations)) {
+            if (parameters == null || index >= parameters.length || parameters[index] == null) continue;
+            for (AnnotationNode annotation : parameters[index]) {
+                if (desc.equals(annotation.desc)) return annotation;
             }
         }
         return null;
@@ -236,9 +344,14 @@ public final class MixinStaticTargetHandlers {
         return false;
     }
 
+    /** The access of a mixin method made static: private too, since Mixin refuses a static mixin method that is not. */
+    static int privateStatic(int access) {
+        return (access & ~(Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED)) | Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC;
+    }
+
     /** Drops the instance slot: every local moves down one, and full frames lose their first local. */
     static void makeStatic(MethodNode handler) {
-        handler.access |= Opcodes.ACC_STATIC;
+        handler.access = privateStatic(handler.access);
         for (AbstractInsnNode insn : handler.instructions) {
             if (insn instanceof VarInsnNode var) var.var--;
             if (insn instanceof IincInsnNode inc) inc.var--;

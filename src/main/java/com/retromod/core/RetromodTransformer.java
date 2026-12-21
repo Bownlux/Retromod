@@ -1667,7 +1667,9 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (selectorKeptDevNames.isEmpty()) return false;
         String firstModVersion = selectorKeptDevNames.get(name);
         String source = firstModVersion == null ? null : limitVersion();
-        return source != null && RetromodVersion.compareMcVersions(source, firstModVersion) >= 0;
+        // Yarn starts at 1.14, so a mod declared for an older version is an MCP mod, whatever newer version its file name shows.
+        if (source == null || RetromodVersion.compareMcVersions(modSourceVersion(), "1.14") < 0) return false;
+        return RetromodVersion.compareMcVersions(source, firstModVersion) >= 0;
     }
 
     /** Applies a class redirect, and every redirect keyed on that class, only to mods built before {@code firstVersionWithout}. */

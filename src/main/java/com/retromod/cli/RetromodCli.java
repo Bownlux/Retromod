@@ -1641,6 +1641,8 @@ public class RetromodCli {
             }
             }
 
+            // An old mixin hook on a method the host moved goes into a new mixin of the mod's own, as on the runtime paths.
+            com.retromod.mixin.MixinRelocations.applyToJar(tempOutput, transformer);
             JarSignatureSanitizer.sanitizeJar(tempOutput);
 
             // Opening the completed archive catches a missing central directory before it can
@@ -2297,6 +2299,12 @@ public class RetromodCli {
             }
 
             byte[] transformed = modified ? boundedOutput.toByteArray() : jarData;
+            // An old mixin hook on a method the host moved goes into a new mixin of the library's own.
+            byte[] relocated = com.retromod.mixin.MixinRelocations.applyToJarBytes(transformed, transformer);
+            if (relocated != transformed) {
+                transformed = relocated;
+                modified = true;
+            }
             var embedding = com.retromod.core.SyntheticEmbedder.embedIntoJarBytes(
                     transformed, syntheticKey, transformer);
             if (!embedding.succeeded()) {

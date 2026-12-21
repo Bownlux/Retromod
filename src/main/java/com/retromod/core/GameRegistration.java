@@ -83,6 +83,8 @@ public final class GameRegistration {
 
     /** What the Fabric entry point registers after its version shims, which reaches every mod. */
     static void registerFabricPasses(RetromodTransformer transformer, String hostVersion) {
+        // A newer mod's Yarn selectors are refmap keys, so the class moves keyed on Yarn names stay out of them.
+        com.retromod.shim.common.YarnSelectorNames.register(transformer);
         // Pre-26.1 hosts only: these bridges work in intermediary names, which a 26.x runtime lacks (#55).
         // Each probes the host and does nothing where the old shape still exists.
         if (!isUnobfuscatedTarget(hostVersion)) {

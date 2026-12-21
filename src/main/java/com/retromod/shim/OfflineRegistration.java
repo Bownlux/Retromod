@@ -71,6 +71,9 @@ public final class OfflineRegistration {
             String loader, String target, List<VersionShim> versionShims) {
         int apiShims = registerApiShims(transformer, registry, loader, target, versionShims);
 
+        // As every entry point: a newer mod's Yarn selectors keep the names its refmap keys.
+        com.retromod.shim.common.YarnSelectorNames.register(transformer);
+
         // Then each loader's own passes, in the order its entry point runs them.
         Counts passes;
         switch (hostFamily(loader)) {
