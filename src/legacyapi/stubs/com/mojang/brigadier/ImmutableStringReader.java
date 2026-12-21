@@ -5,4 +5,5 @@ public interface ImmutableStringReader {
     int getCursor();
     boolean canRead();
     char peek();
+    String getString();
 }

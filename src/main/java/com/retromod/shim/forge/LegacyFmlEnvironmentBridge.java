@@ -14,7 +14,7 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.MethodNode;
 
-/** Answers Forge 1.20.1's {@code FMLEnvironment} fields on NeoForge, which turned two into getters and never had the third. */
+/** Answers Forge's {@code FMLEnvironment} fields and {@code VersionInfo} members on NeoForge, which renamed or never had some. */
 public final class LegacyFmlEnvironmentBridge {
 
     // The Forge to NeoForge class redirect names NeoForge's class before these apply.
@@ -22,15 +22,24 @@ public final class LegacyFmlEnvironmentBridge {
     static final String FORGE = "net/minecraftforge/fml/loading/FMLEnvironment";
     static final String LOADER = "net/neoforged/fml/loading/FMLLoader";
     static final String HELPER = "com/retromod/generated/LegacyFmlEnvironment";
+    static final String VERSION_INFO = "net/neoforged/fml/loading/VersionInfo";
+    static final String VERSION_HELPER = "com/retromod/generated/LegacyForgeVersionInfo";
     static final String DIST = "Lnet/neoforged/api/distmarker/Dist;";
     static final String STRING = "Ljava/lang/String;";
     /** The NeoForge release whose FMLEnvironment has only {@code getDist()} and {@code isProduction()}. */
     static final String GETTERS_FROM = "1.21.9";
+    // Forge's version record members and NeoForge's names for the same values, the same in FML 4.0, 10.0, 11.0, 12.0 and 13.0.
+    private static final String[][] VERSION_RENAMES = {
+        {"forgeVersion", "neoForgeVersion"},
+        {"mcpVersion", "neoFormVersion"},
+        {"mcAndMCPVersion", "mcAndNeoFormVersion"},
+    };
 
     private LegacyFmlEnvironmentBridge() {}
 
     static void register(RetromodTransformer transformer) {
         register(transformer, ClassResourceInspector.read(NEO));
+        registerVersionInfo(transformer, ClassResourceInspector.read(VERSION_INFO));
         // NeoForge 1.21.9 made FMLLoader an instance. A Forge mod's FMLLoader becomes NeoForge's through
         // the rename table, and a multi-loader jar also names NeoForge's directly, so both need its statics.
         if (loaderIsInstance(ClassResourceInspector.read(LOADER))) {
@@ -72,6 +81,30 @@ public final class LegacyFmlEnvironmentBridge {
         }
     }
 
+    /** {@code host} is NeoForge's VersionInfo, or null when it cannot be read, as offline. */
+    static void registerVersionInfo(RetromodTransformer transformer, ClassNode host) {
+        // The Forge to NeoForge class redirect names NeoForge's record first; a host that lacks a member keeps the call.
+        for (String[] rename : VERSION_RENAMES) {
+            if (host == null || hasMethod(host, rename[1])) {
+                transformer.registerMethodRedirect(VERSION_INFO, rename[0], "()" + STRING, VERSION_INFO, rename[1], "()" + STRING);
+            }
+        }
+        // NeoForge has no group or combined Forge version, so a helper answers them from the record's own values.
+        if (host != null && !(hasMethod(host, "mcVersion") && hasMethod(host, "neoForgeVersion"))) return;
+        transformer.registerSyntheticClass(VERSION_HELPER, generateVersionHelper());
+        for (String member : new String[] {"forgeGroup", "mcAndForgeVersion"}) {
+            transformer.registerMethodRedirect(VERSION_INFO, member, "()" + STRING, VERSION_HELPER, member,
+                    "(L" + VERSION_INFO + ";)" + STRING, true);
+        }
+    }
+
+    private static boolean hasMethod(ClassNode host, String name) {
+        for (MethodNode method : host.methods) {
+            if (method.name.equals(name) && method.desc.equals("()" + STRING)) return true;
+        }
+        return false;
+    }
+
     private static boolean onlyGetter(ClassNode host, String field, String getter, String getterDesc) {
         if (host == null) {
             return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, GETTERS_FROM) >= 0;
@@ -91,6 +124,36 @@ public final class LegacyFmlEnvironmentBridge {
             if (field.name.equals(name)) return true;
         }
         return false;
+    }
+
+    /** {@code forgeGroup(info)}, NeoForge's Maven group, and {@code mcAndForgeVersion(info)}, as Forge joined them. */
+    static byte[] generateVersionHelper() {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER, VERSION_HELPER, null,
+                "java/lang/Object", null);
+        String fromInfo = "(L" + VERSION_INFO + ";)" + STRING;
+        MethodVisitor group = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "forgeGroup", fromInfo, null, null);
+        group.visitCode();
+        group.visitLdcInsn("net.neoforged");
+        group.visitInsn(Opcodes.ARETURN);
+        group.visitMaxs(0, 0);
+        group.visitEnd();
+
+        // Forge's mcAndForgeVersion() is the game version, a dash, then the loader version.
+        MethodVisitor joined = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "mcAndForgeVersion", fromInfo, null, null);
+        joined.visitCode();
+        joined.visitVarInsn(Opcodes.ALOAD, 0);
+        joined.visitMethodInsn(Opcodes.INVOKEVIRTUAL, VERSION_INFO, "mcVersion", "()" + STRING, false);
+        joined.visitLdcInsn("-");
+        joined.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String", "concat", "(" + STRING + ")" + STRING, false);
+        joined.visitVarInsn(Opcodes.ALOAD, 0);
+        joined.visitMethodInsn(Opcodes.INVOKEVIRTUAL, VERSION_INFO, "neoForgeVersion", "()" + STRING, false);
+        joined.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String", "concat", "(" + STRING + ")" + STRING, false);
+        joined.visitInsn(Opcodes.ARETURN);
+        joined.visitMaxs(0, 0);
+        joined.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
     }
 
     /** {@code naming()}, which answers {@code "mcp"}. */

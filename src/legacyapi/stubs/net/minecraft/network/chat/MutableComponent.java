@@ -6,4 +6,6 @@ public final class MutableComponent implements Component {
     public Style getStyle() { throw new UnsupportedOperationException(); }
     public <T> java.util.Optional<T> visit(StyledContentConsumer<T> consumer, Style style) { throw new UnsupportedOperationException(); }
     public MutableComponent withColor(int color) { throw new UnsupportedOperationException(); }
+    public MutableComponent append(String text) { throw new UnsupportedOperationException(); }
+    public MutableComponent append(Component text) { throw new UnsupportedOperationException(); }
 }

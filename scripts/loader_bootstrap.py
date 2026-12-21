@@ -45,7 +45,8 @@ MAX_RUNTIME_BYTES = 256 * 1024 * 1024
 # One locator per SPI shape. The outer jar carries the service file of each locator its
 # generation lists.
 LOCATORS = {
-    # Forge 46 to 66 and NeoForge 1.20.1 (FML 47.2.2 keeps net.minecraftforge packages).
+    # Forge 46 to 68 and NeoForge 1.20.1 (FML 47.2.2 keeps net.minecraftforge packages).
+    # Forge 67 (26.4) and 68 (26.4.1) still ship forgespi 8.0.0 with this IModLocator.
     "A": (
         "net.minecraftforge.forgespi.locating.IModLocator",
         "com.retromod.boot.forge.ForgeBootLocator",
@@ -57,7 +58,7 @@ LOCATORS = {
         "com.retromod.boot.neoforge.LegacyNeoForgeBootLocator",
         "com/retromod/boot/neoforge/",
     ),
-    # NeoForge 20.6 to 26.3 (FML 3.0.19 to 12).
+    # NeoForge 20.6 to 26.4.1 (FML 3.0.19 to 13).
     "BC": (
         "net.neoforged.neoforgespi.locating.IModFileCandidateLocator",
         "com.retromod.boot.neoforge.NeoForgeBootLocator",

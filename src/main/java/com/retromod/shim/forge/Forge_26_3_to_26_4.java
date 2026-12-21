@@ -8,7 +8,7 @@ import com.retromod.core.RetromodTransformer;
 import com.retromod.core.VersionShim;
 import com.retromod.shim.common.Mc26_3To26_4CoreMoves;
 
-/** Forge 26.3 to 26.4: the vanilla moves and rebuilt members in {@link Mc26_3To26_4CoreMoves}. */
+/** Forge 26.3 to 26.4: the vanilla moves and rebuilt members in {@link Mc26_3To26_4CoreMoves}, and Forge 67's removals. */
 public class Forge_26_3_to_26_4 implements VersionShim {
 
     @Override
@@ -34,5 +34,7 @@ public class Forge_26_3_to_26_4 implements VersionShim {
     @Override
     public void registerRedirects(RetromodTransformer transformer) {
         Mc26_3To26_4CoreMoves.register(transformer);
+        // Retromod's rebuilt Forge classes call the removed context getters too, so they take the same bridges.
+        transformer.registerAlsoForHostCode(() -> LegacyForge264Bridge.register(transformer));
     }
 }

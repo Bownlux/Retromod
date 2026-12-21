@@ -7,6 +7,10 @@ package com.retromod.legacyapi.minecraft.client.gui.components.debug;
 import com.retromod.shim.common.embedded.LegacyLog;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.AbstractMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
 import net.minecraft.client.core.registries.BuiltInClientRegistries;
 import net.minecraft.client.core.registries.ClientRegistries;
 import net.minecraft.client.gui.components.debug.DebugScreenEntry;
@@ -44,6 +48,59 @@ public final class LegacyDebugEntries {
     /** {@code list.setStatus(id, status)}: sets when the entry with that id shows. */
     public static void setStatus(DebugScreenEntryList list, Identifier id, DebugScreenEntryStatus status) {
         list.setStatus(key(id), status);
+    }
+
+    /** {@code list.getStatus(id)}: when the entry with that id shows. */
+    public static DebugScreenEntryStatus getStatus(DebugScreenEntryList list, Identifier id) {
+        return list.getStatus(key(id));
+    }
+
+    /** {@code DebugScreenEntries.allEntries()}: every entry by id, read from 26.4's registry when called. */
+    public static Map<Identifier, DebugScreenEntry> allEntries() {
+        Map<Identifier, DebugScreenEntry> entries = new LinkedHashMap<>();
+        Registry<DebugScreenEntry> registry = BuiltInClientRegistries.DEBUG_SCREEN_ENTRY;
+        for (Identifier id : registry.keySet()) entries.put(id, registry.getValue(id));
+        return entries;
+    }
+
+    /** {@code DebugScreenEntries.ENTRIES_BY_ID}: 26.3's map as a view of the registry, where a put registers the entry. */
+    public static Map<Identifier, DebugScreenEntry> entriesById() {
+        return EntriesById.VIEW;
+    }
+
+    // A mod that kept the old map adds to it, checks it and removes from it; the registry answers all three.
+    private static final class EntriesById extends AbstractMap<Identifier, DebugScreenEntry> {
+        static final EntriesById VIEW = new EntriesById();
+
+        @Override
+        public Set<Map.Entry<Identifier, DebugScreenEntry>> entrySet() {
+            return allEntries().entrySet();
+        }
+
+        @Override
+        public boolean containsKey(Object id) {
+            return id instanceof Identifier key && BuiltInClientRegistries.DEBUG_SCREEN_ENTRY.containsKey(key);
+        }
+
+        @Override
+        public DebugScreenEntry get(Object id) {
+            return id instanceof Identifier key ? BuiltInClientRegistries.DEBUG_SCREEN_ENTRY.getValue(key) : null;
+        }
+
+        @Override
+        public DebugScreenEntry put(Identifier id, DebugScreenEntry entry) {
+            DebugScreenEntry old = get(id);
+            register(id, entry);
+            return old;
+        }
+
+        // A registry keeps what it holds, so a removed entry stays; the F3 screen only shows it while it is switched on.
+        @Override
+        public DebugScreenEntry remove(Object id) {
+            LegacyLog.warnOnce("debug entry remove " + id, "An old mod removed the debug screen entry " + id + ". 26.4 keeps "
+                    + "debug screen entries in a registry that cannot drop one, so it stays available on the F3 screen.");
+            return get(id);
+        }
     }
 
     /** {@code DebugScreenEntries.register(path, entry)}: 26.3 put a bare path in the {@code minecraft} namespace. */

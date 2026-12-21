@@ -180,10 +180,15 @@ public final class FabricApi26Rows {
                 case SUPPRESS -> registration.suppress(row.key());
                 case CLASS -> registration.redirectClass(row.oldOwner(), row.newOwner());
                 case FIELD -> registerField(row, registration);
-                case METHOD -> registration.redirectInherited(row.oldOwner(), row.oldName(),
-                        row.oldDesc(), row.callSiteOwners(), row.newOwner(), row.newName(),
-                        row.newDesc());
-                case RECEIVER_HELPER -> registerReceiverHelper(row, registration);
+                case METHOD -> {
+                    claimOnRenamedOwner(row, registration);
+                    registration.redirectInherited(row.oldOwner(), row.oldName(), row.oldDesc(),
+                            row.callSiteOwners(), row.newOwner(), row.newName(), row.newDesc());
+                }
+                case RECEIVER_HELPER -> {
+                    claimOnRenamedOwner(row, registration);
+                    registerReceiverHelper(row, registration);
+                }
             }
             if (row.kind() != Kind.SUPPRESS && row.newOwner() != null && shipped.add(row.newOwner())) {
                 shipHelper(registration, row.newOwner());
@@ -191,6 +196,14 @@ public final class FabricApi26Rows {
             registered++;
         }
         return registered;
+    }
+
+    /** Declares a method row's key under its owner's new name too, since a redirect on a renamed type is stored there. */
+    private static void claimOnRenamedOwner(Row row, LoaderApiRegistration registration) {
+        String renamed = registration.transformer().getClassRedirects().get(row.oldOwner());
+        if (renamed != null && !renamed.equals(row.oldOwner())) {
+            registration.claim(RedirectKey.method(renamed, row.oldName(), row.oldDesc()));
+        }
     }
 
     /** Registers a target Retromod keeps outside the runtime as a synthetic, so it travels inside each mod that calls it. */

@@ -13,6 +13,13 @@ public final class Mc26_1To26_2CoreMoves {
 
     /** Registers every move, through each loader's own shim since ShimRegistry searches per loader. */
     public static void register(RetromodTransformer t) {
+        // Every mod takes these on a 26.2 or newer host, as the CLI registers them alone for a chain that starts after 26.2.
+        try (var everyMod = t.registeringForEveryMod()) {
+            registerMoves(t);
+        }
+    }
+
+    private static void registerMoves(RetromodTransformer t) {
         // Block properties' emissiveRendering takes a plain state predicate from 26.2.
         LegacyStatePredicateBridge.register(t);
         // 26.2 changed the STRUCTURE_PROCESSOR registry to hold MapCodecs directly; a 1.21.x

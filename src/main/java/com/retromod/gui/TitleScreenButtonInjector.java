@@ -233,7 +233,6 @@ public final class TitleScreenButtonInjector {
     private static boolean tryForgeEvents() {
         try {
             Class<?> forgeClass = Class.forName("net.minecraftforge.common.MinecraftForge");
-            Object eventBus = forgeClass.getField("EVENT_BUS").get(null);
 
             // event class name changed across Forge versions
             Class<?> screenEventClass = null;
@@ -254,25 +253,7 @@ public final class TitleScreenButtonInjector {
             }
 
             Consumer<Object> consumer = event -> handleForgeScreenEvent(event);
-
-            // EventBus 7 has no EventPriority: each event carries its own static BUS.
-            if (addToStaticBus(screenEventClass, consumer)) {
-                LOGGER.debug("Registered via Forge ScreenEvent.Init.Post.BUS");
-                return true;
-            }
-
-            Class<?> priorityClass = Class.forName("net.minecraftforge.eventbus.api.EventPriority");
-            Object normalPriority = priorityClass.getField("NORMAL").get(null);
-
-            Method addListener = findAddListenerMethod(eventBus.getClass(), priorityClass);
-            if (addListener != null) {
-                addListener.invoke(eventBus, normalPriority, false, screenEventClass, consumer);
-            } else {
-                Method simpleAdd = LegacyPublicMethods.method(eventBus.getClass(), "addListener", Class.class, Consumer.class);
-                simpleAdd.invoke(eventBus, screenEventClass, consumer);
-            }
-
-            LOGGER.debug("Registered via Forge EVENT_BUS");
+            addForgeListener(forgeClass, screenEventClass, consumer);
             return true;
 
         } catch (ClassNotFoundException e) {
@@ -609,6 +590,29 @@ public final class TitleScreenButtonInjector {
             }
         }
         return null;
+    }
+
+    /** Subscribes to Forge's screen event, through the event's own bus or, on EventBus 6, the game bus. */
+    static void addForgeListener(Class<?> forgeClass, Class<?> screenEventClass, Consumer<Object> listener)
+            throws ReflectiveOperationException {
+        // EventBus 7 has no EventPriority: each event carries its own static BUS.
+        if (addToStaticBus(screenEventClass, listener)) {
+            LOGGER.debug("Registered via Forge ScreenEvent.Init.Post.BUS");
+            return;
+        }
+        // Only EventBus 6 needs the game bus, which Forge 26.4 removed from MinecraftForge.
+        Object eventBus = forgeClass.getField("EVENT_BUS").get(null);
+        Class<?> priorityClass = Class.forName("net.minecraftforge.eventbus.api.EventPriority");
+        Object normalPriority = priorityClass.getField("NORMAL").get(null);
+
+        Method addListener = findAddListenerMethod(eventBus.getClass(), priorityClass);
+        if (addListener != null) {
+            addListener.invoke(eventBus, normalPriority, false, screenEventClass, listener);
+        } else {
+            Method simpleAdd = LegacyPublicMethods.method(eventBus.getClass(), "addListener", Class.class, Consumer.class);
+            simpleAdd.invoke(eventBus, screenEventClass, listener);
+        }
+        LOGGER.debug("Registered via Forge EVENT_BUS");
     }
 
     /** Adds the listener to the event's static EventBus 7 BUS, or returns false when it has none. */

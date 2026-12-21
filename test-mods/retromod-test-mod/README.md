@@ -11,13 +11,13 @@ cd test-mods/retromod-test-mod
 ./gradlew build
 ```
 
-The jar is written to `build/libs/`.
+The jar is written to `build/libs/`. The build also writes two companion jars there. `retromod-test-lib-0.1.0.jar` is a library for the cross-jar case. `retromod-test-old-0.1.0.jar` declares 1.19.2 and holds the cases for 1.19.2 APIs, because Retromod applies only the steps from each mod's declared version. The old mod reports through the test mod's runner. Install all three together.
 
 The test mod uses Gradle and Fabric Loom because it compiles against Minecraft. The main Retromod project uses Maven because its transformer works on bytecode without a Minecraft compile dependency.
 
 ## Run
 
-1. Put the built test-mod jar in `retromod-input/` on the Fabric instance you want to test.
+1. Put the three built jars in `retromod-input/` on the Fabric instance you want to test.
 2. Launch Minecraft so Retromod can transform it.
 3. Restart when prompted.
 4. Search `logs/latest.log` for `[Retromod-Test]`.

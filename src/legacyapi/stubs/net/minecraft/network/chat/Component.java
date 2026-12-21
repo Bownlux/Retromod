@@ -11,4 +11,5 @@ public interface Component extends FormattedText {
     default ComponentContents getContents() { throw new UnsupportedOperationException(); }
     default String getString() { throw new UnsupportedOperationException(); }
     default MutableComponent copy() { throw new UnsupportedOperationException(); }
+    static MutableComponent translatable(String key, Object... args) { throw new UnsupportedOperationException(); }
 }

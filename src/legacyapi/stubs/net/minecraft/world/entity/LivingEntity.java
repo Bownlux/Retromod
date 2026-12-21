@@ -25,4 +25,8 @@ public class LivingEntity extends Entity {
     public net.minecraft.world.item.ItemStack getOffhandItem() { throw new UnsupportedOperationException(); }
     public java.util.Collection<net.minecraft.world.effect.MobEffectInstance> getActiveEffects() { throw new UnsupportedOperationException(); }
     public boolean removeEffect(net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect) { throw new UnsupportedOperationException(); }
+    // 26.4 only.
+    public java.util.Optional<net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent>> getConsumeSoundOverride(net.minecraft.world.item.ItemStack stack) {
+        throw new UnsupportedOperationException();
+    }
 }

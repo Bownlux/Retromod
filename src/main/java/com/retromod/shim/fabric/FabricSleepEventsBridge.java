@@ -20,6 +20,8 @@ public final class FabricSleepEventsBridge {
 
     static final String EVENTS = "net/fabricmc/fabric/api/entity/event/v1/EntitySleepEvents";
     static final String RESULTS = RebuiltApiClasses.ROOT + "fabric/entity/LegacyEventResults";
+    static final String SLEEP_TIME_EVENTS = RebuiltApiClasses.ROOT + "fabric/entity/LegacySleepTimeEvents";
+    private static final String EVENT = "Lnet/fabricmc/fabric/api/event/Event;";
     private static final String INTERACTION_RESULT = "Lnet/minecraft/world/InteractionResult;";
     private static final String EVENT_RESULT = "Lnet/fabricmc/fabric/api/util/EventResult;";
     private static final String BED_ARGS = "(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/core/BlockPos;"
@@ -34,6 +36,7 @@ public final class FabricSleepEventsBridge {
     // build needs the bridge, so it is a plain bridge rather than part of the loader API runtime.
     static final HostSamSpec ALLOW_BED = spec("AllowBed", "allowBed", BED_ARGS);
     static final HostSamSpec ALLOW_NEARBY_MONSTERS = spec("AllowNearbyMonsters", "allowNearbyMonsters", MONSTER_ARGS);
+    static final HostSamSpec ALLOW_SLEEP_TIME = spec("AllowSleepTime", "allowSleepTime", MONSTER_ARGS);
 
     private FabricSleepEventsBridge() {}
 
@@ -43,12 +46,23 @@ public final class FabricSleepEventsBridge {
         if (served.isEmpty()) return;
         RebuiltApiClasses.registerTree(transformer, RESULTS);
         for (HostSamSpec spec : served) spec.registerAlwaysOn(transformer);
+        // Fabric API 26.1 kept the sleep time callback but dropped its event; a rebuilt one asks it when a player tries to sleep.
+        if (served.contains(ALLOW_SLEEP_TIME) && !hostHasSleepTimeEvent()) {
+            RebuiltApiClasses.registerTree(transformer, SLEEP_TIME_EVENTS);
+            transformer.registerFieldRedirect(EVENTS, "ALLOW_SLEEP_TIME", EVENT, SLEEP_TIME_EVENTS, "ALLOW_SLEEP_TIME", EVENT);
+        }
+    }
+
+    /** Whether the host still has {@code ALLOW_SLEEP_TIME}; offline, no 26.x host does. */
+    static boolean hostHasSleepTimeEvent() {
+        ClassNode events = ClassResourceInspector.read(EVENTS);
+        return events != null && events.fields.stream().anyMatch(field -> field.name.equals("ALLOW_SLEEP_TIME"));
     }
 
     /** The callbacks the host serves in the EventResult shape; a host that kept the old shape needs no bridge. */
     static List<HostSamSpec> served() {
         List<HostSamSpec> served = new ArrayList<>();
-        for (HostSamSpec spec : List.of(ALLOW_BED, ALLOW_NEARBY_MONSTERS)) {
+        for (HostSamSpec spec : List.of(ALLOW_BED, ALLOW_NEARBY_MONSTERS, ALLOW_SLEEP_TIME)) {
             ClassNode callback = ClassResourceInspector.read(spec.hostName());
             // Offline the host classes are not readable, so the host version decides: Fabric API 26.1 changed the result.
             boolean eventResult = callback == null

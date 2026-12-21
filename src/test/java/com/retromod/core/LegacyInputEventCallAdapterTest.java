@@ -72,7 +72,49 @@ class LegacyInputEventCallAdapterTest {
                 "a source super call must stay INVOKESPECIAL on the direct superclass");
 
         Map<String, byte[]> definitions = new HashMap<>();
-        definitions.put(KEY_EVENT.replace('/', '.'), keyEvent());
+        assertOldKeyPressReachesHost(transformed, keyEvent(false));
+    }
+
+    @Test
+    void keyEventFrom264CarriesAFalseRepeatFlag() throws Exception {
+        // 26.4 added a repeat flag to KeyEvent's only constructor. The adapter runs after the redirects, so it must build it.
+        RetromodVersion.TARGET_MC_VERSION = "26.4";
+        RetromodTransformer transformer = RetromodTransformer.getInstance();
+        transformer.clearRedirectsForTesting();
+        transformer.registerClassRedirect(OLD_SCREEN, SCREEN);
+
+        byte[] transformed = transformer.transformClass(legacyScreen(OLD_SCREEN), LEGACY_SCREEN + ".class");
+        var constructors = java.util.Arrays.stream(read(transformed).methods.stream()
+                        .filter(candidate -> "keyPressed".equals(candidate.name)).findFirst().orElseThrow()
+                        .instructions.toArray())
+                .filter(MethodInsnNode.class::isInstance)
+                .map(MethodInsnNode.class::cast)
+                .filter(call -> KEY_EVENT.equals(call.owner) && "<init>".equals(call.name))
+                .map(call -> call.desc)
+                .toList();
+
+        assertEquals(java.util.List.of("(IIIZ)V"), constructors, "26.4 has no three-argument KeyEvent constructor");
+        assertOldKeyPressReachesHost(transformed, keyEvent(true));
+    }
+
+    @Test
+    void keyEventBefore264KeepsTheThreeArgumentConstructor() {
+        RetromodVersion.TARGET_MC_VERSION = "26.3";
+        RetromodTransformer transformer = RetromodTransformer.getInstance();
+        transformer.clearRedirectsForTesting();
+        transformer.registerClassRedirect(OLD_SCREEN, SCREEN);
+
+        byte[] transformed = transformer.transformClass(legacyScreen(OLD_SCREEN), LEGACY_SCREEN + ".class");
+
+        assertTrue(new String(transformed, java.nio.charset.StandardCharsets.ISO_8859_1).contains("(III)V"));
+        assertFalse(new String(transformed, java.nio.charset.StandardCharsets.ISO_8859_1).contains("(IIIZ)V"),
+                "26.3's KeyEvent has no repeat flag");
+    }
+
+    /** Runs the transformed screen's old keyPressed against a host screen and KeyEvent, and checks the values arrive. */
+    private static void assertOldKeyPressReachesHost(byte[] transformed, byte[] keyEvent) throws Exception {
+        Map<String, byte[]> definitions = new HashMap<>();
+        definitions.put(KEY_EVENT.replace('/', '.'), keyEvent);
         definitions.put(SCREEN.replace('/', '.'), currentScreen());
         definitions.put(LEGACY_SCREEN.replace('/', '.'), transformed);
         ClassLoader loader = new ByteArrayClassLoader(definitions);
@@ -155,7 +197,8 @@ class LegacyInputEventCallAdapterTest {
         return node;
     }
 
-    private static byte[] keyEvent() {
+    /** KeyEvent as 26.3 declares it, or with 26.4's repeat flag as its last constructor argument. */
+    private static byte[] keyEvent(boolean withRepeat) {
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
                 KEY_EVENT, null, "java/lang/Object", null);
@@ -164,7 +207,7 @@ class LegacyInputEventCallAdapterTest {
         field(writer, "modifiers");
 
         MethodVisitor constructor = writer.visitMethod(
-                Opcodes.ACC_PUBLIC, "<init>", "(III)V", null, null);
+                Opcodes.ACC_PUBLIC, "<init>", withRepeat ? "(IIIZ)V" : "(III)V", null, null);
         constructor.visitCode();
         constructor.visitVarInsn(Opcodes.ALOAD, 0);
         constructor.visitMethodInsn(Opcodes.INVOKESPECIAL,

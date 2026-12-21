@@ -52,6 +52,7 @@ class LegacyItemPropertiesRuntimeTest {
     private static final Path LEGACY_CLASSES = Path.of("target", "legacyapi-classes");
     private static final String RUNTIME_COPY = "com/retromod/legacyapi/minecraft/client/renderer/item/";
     private static final String SHARED_SLOTS = "com/retromod/legacyapi/forge/LegacySharedSlots";
+    private static final String REGISTRY_WRITES = "com/retromod/legacyapi/minecraft/client/renderer/LegacyClientRegistryWrites";
     private static final String SLOT_PREFIX = "retromod.shared.minecraft.itemProperties.";
 
     private final RetromodTransformer transformer = RetromodTransformer.getInstance();
@@ -96,6 +97,19 @@ class LegacyItemPropertiesRuntimeTest {
     }
 
     @Test
+    @DisplayName("On 26.4 the type joins the client registry that replaced the id mapper and reads the old functions there")
+    void propertyTypeJoinsThe26_4ClientRegistry() throws Throwable {
+        Game game = game(true);
+        assertEquals(Boolean.TRUE, game.install(), "the runtime adds the type to the registry");
+        assertEquals(Boolean.TRUE, game.install(), "a second install finds it there");
+        Object gem = game.item("gem");
+        game.register("oldmod/Props", gem, "gemmod:charge", "gemmod:clamped", "gemmod:generic");
+
+        assertEquals(0.75F, game.value("gemmod:charge", gem, null), "the mod's function, through the registered type");
+        assertEquals(Float.NEGATIVE_INFINITY, game.value("minecraft:cooking", gem, null), "nothing registered it");
+    }
+
+    @Test
     @DisplayName("getProperty answers a function another jar's copy registered, and the copy's own one as it was given")
     void getPropertyAcrossCopies() throws Throwable {
         Game game = game();
@@ -131,10 +145,16 @@ class LegacyItemPropertiesRuntimeTest {
     // ---- the game ----
 
     private Game game() throws Exception {
+        return game(false);
+    }
+
+    /** The game on a 26.1 to 26.3 host, or with {@code clientRegistry} on 26.4's, which keeps property types in a registry. */
+    private Game game(boolean clientRegistry) throws Exception {
         assumeTrue(Files.isRegularFile(DFU) && Files.isRegularFile(FASTUTIL),
                 "no local DataFixerUpper 10 or fastutil jar; they are local test material");
         assumeTrue(Files.isDirectory(LEGACY_CLASSES.resolve(RUNTIME_COPY)), "the rebuilt classes are compiled");
-        Map<String, byte[]> classes = new HashMap<>(compileHost());
+        Map<String, byte[]> classes = new HashMap<>(compileHost(clientRegistry));
+        classes.put(REGISTRY_WRITES, Files.readAllBytes(LEGACY_CLASSES.resolve(REGISTRY_WRITES + ".class")));
         // Retromod's own unrelocated copy, which the runtime loads to add the property type.
         try (Stream<Path> files = Files.list(LEGACY_CLASSES.resolve(RUNTIME_COPY))) {
             for (Path file : files.filter(f -> f.toString().endsWith(".class")).toList()) {
@@ -183,7 +203,7 @@ class LegacyItemPropertiesRuntimeTest {
     }
 
     // Stand-ins for the 26.x host classes the old mod and the property type touch; the codecs are real DataFixerUpper ones.
-    private Map<String, byte[]> compileHost() throws Exception {
+    private Map<String, byte[]> compileHost(boolean clientRegistry) throws Exception {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("net/minecraft/world/item/Item.java", "package net.minecraft.world.item; public class Item {"
                 + " private final String name; public Item(String name) { this.name = name; }"
@@ -216,13 +236,41 @@ class LegacyItemPropertiesRuntimeTest {
                         + " float get(net.minecraft.world.item.ItemStack stack, net.minecraft.client.multiplayer.ClientLevel level,"
                         + "  net.minecraft.world.entity.ItemOwner owner, int seed);"
                         + " MapCodec<? extends RangeSelectItemModelProperty> type(); }");
-        sources.put("net/minecraft/client/renderer/item/properties/numeric/RangeSelectItemModelProperties.java",
-                "package net.minecraft.client.renderer.item.properties.numeric; import com.mojang.serialization.MapCodec;"
-                        + " import net.minecraft.resources.Identifier; import net.minecraft.util.ExtraCodecs;"
-                        + " public class RangeSelectItemModelProperties {"
-                        + " private static final ExtraCodecs.LateBoundIdMapper<Identifier, MapCodec<? extends RangeSelectItemModelProperty>>"
-                        + "  ID_MAPPER = new ExtraCodecs.LateBoundIdMapper<>();"
-                        + " public static MapCodec<?> type(Identifier id) { return ID_MAPPER.ids.get(id); } }");
+        if (clientRegistry) {
+            // 26.4: no id mapper; the types live in a client registry, which refuses an id twice as a real one does.
+            sources.put("net/minecraft/core/Registry.java", "package net.minecraft.core; import net.minecraft.resources.Identifier;"
+                    + " public interface Registry<T> { boolean containsKey(Identifier id); T get(Identifier id);"
+                    + " void put(Identifier id, T value);"
+                    + " static <V, T extends V> T register(Registry<V> registry, Identifier id, T value) {"
+                    + "  registry.put(id, value); return value; } }");
+            sources.put("net/minecraft/client/core/registries/BuiltInClientRegistries.java",
+                    "package net.minecraft.client.core.registries; import java.util.*; import com.mojang.serialization.MapCodec;"
+                            + " import net.minecraft.core.Registry; import net.minecraft.resources.Identifier;"
+                            + " import net.minecraft.client.renderer.item.properties.numeric.RangeSelectItemModelProperty;"
+                            + " public class BuiltInClientRegistries {"
+                            + " public static final Registry<MapCodec<? extends RangeSelectItemModelProperty>>"
+                            + "  RANGE_SELECT_ITEM_MODEL_PROPERTY_TYPE = new Simple<>();"
+                            + " static final class Simple<T> implements Registry<T> { private final Map<Identifier, T> map = new LinkedHashMap<>();"
+                            + "  public boolean containsKey(Identifier id) { return map.containsKey(id); }"
+                            + "  public T get(Identifier id) { return map.get(id); }"
+                            + "  public void put(Identifier id, T value) {"
+                            + "   if (map.putIfAbsent(id, value) != null) throw new IllegalStateException(\"Duplicate \" + id); } } }");
+            sources.put("net/minecraft/client/renderer/item/properties/numeric/RangeSelectItemModelProperties.java",
+                    "package net.minecraft.client.renderer.item.properties.numeric; import com.mojang.serialization.MapCodec;"
+                            + " import net.minecraft.resources.Identifier;"
+                            + " import net.minecraft.client.core.registries.BuiltInClientRegistries;"
+                            + " public class RangeSelectItemModelProperties {"
+                            + " public static MapCodec<?> type(Identifier id) {"
+                            + "  return BuiltInClientRegistries.RANGE_SELECT_ITEM_MODEL_PROPERTY_TYPE.get(id); } }");
+        } else {
+            sources.put("net/minecraft/client/renderer/item/properties/numeric/RangeSelectItemModelProperties.java",
+                    "package net.minecraft.client.renderer.item.properties.numeric; import com.mojang.serialization.MapCodec;"
+                            + " import net.minecraft.resources.Identifier; import net.minecraft.util.ExtraCodecs;"
+                            + " public class RangeSelectItemModelProperties {"
+                            + " private static final ExtraCodecs.LateBoundIdMapper<Identifier, MapCodec<? extends RangeSelectItemModelProperty>>"
+                            + "  ID_MAPPER = new ExtraCodecs.LateBoundIdMapper<>();"
+                            + " public static MapCodec<?> type(Identifier id) { return ID_MAPPER.ids.get(id); } }");
+        }
         Path src = dir.resolve("host-src");
         Path out = dir.resolve("host-out");
         List<String> args = new ArrayList<>(List.of("-d", out.toString(), "--release", "17", "-proc:none",

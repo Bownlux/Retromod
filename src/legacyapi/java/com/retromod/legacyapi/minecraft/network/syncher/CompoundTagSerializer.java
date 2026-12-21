@@ -84,7 +84,7 @@ public final class CompoundTagSerializer implements EntityDataSerializer<Compoun
         Class<?> context = find("net.minecraftforge.fml.ModLoadingContext");
         Class<?> busGroup = find("net.minecraftforge.eventbus.api.bus.BusGroup");
         if (context == null || busGroup == null) return false;
-        Object container = context.getMethod("getContainer").invoke(context.getMethod("get").invoke(null));
+        Object container = activeForgeContainer(context);
         Object group = find("net.minecraftforge.fml.ModContainer").getMethod("getModBusGroup").invoke(container);
         Class<?> event = find("net.minecraftforge.registries.RegisterEvent");
         Object bus = event.getMethod("getBus", busGroup).invoke(null, group);
@@ -92,6 +92,13 @@ public final class CompoundTagSerializer implements EntityDataSerializer<Compoun
         Consumer<Object> listener = registration -> onRegister(registration, key);
         find("net.minecraftforge.eventbus.api.bus.EventBus").getMethod("addListener", Consumer.class).invoke(bus, listener);
         return true;
+    }
+
+    /** The mod Forge has active: Forge 26.4 keeps it in ActiveModContainer and dropped ModLoadingContext.get(). */
+    private static Object activeForgeContainer(Class<?> context) throws ReflectiveOperationException {
+        Class<?> active = find("net.minecraftforge.fml.ActiveModContainer");
+        if (active != null) return active.getMethod("get").invoke(null);
+        return context.getMethod("getContainer").invoke(context.getMethod("get").invoke(null));
     }
 
     /** NeoForge: the registration event on the constructing mod's event bus. */

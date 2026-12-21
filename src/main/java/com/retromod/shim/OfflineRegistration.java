@@ -61,7 +61,18 @@ public final class OfflineRegistration {
         }
         registerVersionShims(transformer, inRuntimeOrder(versions),
                 edgePasses(target, info.targetMcVersion()));
+        // What the game's entry points add after their shims reaches every mod.
+        try (var everyMod = transformer.registeringForEveryMod()) {
+            return registerEveryModPasses(transformer, registry, loader, target, versionShims);
+        }
+    }
+
+    private static Counts registerEveryModPasses(RetromodTransformer transformer, ShimRegistry registry,
+            String loader, String target, List<VersionShim> versionShims) {
         int apiShims = registerApiShims(transformer, registry, loader, target, versionShims);
+
+        // As every entry point: a newer mod's Yarn selectors keep the names its refmap keys.
+        com.retromod.shim.common.YarnSelectorNames.register(transformer);
 
         // Then each loader's own passes, in the order its entry point runs them.
         Counts passes;
@@ -159,6 +170,12 @@ public final class OfflineRegistration {
                 && RetromodVersion.mcVersionExceeds("26.3", sourceVersion)) {
             passes.add(new EdgePass("26.2", "26.3",
                     com.retromod.shim.common.Mc26_2To26_3CoreMoves::register));
+        }
+        // A jar whose declared version has no chain, such as 1.16.*, still takes the 26.4 moves a running game gives it.
+        if (!RetromodVersion.mcVersionExceeds("26.4", target)
+                && RetromodVersion.mcVersionExceeds("26.4", sourceVersion)) {
+            passes.add(new EdgePass("26.3", "26.4",
+                    com.retromod.shim.common.Mc26_3To26_4CoreMoves::register));
         }
         return passes;
     }

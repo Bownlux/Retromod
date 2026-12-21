@@ -26,5 +26,6 @@
   "net/minecraftforge/fml/loading/FMLConfig$ConfigValue": "net/neoforged/fml/loading/FMLConfig$ConfigValue",
   "net/minecraftforge/fml/loading/FMLLoader": "net/neoforged/fml/loading/FMLLoader",
   "net/minecraftforge/fml/loading/LoadingModList": "net/neoforged/fml/loading/LoadingModList",
+  "net/minecraftforge/fml/loading/VersionInfo": "net/neoforged/fml/loading/VersionInfo",
   "net/minecraftforge/fml/loading/moddiscovery/ModFileInfo": "net/neoforged/fml/loading/moddiscovery/ModFileInfo"
 }

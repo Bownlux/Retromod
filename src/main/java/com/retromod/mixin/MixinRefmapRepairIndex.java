@@ -24,12 +24,18 @@ public final class MixinRefmapRepairIndex {
     private static final MixinRefmapRepairIndex EMPTY =
             new MixinRefmapRepairIndex(Map.of(), Set.of());
 
-    /** One uniquely proven parameter-addition repair. */
+    /** One uniquely proven parameter-addition repair, with the method's name so a handler's own calls of it can follow. */
     public record Repair(String targetOwner, String oldTargetDescriptor,
             String newTargetDescriptor, int targetAccess,
-            List<MixinHandlerResignature.ParamInsert> insertions) {
+            List<MixinHandlerResignature.ParamInsert> insertions, String targetName) {
         public Repair {
             insertions = List.copyOf(insertions);
+        }
+
+        /** A repair recorded without the method's name, which call-mirroring handlers then cannot use. */
+        public Repair(String targetOwner, String oldTargetDescriptor, String newTargetDescriptor, int targetAccess,
+                List<MixinHandlerResignature.ParamInsert> insertions) {
+            this(targetOwner, oldTargetDescriptor, newTargetDescriptor, targetAccess, insertions, null);
         }
     }
 

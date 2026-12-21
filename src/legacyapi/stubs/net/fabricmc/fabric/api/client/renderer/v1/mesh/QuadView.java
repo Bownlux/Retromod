@@ -16,6 +16,10 @@ public interface QuadView {
     float v(int vertexIndex);
     int color(int vertexIndex);
     int lightmap(int vertexIndex);
+    boolean hasNormal(int vertexIndex);
+    float normalX(int vertexIndex);
+    float normalY(int vertexIndex);
+    float normalZ(int vertexIndex);
     Direction cullFace();
     Direction nominalFace();
     Direction lightFace();
@@ -26,4 +30,7 @@ public interface QuadView {
     int tintIndex();
     int tag();
     BakedQuad toBakedQuad(TextureAtlasSprite sprite);
+    default void buffer(int overlay, com.mojang.blaze3d.vertex.PoseStack.Pose pose, com.mojang.blaze3d.vertex.VertexConsumer consumer) {
+        throw new UnsupportedOperationException();
+    }
 }

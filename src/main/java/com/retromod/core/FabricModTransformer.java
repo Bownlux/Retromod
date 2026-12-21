@@ -275,6 +275,9 @@ public class FabricModTransformer {
                 LOGGER.debug(RetromodLog.DETAIL, "Updated {} resource and data file(s)", dataMigrated);
             }
 
+            // An old mixin hook on a method the host moved goes into a new mixin of the mod's own, before the embed reads it.
+            com.retromod.mixin.MixinRelocations.applyToDirectory(tempDir, bytecodeTransformer);
+
             repackageJar(tempDir, outputJar, sourceJar,
                     originalName, 0, !nestedArchivesPrepared);
 
@@ -1236,6 +1239,8 @@ public class FabricModTransformer {
             int depth, String syntheticKey,
             RetromodTransformer.NestedArchiveBudget nestedBudget) throws IOException {
         if (depth > MAX_JIJ_DEPTH) return false;
+        // A bundled jar that lists an entry twice keeps one copy of each, so every step below can read it.
+        NestedJarEntries.withSingleEntries(jarFile, syntheticKey);
         nestedBudget.reserve(0, syntheticKey);
         if (NestedArchivePolicy.shouldPreserve(jarFile, nestedBudget, syntheticKey)) {
             LOGGER.debug("Keeping bundled provider JAR unchanged: {}", jarFile.getFileName());
@@ -1318,6 +1323,8 @@ public class FabricModTransformer {
                 // The nested jar's own resources and data; counts toward repackage.
                 remapped += com.retromod.resources.ModResourceMigrations.migrateDirectory(
                         tempDir, resources);
+                // As for the outer mod, an old mixin hook on a moved method goes into a new mixin of the library's own.
+                remapped += com.retromod.mixin.MixinRelocations.applyToDirectory(tempDir, bytecodeTransformer);
 
                 if (remapped > 0 || metadataChanged) {
                     Path tempJar = Files.createTempFile(jarFile.getParent(),
@@ -2157,6 +2164,8 @@ public class FabricModTransformer {
             RetromodTransformer.NestedArchiveBudget nestedBudget) throws IOException {
         if (depth > MAX_JIJ_DEPTH) return false;
         String name = jijJar.getFileName().toString();
+        // A bundled jar that lists an entry twice keeps one copy of each, so every step below can read it.
+        NestedJarEntries.withSingleEntries(jijJar, syntheticKey);
         nestedBudget.reserve(0, syntheticKey);
         if (NestedArchivePolicy.shouldPreserve(jijJar, nestedBudget, syntheticKey)) {
             LOGGER.debug("Keeping bundled provider JAR unchanged: {}", name);
@@ -2243,6 +2252,11 @@ public class FabricModTransformer {
                 // library's own.
                 if (com.retromod.resources.ModResourceMigrations.migrateDirectory(
                         tempDir, resources) > 0) {
+                    modified = true;
+                }
+
+                // An old mixin hook on a method the host moved goes into a new mixin of the library's own.
+                if (com.retromod.mixin.MixinRelocations.applyToDirectory(tempDir, bytecodeTransformer) > 0) {
                     modified = true;
                 }
 

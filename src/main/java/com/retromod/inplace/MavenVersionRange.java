@@ -38,6 +38,12 @@ final class MavenVersionRange {
             }
             return true;
         }
+
+        boolean endsBelow(String version) {
+            if (upper == null) return false;
+            int compared = RetromodVersion.compareMcVersions(upper, version);
+            return compared < 0 || (compared == 0 && !upperInclusive);
+        }
     }
 
     /**
@@ -57,6 +63,23 @@ final class MavenVersionRange {
             if (interval.contains(version)) return true;
         }
         return false;
+    }
+
+    /**
+     * True only when {@code spec} is readable and every version it accepts is older than
+     * {@code version}, such as {@code [26.4]} or {@code [26.4,26.4.1)} for 26.4.1. A bare
+     * version is a soft requirement in Maven's syntax, not a limit, so it gives "no".
+     */
+    static boolean certainlyBelow(String spec, String version) {
+        if (spec == null || !isVersion(version)) return false;
+        String text = spec.replaceAll("\\s+", "");
+        if (!text.startsWith("[") && !text.startsWith("(")) return false;
+        Optional<List<Interval>> intervals = parse(text);
+        if (intervals.isEmpty()) return false;
+        for (Interval interval : intervals.get()) {
+            if (!interval.endsBelow(version)) return false;
+        }
+        return true;
     }
 
     /**

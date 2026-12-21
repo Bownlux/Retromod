@@ -509,7 +509,7 @@ class MixinHandlerResignatureTest {
         // @Redirect on a virtual call: handler mirrors (receiver, args...) -> insert at index 1
         MethodNode m = callMirrorHandler("Lorg/spongepowered/asm/mixin/injection/Redirect;",
                 "(Lnet/minecraft/world/entity/monster/Phantom;Lnet/minecraft/world/entity/Entity;)Z", OLD_CALL);
-        List<MixinHandlerResignature.RedirectDrift> drifts = MixinHandlerResignature.detectRedirectDrift(m);
+        List<MixinHandlerResignature.RedirectDrift> drifts = MixinHandlerResignature.detectRedirectDrift("test/Mixin", m);
         assertEquals(1, drifts.size(), "the drifted virtual @Redirect must be detected");
         assertTrue(drifts.get(0).apply());
         assertEquals(NEW_CALL, atTargetOf(m), "@At target rewritten to the 26.2 call site");
@@ -523,7 +523,7 @@ class MixinHandlerResignatureTest {
         MethodNode m = callMirrorHandler("Lcom/llamalad7/mixinextras/injector/wrapoperation/WrapOperation;",
                 "(Lnet/minecraft/world/entity/Entity;Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)Z",
                 "Lnet/minecraft/world/entity/LivingEntity;doHurtTarget(Lnet/minecraft/world/entity/Entity;)Z");
-        List<MixinHandlerResignature.RedirectDrift> drifts = MixinHandlerResignature.detectRedirectDrift(m);
+        List<MixinHandlerResignature.RedirectDrift> drifts = MixinHandlerResignature.detectRedirectDrift("test/Mixin", m);
         assertEquals(1, drifts.size(), "static-shaped @WrapOperation detected (no receiver param)");
         assertTrue(drifts.get(0).apply());
         assertEquals("(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/entity/Entity;Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)Z",
@@ -536,7 +536,7 @@ class MixinHandlerResignatureTest {
         // handler params (String) match neither [receiver, Entity] nor [Entity]
         MethodNode m = callMirrorHandler("Lorg/spongepowered/asm/mixin/injection/Redirect;",
                 "(Ljava/lang/String;)Z", OLD_CALL);
-        assertTrue(MixinHandlerResignature.detectRedirectDrift(m).isEmpty(), "unprovable shape: no detection");
+        assertTrue(MixinHandlerResignature.detectRedirectDrift("test/Mixin", m).isEmpty(), "unprovable shape: no detection");
         assertEquals(OLD_CALL, atTargetOf(m), "and the @At target must NOT be rewritten either");
     }
 

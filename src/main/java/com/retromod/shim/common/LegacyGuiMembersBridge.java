@@ -147,8 +147,10 @@ public final class LegacyGuiMembersBridge {
 
     /** 1.20.2 made image buttons draw GUI sprites; a texture region button is rebuilt on the 26.1 extract names. */
     static void registerImageButtons(RetromodTransformer t, ClassNode imageButton) {
+        // 26.4 draws from the extractor alone; the rebuilt button's old draw reaches it through LegacyGuiExtract264Adapter.
         boolean extractHost = imageButton != null
-                ? has(imageButton, "extractContents", "(" + GUI + "IIF)V") && !has(imageButton, "<init>", OLD_IMAGE_BUTTONS[1])
+                ? (has(imageButton, "extractContents", "(" + GUI + "IIF)V") || has(imageButton, "extractContents", "(" + GUI + ")V"))
+                        && !has(imageButton, "<init>", OLD_IMAGE_BUTTONS[1])
                 : targetAtLeast("26.1");
         if (!extractHost) return;
         RebuiltApiClasses.registerTree(t, LEGACY_IMAGE_BUTTON);

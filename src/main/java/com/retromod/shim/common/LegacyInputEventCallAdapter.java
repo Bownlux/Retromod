@@ -32,6 +32,8 @@ public final class LegacyInputEventCallAdapter {
     public static final String FIRST_EVENT_HOST = "1.21.9";
     /** The first host whose CharacterEvent holds only the code point. */
     static final String FIRST_CODEPOINT_ONLY_HOST = "26.1";
+    /** The first host whose KeyEvent records whether the press repeats. */
+    static final String FIRST_REPEAT_FLAG_HOST = "26.4";
 
     private static final String KEY_EVENT = "net/minecraft/client/input/KeyEvent";
     private static final String MOUSE_EVENT = "net/minecraft/client/input/MouseButtonEvent";
@@ -108,7 +110,7 @@ public final class LegacyInputEventCallAdapter {
             if (locals == null) locals = new Locals(method);
             InsnList event = new InsnList();
             if (getKey) {
-                // [..., key, scancode] -> [..., new KeyEvent(key, scancode, 0)]
+                // [..., key, scancode] -> [..., new KeyEvent(key, scancode, 0)], with a false repeat flag from 26.4
                 event.add(new VarInsnNode(Opcodes.ISTORE, locals.b));
                 event.add(new VarInsnNode(Opcodes.ISTORE, locals.a));
                 keyEvent(event, locals, false);
@@ -179,7 +181,13 @@ public final class LegacyInputEventCallAdapter {
         event.add(new VarInsnNode(Opcodes.ILOAD, locals.b));
         // InputConstants.getKey never took a modifier mask, and its lookup reads none.
         event.add(withModifiers ? new VarInsnNode(Opcodes.ILOAD, locals.c) : new InsnNode(Opcodes.ICONST_0));
-        event.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, KEY_EVENT, "<init>", "(III)V", false));
+        // This runs after the redirect pass, so it builds the host's own form: from 26.4 an old call is a first press.
+        if (before(FIRST_REPEAT_FLAG_HOST)) {
+            event.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, KEY_EVENT, "<init>", "(III)V", false));
+        } else {
+            event.add(new InsnNode(Opcodes.ICONST_0));
+            event.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, KEY_EVENT, "<init>", "(IIIZ)V", false));
+        }
     }
 
     private static void spillMouse(InsnList event, Locals locals) {

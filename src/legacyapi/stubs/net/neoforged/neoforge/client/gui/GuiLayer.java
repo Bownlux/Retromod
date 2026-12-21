@@ -7,4 +7,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 @FunctionalInterface
 public interface GuiLayer {
     void render(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker);
+    // 26.4 shape: the layer reads the frame's timing itself.
+    default void render(GuiGraphicsExtractor graphics) { throw new UnsupportedOperationException(); }
 }

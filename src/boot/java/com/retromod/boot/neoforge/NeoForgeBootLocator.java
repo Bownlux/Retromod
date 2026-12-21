@@ -18,7 +18,7 @@ import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.Optional;
 
-/** Starts Retromod on NeoForge 20.5 to 26.3 (FML 3 to 12) through the candidate-locator SPI. */
+/** Starts Retromod on NeoForge 20.5 to 26.4.1 (FML 3 to 13) through the candidate-locator SPI. */
 public final class NeoForgeBootLocator implements IModFileCandidateLocator {
 
     /** Must match {@code Retromod-Boot-Generation} in the jars built for these hosts. */

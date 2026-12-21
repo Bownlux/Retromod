@@ -6,6 +6,7 @@ package com.retromod.core;
 
 import com.retromod.gui.TitleScreenButtonInjector;
 import com.retromod.inplace.InPlaceLaunch;
+import com.retromod.inplace.OlderPatchPin;
 import com.retromod.inplace.WorkFolder;
 import com.retromod.shim.ShimRegistration;
 import com.retromod.shim.ShimRegistry;
@@ -293,6 +294,16 @@ public class RetromodNeoForge {
         // NeoForge shims, including Forge migration shims.
         loadNeoForgeShims(transformer);
 
+        // What the entry point adds after its shims reaches every mod, as the CLI registers it for each mod.
+        try (var everyMod = transformer.registeringForEveryMod()) {
+            registerEveryModPasses(transformer);
+        }
+    }
+
+    /** What the NeoForge entry point registers after its version shims, which reaches every mod. */
+    static void registerEveryModPasses(RetromodTransformer transformer) {
+        // An Architectury mod built with Yarn keeps those names in its selectors, which are its searge refmap's keys.
+        com.retromod.shim.common.YarnSelectorNames.register(transformer);
         // Forge SRG -> Mojang member names. NeoForge 1.20.2 and newer run Mojang names, but a
         // Forge SRG-baked mod (Jade, JEI Forge) migrated onto NeoForge carries SRG names with it
         // and crashes without this mapping.
@@ -481,7 +492,10 @@ public class RetromodNeoForge {
             for (Path modJar : jars) {
                 try {
                     var info = detector.detectVersion(modJar);
-                    if (info != null && info.needsTransformation(RetromodVersion.TARGET_MC_VERSION)) {
+                    // A pin to an older patch of this release, such as [26.4] on 26.4.1, reads as current.
+                    if (info != null && (info.needsTransformation(RetromodVersion.TARGET_MC_VERSION)
+                            || OlderPatchPin.refusedOnHost(modJar, info, RetromodVersion.TARGET_MC_VERSION,
+                                    OlderPatchPin.neoForgeHostToml(RetromodVersion.TARGET_MC_VERSION)))) {
                         LOGGER.debug(RetromodLog.DETAIL, "Found {} in mods/, made for Minecraft {}",
                                 modJar.getFileName(), info.targetMcVersion());
                         incompatible.add(modJar);

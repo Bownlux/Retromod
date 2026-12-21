@@ -223,6 +223,8 @@ public class AotCompiler {
                 com.retromod.shim.OfflineRegistration.register(
                         transformer, shimRegistry, modInfo, targetMcVersion, shimChain);
                 compileJar(validatedModJar, outputJar, modInfo, explicitTransform);
+                // An old mixin hook on a method the host moved goes into a new mixin of the mod's own, as on the other paths.
+                com.retromod.mixin.MixinRelocations.applyToJar(outputJar, transformer);
             } finally {
                 transformer.clearLinkedLibraries();
             }
@@ -1022,6 +1024,8 @@ public class AotCompiler {
         Objects.requireNonNull(nestedBudget, "nestedBudget");
         Objects.requireNonNull(syntheticKey, "syntheticKey");
 
+        // A bundled jar that lists an entry twice keeps one copy of each, so every step below can read it.
+        jarData = com.retromod.core.NestedJarEntries.withSingleEntries(jarData, syntheticKey);
         nestedBudget.reserve(0, syntheticKey);
         if (NestedArchivePolicy.shouldPreserve(jarData, nestedBudget, syntheticKey)) {
             return jarData;
@@ -1218,6 +1222,12 @@ public class AotCompiler {
                 }
             }
             byte[] transformed = modified ? boundedOutput.toByteArray() : jarData;
+            // An old mixin hook on a method the host moved goes into a new mixin of the library's own.
+            byte[] relocated = com.retromod.mixin.MixinRelocations.applyToJarBytes(transformed, transformer);
+            if (relocated != transformed) {
+                transformed = relocated;
+                modified = true;
+            }
             SyntheticEmbedder.ByteEmbeddingResult embedding =
                     SyntheticEmbedder.embedIntoJarBytes(transformed, syntheticKey, transformer);
             if (!embedding.succeeded()) {

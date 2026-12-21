@@ -21,6 +21,7 @@ public final class HostAnswerIsolation implements BeforeAllCallback, AfterAllCal
             new String[] {"com.retromod.shim.common.LegacyRegistryKeyRenames263", "hostRenamed"},
             new String[] {"com.retromod.shim.common.LegacyRegistryKeyRenames263", "hostDroppedBuiltInFeature"},
             new String[] {"com.retromod.shim.common.LegacyBreathingOverrideAdapter", "hostNeedsRepair"},
+            new String[] {"com.retromod.shim.common.LegacyBreathingOverrideAdapter", "hostHook"},
             new String[] {"com.retromod.shim.common.LegacyDestroyParticlesBridge", "hostMoved"},
             new String[] {"com.retromod.shim.forge.LegacyLazyLambdaAdapter", "hostLazyIsClass"});
 

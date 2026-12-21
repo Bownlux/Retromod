@@ -11,4 +11,6 @@ public final class NativeImage implements AutoCloseable {
     @Override public void close() { throw new UnsupportedOperationException(); }
     // 26.4
     public void writeToGpuTexture(com.mojang.renderpearl.api.commands.CommandEncoder encoder, com.mojang.renderpearl.api.textures.GpuTexture texture) { throw new UnsupportedOperationException(); }
+    public void writeToGpuTexture(com.mojang.renderpearl.api.commands.CommandEncoder encoder, com.mojang.renderpearl.api.textures.GpuTexture texture,
+            int mipLevel, int depthOrLayer, int x, int y) { throw new UnsupportedOperationException(); }
 }

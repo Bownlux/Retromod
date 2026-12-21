@@ -119,6 +119,10 @@ public class Fabric_1_20_4_to_1_20_5 implements VersionShim {
             "net/minecraft/world/level/block/entity/BlockEntity", "loadAdditional",
             "(Lnet/minecraft/nbt/CompoundTag;)V"
         );
+        // LootDataManager went in 1.20.5; where the mod's ids become Mojang names (26.x), getLootData reaches the stand-in.
+        if (com.retromod.core.RetromodVersion.isUnobfuscatedTarget(com.retromod.core.RetromodVersion.TARGET_MC_VERSION)) {
+            com.retromod.shim.common.LegacyLootDataBridge.register(transformer);
+        }
     }
 
     @Override

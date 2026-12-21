@@ -75,6 +75,9 @@ public final class Forge1122LifecycleSynthetics {
     /** Set when the 1.12.2 chain registered; gates {@link #upgradeLegacyModClass}. */
     private static volatile boolean active;
 
+    /** The adapter flag the 1.12.2 step turns on, so the upgrade runs only for a mod whose own chain holds that step. */
+    public static final String FLAG = "forge1122-upgrade";
+
     /** Test hook: reset the gate between cases. */
     static void resetForTesting() {
         active = false;
@@ -89,6 +92,7 @@ public final class Forge1122LifecycleSynthetics {
     public static void register(RetromodTransformer t) {
         active = true;
         t.onRegistrationReset(() -> active = false);
+        t.enablePostProcess(FLAG);
         t.registerSyntheticClass(BRIDGE, generateBridge());
         com.retromod.core.SyntheticEmbedder.registerClassResource(t, Forge1122BlockConstructorAdapter.STATES,
                 com.retromod.shim.forge.embedded.LegacyBlockStates.class);
@@ -342,6 +346,8 @@ public final class Forge1122LifecycleSynthetics {
      */
     public static byte[] upgradeLegacyModClass(byte[] classBytes) {
         if (!active || classBytes == null) return classBytes;
+        // The game registers the 1.12.2 step for every mod; the CLI only for a mod whose chain holds it.
+        if (!com.retromod.core.RetromodTransformer.getInstance().isPostProcessEnabled(FLAG)) return classBytes;
         classBytes = Forge1122EventBridge.rewriteLegacyCalls(classBytes);
         classBytes = Forge1122BlockStateBridge.upgradeBlockClass(classBytes,
                 com.retromod.core.RetromodTransformer.getInstance().remapQualifiedMethodName(

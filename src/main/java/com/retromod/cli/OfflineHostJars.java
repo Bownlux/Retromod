@@ -33,7 +33,7 @@ final class OfflineHostJars {
     private static final Pattern LOADER_IN_ARGS = Pattern.compile("fancymodloader/loader/([^/\\\\]+)/loader-\\1\\.jar");
     // The FancyModLoader major each NeoForge line ships, read from NeoForge's published module metadata.
     private static final Map<String, Integer> LOADER_MAJOR = Map.of(
-            "21.1", 4, "21.9", 10, "21.10", 10, "21.11", 10, "26.1", 11, "26.2", 11, "26.3", 12);
+            "21.1", 4, "21.9", 10, "21.10", 10, "21.11", 10, "26.1", 11, "26.2", 11, "26.3", 12, "26.4", 13);
 
     private OfflineHostJars() {}
 

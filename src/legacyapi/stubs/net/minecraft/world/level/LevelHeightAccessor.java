@@ -2,4 +2,5 @@
 package net.minecraft.world.level;
 
 public interface LevelHeightAccessor {
+    default int getMinY() { throw new UnsupportedOperationException(); }
 }

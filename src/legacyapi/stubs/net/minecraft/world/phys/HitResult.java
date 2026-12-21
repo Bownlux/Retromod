@@ -1,0 +1,4 @@
+// Compile-only stub of a 26.1 to 26.4 host type for src/legacyapi; never packaged.
+package net.minecraft.world.phys;
+
+public abstract class HitResult {}

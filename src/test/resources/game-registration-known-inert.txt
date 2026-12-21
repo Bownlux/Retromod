@@ -1,0 +1,53 @@
+# Entries GameRegistrationParityTest finds the game and the CLI give a tested mod differently.
+#
+# One exact key per line: the transformer field, then the entry. Each names something no mod built for
+# 1.20.1 or later has in its bytecode, so an alias that reaches other mods in the game's single
+# registration than in a CLI chain rewrites none of them (round 5 runtime-parity notes, Limitations).
+# A key missing here fails the test; add one only after checking it is inert the same way.
+
+# Yarn and MCP development names, in the owner or the descriptor of an alias.
+methodRedirects MethodKey[owner=com/retromod/generated/legacyevents/WorldRenderEvents$BeforeBlockOutline, name=beforeBlockOutline, desc=(Lnet/minecraft/client/render/WorldRenderer;Lnet/minecraft/client/util/math/MatrixStack;)Z]
+methodRedirects MethodKey[owner=com/retromod/generated/legacyfabric/BlockRenderLayerMap, name=putBlock, desc=(Lnet/minecraft/block/Block;Lnet/minecraft/client/render/RenderLayer;)V]
+methodRedirects MethodKey[owner=com/retromod/generated/legacyhud/HudRenderCallback, name=onHudRender, desc=(Lnet/minecraft/client/util/math/MatrixStack;F)V]
+methodRedirects MethodKey[owner=dev/emi/trinkets/api/Trinket, name=getModifiers, desc=(Lnet/minecraft/world/item/ItemStack;Ldev/emi/trinkets/api/SlotType;Lnet/minecraft/entity/LivingEntity;Ljava/util/UUID;)Lcom/google/common/collect/Multimap;]
+methodRedirects MethodKey[owner=dev/emi/trinkets/api/Trinket, name=onEquip, desc=(Lnet/minecraft/world/item/ItemStack;Ldev/emi/trinkets/api/SlotType;Lnet/minecraft/entity/LivingEntity;)V]
+methodRedirects MethodKey[owner=dev/emi/trinkets/api/Trinket, name=onUnequip, desc=(Lnet/minecraft/world/item/ItemStack;Ldev/emi/trinkets/api/SlotType;Lnet/minecraft/entity/LivingEntity;)V]
+methodRedirects MethodKey[owner=dev/emi/trinkets/api/Trinket, name=tick, desc=(Lnet/minecraft/world/item/ItemStack;Ldev/emi/trinkets/api/SlotType;Lnet/minecraft/entity/LivingEntity;)V]
+methodRedirects MethodKey[owner=net/minecraft/core/Registry, name=register, desc=(Lnet/minecraft/core/Registry;Lnet/minecraft/util/Identifier;Ljava/lang/Object;)Ljava/lang/Object;]
+methodRedirects MethodKey[owner=net/minecraft/entity/Entity, name=getWorld, desc=()Lnet/minecraft/world/level/Level;]
+methodRedirects MethodKey[owner=net/minecraft/entity/LivingEntity, name=getWorld, desc=()Lnet/minecraft/world/level/Level;]
+methodRedirects MethodKey[owner=net/minecraft/entity/player/PlayerEntity, name=getWorld, desc=()Lnet/minecraft/world/level/Level;]
+methodRedirects MethodKey[owner=net/minecraft/registry/Registries, name=register, desc=(Lnet/minecraft/registry/Registries;Lnet/minecraft/util/Identifier;Ljava/lang/Object;)Ljava/lang/Object;]
+methodRedirects MethodKey[owner=net/minecraft/world/item/ItemStack, name=getItem, desc=()Lnet/minecraft/item/Item;]
+methodRedirects MethodKey[owner=net/minecraft/world/level/block/state/BlockBehaviour$Properties, name=copyOf, desc=(Lnet/minecraft/block/AbstractBlock;)Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;]
+methodRedirects MethodKey[owner=net/minecraft/world/level/block/state/BlockBehaviour$Properties, name=of, desc=(Lnet/minecraft/block/Material;)Lnet/minecraft/world/level/block/state/BlockBehaviour$Properties;]
+methodRedirects MethodKey[owner=net/minecraft/world/level/Level, name=setBlockState, desc=(Lnet/minecraft/core/BlockPos;Lnet/minecraft/block/state/IBlockState;)Z]
+methodRedirects MethodKey[owner=vazkii/botania/api/mana/ManaItemHandler, name=requestMana, desc=(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/entity/player/PlayerEntity;IZ)I]
+
+# Library packages renamed before 1.17.
+methodRedirects MethodKey[owner=dev/architectury/networking/NetworkManager, name=registerReceiver, desc=(Lme/shedaniel/architectury/networking/NetworkManager$Side;Lnet/minecraft/resources/ResourceLocation;Lme/shedaniel/architectury/networking/NetworkManager$NetworkReceiver;)V]
+methodRedirects MethodKey[owner=dev/architectury/registry/menu/MenuRegistry, name=register, desc=(Lnet/minecraft/resources/ResourceLocation;Lme/shedaniel/architectury/registry/MenuRegistry$SimpleMenuTypeFactory;)Lnet/minecraft/world/inventory/MenuType;]
+methodRedirects MethodKey[owner=org/ladysnake/cca/api/v3/component/ComponentKey, name=get, desc=(Ljava/lang/Object;)Lnerdhub/cardinal/components/api/Component;]
+
+# Retromod's stand-ins, which a mod reaches only through another redirect.
+methodRedirects MethodKey[owner=net/fabricmc/fabric/api/client/rendering/v1/level/LevelRenderContext, name=consumers, desc=()Lcom/retromod/shim/common/embedded/MultiBufferSource;]
+methodRedirects MethodKey[owner=net/fabricmc/fabric/api/client/rendering/v1/world/WorldRenderContext, name=consumers, desc=()Lcom/retromod/shim/common/embedded/MultiBufferSource;]
+methodRedirects MethodKey[owner=net/fabricmc/fabric/api/client/rendering/v1/WorldRenderContext, name=consumers, desc=()Lcom/retromod/shim/common/embedded/MultiBufferSource;]
+methodRedirects MethodKey[owner=net/fabricmc/fabric/api/object/builder/v1/client/model/FabricModelPredicateProviderRegistry, name=register, desc=(Lnet/minecraft/resources/Identifier;Lcom/retromod/legacyapi/minecraft/client/renderer/item/ClampedItemPropertyFunction;)V]
+methodRedirects MethodKey[owner=net/fabricmc/fabric/api/object/builder/v1/client/model/FabricModelPredicateProviderRegistry, name=register, desc=(Lnet/minecraft/world/item/Item;Lnet/minecraft/resources/Identifier;Lcom/retromod/legacyapi/minecraft/client/renderer/item/ClampedItemPropertyFunction;)V]
+methodRedirects MethodKey[owner=net/minecraft/client/renderer/rendertype/RenderType, name=create, desc=(Ljava/lang/String;Lcom/mojang/blaze3d/vertex/VertexFormat;Lcom/mojang/blaze3d/PrimitiveTopology;ILcom/retromod/legacyapi/minecraft/client/renderer/rendertype/LegacyCompositeState;)Lnet/minecraft/client/renderer/rendertype/RenderType;]
+methodRedirects MethodKey[owner=net/minecraft/client/renderer/rendertype/RenderType, name=create, desc=(Ljava/lang/String;Lcom/mojang/blaze3d/vertex/VertexFormat;Lcom/mojang/blaze3d/PrimitiveTopology;IZZLcom/retromod/legacyapi/minecraft/client/renderer/rendertype/LegacyCompositeState;)Lnet/minecraft/client/renderer/rendertype/RenderType;]
+methodRedirects MethodKey[owner=net/minecraft/client/renderer/texture/TextureManager, name=register, desc=(Ljava/lang/String;Lcom/retromod/legacyapi/minecraft/client/renderer/texture/LegacyDynamicTexture;)Lnet/minecraft/resources/ResourceLocation;]
+methodRedirects MethodKey[owner=top/theillusivec4/curios/api/type/capability/ICurio, name=render, desc=(Ljava/lang/String;Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/retromod/shim/common/embedded/MultiBufferSource;ILnet/minecraft/world/entity/LivingEntity;FFFFFF)V]
+
+# Classes removed before 26.1.
+classRedirects com/mojang/blaze3d/shaders/CompiledShader
+methodRedirects MethodKey[owner=com/mojang/blaze3d/systems/RenderSystem, name=getShader, desc=()Lnet/minecraft/client/renderer/CompiledShaderProgram;]
+methodRedirects MethodKey[owner=net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder, name=spawnPlacement, desc=(Lnet/minecraft/world/entity/SpawnPlacements$Type;Lnet/minecraft/world/level/levelgen/Heightmap$Types;Lnet/minecraft/world/entity/SpawnPlacements$SpawnPredicate;)Lnet/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder;]
+methodRedirects MethodKey[owner=net/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder, name=spawnRestriction, desc=(Lnet/minecraft/world/entity/SpawnPlacements$Type;Lnet/minecraft/world/level/levelgen/Heightmap$Types;Lnet/minecraft/world/entity/SpawnPlacements$SpawnPredicate;)Lnet/fabricmc/fabric/api/object/builder/v1/entity/FabricEntityType$Builder;]
+
+# The 1.12 FML lifecycle, which the Forge 1.12.2 step bridges behind a static gate.
+classRedirects net/minecraftforge/fml/common/event/FMLInitializationEvent
+classRedirects net/minecraftforge/fml/common/event/FMLPostInitializationEvent
+classRedirects net/minecraftforge/fml/common/event/FMLPreInitializationEvent
+classRedirects net/minecraftforge/fml/common/SidedProxy

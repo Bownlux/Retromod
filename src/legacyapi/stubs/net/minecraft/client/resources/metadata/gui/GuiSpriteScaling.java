@@ -2,4 +2,6 @@
 package net.minecraft.client.resources.metadata.gui;
 
 public interface GuiSpriteScaling {
+    // 1.21.11 to 26.4.
+    final class NineSlice {}
 }

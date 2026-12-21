@@ -421,7 +421,11 @@ public final class DiscoveryEngine {
             // and NeoForge skips their Forge-only mods.toml. Translation is the only way such a
             // jar loads, as it always was from retromod-input/.
             boolean unknownAndRefused = info.targetMcVersion() == null && !wouldLoad;
-            if (!input && !unknownAndRefused && !info.needsTransformation(request.minecraftVersion())) {
+            // A jar pinned to an older patch of this release, such as [26.4] on 26.4.1, reads as
+            // current, but the loader refuses it. Translation relaxes the pin.
+            boolean olderPatch = OlderPatchPin.refusedOnHost(forHost, info, request.minecraftVersion());
+            if (!input && !unknownAndRefused && !olderPatch
+                    && !info.needsTransformation(request.minecraftVersion())) {
                 return new Classified(path, location, Kind.CURRENT, effective, wouldLoad);
             }
             if (Files.isSymbolicLink(path)) {

@@ -46,6 +46,7 @@ class ForgeTomlChoiceTest {
             + "displayName=\"Forge build\"\n"
             + "[[dependencies.brainrot]]\nmodId=\"minecraft\"\nversionRange=\"[1.20.1,1.21)\"\n";
     private static final String NEOFORGE_MOD = "Lnet/neoforged/fml/common/Mod;";
+    private static final String FORGE_MOD = "Lnet/minecraftforge/fml/common/Mod;";
 
     @TempDir
     Path dir;
@@ -84,6 +85,40 @@ class ForgeTomlChoiceTest {
     void neoForgeCodeKeepsTheNeoForgeMetadata() throws IOException {
         try (JarFile file = new JarFile(jar("Lnet/neoforged/fml/common/Mod;").toFile())) {
             assertEquals(ForgeTomlChoice.NEOFORGE_TOML, ForgeTomlChoice.metadataEntry(file));
+        }
+    }
+
+    @Test
+    void aJarBuiltForBothLoadersReadsItsNeoForgeMetadataWhicheverClassComesFirst() throws IOException {
+        // Collective and the other Serilum mods list their Forge entry class before the NeoForge one.
+        Path jar = dir.resolve("multi.jar");
+        try (OutputStream file = Files.newOutputStream(jar); JarOutputStream out = new JarOutputStream(file)) {
+            put(out, "META-INF/neoforge.mods.toml", STALE_NEO.getBytes(StandardCharsets.UTF_8));
+            put(out, "META-INF/mods.toml", FORGE.getBytes(StandardCharsets.UTF_8));
+            put(out, "brainrot/BrainrotForge.class", modClass("brainrot/BrainrotForge", FORGE_MOD));
+            put(out, "brainrot/BrainrotNeoForge.class", modClass("brainrot/BrainrotNeoForge", NEOFORGE_MOD));
+        }
+
+        try (JarFile file = new JarFile(jar.toFile())) {
+            assertEquals(ForgeTomlChoice.NEOFORGE_TOML, ForgeTomlChoice.metadataEntry(file));
+        }
+        Path extracted = Files.createDirectories(dir.resolve("extracted/META-INF"));
+        Files.writeString(extracted.resolve("neoforge.mods.toml"), STALE_NEO);
+        Files.writeString(extracted.resolve("mods.toml"), FORGE);
+        Files.createDirectories(dir.resolve("extracted/brainrot"));
+        Files.write(dir.resolve("extracted/brainrot/BrainrotForge.class"), modClass("brainrot/BrainrotForge", FORGE_MOD));
+        Files.write(dir.resolve("extracted/brainrot/BrainrotNeoForge.class"),
+                modClass("brainrot/BrainrotNeoForge", NEOFORGE_MOD));
+        assertFalse(ForgeTomlChoice.hasStaleNeoForgeToml(dir.resolve("extracted")),
+                "the NeoForge metadata of a jar built for both loaders is not a leftover");
+    }
+
+    @Test
+    void bothTomlsWithOnlyForgesModReadAsForgeLikeFromTheFog() throws IOException {
+        // From The Fog ships the same toml under both names and one Forge entry class that only logs. Without a
+        // NeoForge entry class the code cannot tell it from an MCreator leftover, so it reads as Forge as #330 does.
+        try (JarFile file = new JarFile(jar(FORGE_MOD).toFile())) {
+            assertEquals(ForgeTomlChoice.FORGE_TOML, ForgeTomlChoice.metadataEntry(file));
         }
     }
 
@@ -189,17 +224,21 @@ class ForgeTomlChoiceTest {
     }
 
     private Path jar(String modAnnotation) throws IOException {
-        ClassWriter cw = new ClassWriter(0);
-        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "brainrot/Brainrot", null, "java/lang/Object", null);
-        cw.visitAnnotation(modAnnotation, true).visitEnd();
-        cw.visitEnd();
         Path jar = dir.resolve(modAnnotation.contains("neoforged") ? "neo.jar" : "forge.jar");
         try (OutputStream file = Files.newOutputStream(jar); JarOutputStream out = new JarOutputStream(file)) {
             put(out, "META-INF/neoforge.mods.toml", STALE_NEO.getBytes(StandardCharsets.UTF_8));
             put(out, "META-INF/mods.toml", FORGE.getBytes(StandardCharsets.UTF_8));
-            put(out, "brainrot/Brainrot.class", cw.toByteArray());
+            put(out, "brainrot/Brainrot.class", modClass("brainrot/Brainrot", modAnnotation));
         }
         return jar;
+    }
+
+    private static byte[] modClass(String name, String modAnnotation) {
+        ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, name, null, "java/lang/Object", null);
+        cw.visitAnnotation(modAnnotation, true).visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
     }
 
     private static void put(JarOutputStream out, String name, byte[] bytes) throws IOException {

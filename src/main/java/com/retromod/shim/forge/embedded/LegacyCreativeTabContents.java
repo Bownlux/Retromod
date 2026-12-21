@@ -368,9 +368,26 @@ public final class LegacyCreativeTabContents {
 
     /** The constructing mod's bus group, which Forge 26.2's loading context hands out in place of its event bus. */
     private static Object forgeModBusGroup() throws ReflectiveOperationException {
-        Object context = Class.forName("net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext").getMethod("get").invoke(null);
+        Object context;
+        try {
+            // Forge 26.4 keeps the active mod in ActiveModContainer and dropped FMLJavaModLoadingContext.get().
+            Class<?> active = Class.forName("net.minecraftforge.fml.ActiveModContainer");
+            boolean constructing = !"minecraft".equals(active.getMethod("getNamespace").invoke(null));
+            context = constructing ? active.getMethod("get").invoke(null) : null;
+        } catch (ClassNotFoundException olderForge) {
+            context = Class.forName("net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext").getMethod("get").invoke(null);
+        }
         if (context == null) throw new IllegalStateException("no mod is being constructed");
         return LegacyPublicMethods.method(context.getClass(), "getModBusGroup").invoke(context);
+    }
+
+    /** The active mod's namespace on Forge 26.4, which dropped ModLoadingContext.get(); null on older loaders. */
+    private static Object forgeActiveNamespace() throws ReflectiveOperationException {
+        try {
+            return Class.forName("net.minecraftforge.fml.ActiveModContainer").getMethod("getNamespace").invoke(null);
+        } catch (ClassNotFoundException olderLoader) {
+            return null;
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -534,8 +551,11 @@ public final class LegacyCreativeTabContents {
             } catch (ClassNotFoundException notNeoForge) {
                 loading = Class.forName("net.minecraftforge.fml.ModLoadingContext");
             }
-            Object context = loading.getMethod("get").invoke(null);
-            Object namespace = LegacyPublicMethods.method(context.getClass(), "getActiveNamespace").invoke(context);
+            Object namespace = forgeActiveNamespace();
+            if (namespace == null) {
+                Object context = loading.getMethod("get").invoke(null);
+                namespace = LegacyPublicMethods.method(context.getClass(), "getActiveNamespace").invoke(context);
+            }
             return namespace == null ? null : namespace.toString();
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
             return null;

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "retromod_test_old",
+  "version": "0.1.0",
+  "name": "Retromod Test Old Mod",
+  "description": "The test mod's cases for 1.19.2 APIs, in a jar that declares 1.19.2 so Retromod applies the steps from there. Install it next to the test mod, whose test runner it uses.",
+  "authors": [
+    "Bownlux"
+  ],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.retromod.testold.RetromodTestOld"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "minecraft": "1.19.2",
+    "java": ">=17",
+    "retromod_test_mod": "*"
+  }
+}

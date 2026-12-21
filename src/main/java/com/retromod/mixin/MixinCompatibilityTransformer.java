@@ -39,11 +39,12 @@ public final class MixinCompatibilityTransformer {
     
     private final RetromodTransformer transformer;
 
-    // Old target reference to new target reference.
-    private final Map<String, String> methodTargetRedirects = new HashMap<>();
+    /** The selector tables built from the method redirects one mod takes, and the view they were built for. */
+    private record SelectorTables(Object view, Map<String, String> methodTargetRedirects,
+            Map<String, Map<String, String>> ownerScopedRenames) {}
 
-    // Same-owner Mojang renames used when a bare mixin selector omits its owner.
-    private final Map<String, Map<String, String>> ownerScopedRenames = new HashMap<>();
+    // Rebuilt when the transformer's view changes: one instance can serve several mods, each with its own chain.
+    private volatile SelectorTables tables;
 
     // Fabric transforms mixin classes in parallel, so this per-class scratch state cannot be shared.
     private final ThreadLocal<Set<String>> currentTargetOwners =
@@ -51,14 +52,29 @@ public final class MixinCompatibilityTransformer {
 
     public MixinCompatibilityTransformer(RetromodTransformer transformer) {
         this.transformer = transformer;
-        buildMixinRedirects();
+        tables = buildMixinRedirects(transformer.registrationView());
     }
-    
+
+    /** The selector tables for the mod being transformed now. */
+    private SelectorTables tables() {
+        Object view = transformer.registrationView();
+        SelectorTables current = tables;
+        if (current.view() != view) {
+            current = buildMixinRedirects(view);
+            tables = current;
+        }
+        return current;
+    }
+
     // Convert bytecode redirects into the string format used by Mixin.
-    private void buildMixinRedirects() {
-        for (var entry : transformer.getMethodRedirects().entrySet()) {
-            var key = entry.getKey();
-            var target = entry.getValue();
+    private SelectorTables buildMixinRedirects(Object view) {
+        Map<String, String> methodTargetRedirects = new HashMap<>();
+        Map<String, Map<String, String>> ownerScopedRenames = new HashMap<>();
+        Map<RetromodTransformer.MethodKey, RetromodTransformer.MethodTarget> redirects = transformer.getMethodRedirects();
+        for (var key : redirects.keySet()) {
+            // The redirect the current mod's own chain registered, or none.
+            var target = redirects.get(key);
+            if (target == null) continue;
             // A redirect into one of Retromod's static adapters rewrites the mod's call sites.
             // Minecraft code never calls the adapter and the target class has no member by its
             // name, so a selector or @Shadow renamed after it could never resolve. A class that
@@ -95,6 +111,7 @@ public final class MixinCompatibilityTransformer {
         }
 
         LOGGER.debug("Prepared {} Mixin target redirects", methodTargetRedirects.size());
+        return new SelectorTables(view, methodTargetRedirects, ownerScopedRenames);
     }
 
     /** A globally-unique obfuscated name ({@code method_XXXX} / SRG {@code m_NNNNN_}), safe as an owner-agnostic redirect key. */
@@ -191,7 +208,7 @@ public final class MixinCompatibilityTransformer {
             List<MixinHandlerResignature.ParamInsert> ins = MixinHandlerResignature.injectSignatureChange(method);
             if (ins != null) { resignTargets.add(method); resignInserts.add(ins); }
             // Apply bytecode repairs later, during guarded frame recomputation.
-            driftRepairs.addAll(MixinHandlerResignature.detectRedirectDrift(method));
+            driftRepairs.addAll(MixinHandlerResignature.detectRedirectDrift(classNode.name, method));
             driftRepairs.addAll(MixinHandlerResignature.detectOverwriteDrift(method));
         }
 
@@ -345,19 +362,64 @@ public final class MixinCompatibilityTransformer {
             byte[] classBytes, MixinRefmapRepairIndex refmapRepairs) {
         AutomaticMixinTranslator automatic =
                 new AutomaticMixinTranslator(transformer.getFuzzyResolver());
-        byte[] migrated = migrateRemovedFieldAccessors(declineTargetKindChanges(classBytes));
-        byte[] translated = automatic.translate(migrated, refmapRepairs);
+        // 26.4 moved the built-in registry helpers and the client's command check to new owners; old mixins follow them.
+        com.retromod.core.FuzzyMethodResolver host = transformer.getFuzzyResolver();
+        byte[] moved = MixinCommandCheckRetarget.apply(MixinRegistryBuilderRetarget.apply(declineTargetKindChanges(classBytes),
+                host, transformer.getClassRedirectsForCurrentMod(), RetromodTransformer::readCurrentJarClassForAdapter), host);
+        byte[] migrated = migrateRemovedFieldAccessors(moved);
+        MixinLinkCheck links = host != null && host.isIndexed() ? new MixinLinkCheck(host,
+                transformer.getClassRedirectsForCurrentMod(), RetromodTransformer::readCurrentJarClassForAdapter) : null;
+        byte[] translated = automatic.translate(migrated, refmapRepairs, links);
         // Curated bridges run before the generic host-drift repair, so an exact, verified repair
         // (such as the Double Hotbar HUD mixin) keeps its shape and the generic pass only fills in
         // what no curated bridge claims.
         byte[] bridged = applyLegacyMemberBridges(translated);
+        // 26.4 registers the vanilla commands in a static callback; an old hook on the Commands constructor moves there,
+        // before the next pass could fit it to the new constructor, which has no dispatcher to read.
+        bridged = MixinCommandsRetarget.apply(bridged, host, links);
+        // 26.4 replaced performCommand, finishParsing and locateStructure; an old hook on one is rebuilt on the new shape.
+        bridged = MixinCommandHooks264.apply(bridged, host, links, transformer.getSyntheticClasses()::containsKey);
+        // Before the drift repair, which would remove a sugar handler whose target dropped a parameter it reads.
+        bridged = MixinSuppliedArguments.apply(bridged, host, links);
+        // 26.4's GUI draws take a GuiPipeline; a point on the old draw follows it.
+        bridged = MixinGuiPipelineCalls.apply(bridged, host, links);
+        // A point on a game call 26.4 replaced with a JDK call of the same shape (Mth.clamp) follows the call.
+        bridged = MixinMovedCallPoints.apply(bridged, host, links);
+        // 26.4 draws the transparency stages' clouds once in a cloud pass; a condition on 26.3's per-stage draw moves there.
+        bridged = MixinCloudPassRetarget.apply(bridged, host, links);
         // The jar's own classes let a repair check what the mixin's code would load with it.
         bridged = new MixinHostDriftRepair(transformer.getFuzzyResolver(),
                 transformer.getMethodRedirects(), transformer.getClassRedirectsForCurrentMod(),
                 RetromodTransformer::readCurrentJarClassForAdapter).apply(bridged);
+        // Mixin refuses any instance handler on a method that became static, as 26.4's Commands.performCommand did.
+        bridged = MixinStaticTargetHandlers.apply(bridged, host, links);
+        // Again after it, for an older Gui mixin the drift repair has just moved onto Hud.
+        bridged = MixinSuppliedArguments.apply(bridged, host, links);
         bridged = retargetLambdaInjections(bridged);
+        bridged = bridgeShadowFields(bridged, links);
         return fallBackMissingAccessors(
                 gateMissingShadows(softenMissingNewSites(deferStaticItemStacks(adaptValueIoHandlers(bridged)))));
+    }
+
+    /** Sends a class mixin's shadow of a removed field through the bridge the mod's own code uses, before the shadow gate judges it. */
+    public byte[] bridgeShadowFields(byte[] classBytes) {
+        return bridgeShadowFields(classBytes, null);
+    }
+
+    private byte[] bridgeShadowFields(byte[] classBytes, MixinLinkCheck links) {
+        com.retromod.core.FuzzyMethodResolver host = transformer.getFuzzyResolver();
+        // An older mod's shadows reached it through a refmap and older shims, so its mixin stays as Mixin leaves it.
+        if (classBytes == null || host == null || !host.isIndexed() || builtBeforeUnobfuscatedHost()) return classBytes;
+        ClassNode outline = new ClassNode();
+        new ClassReader(classBytes).accept(outline, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        if (!isMixinClass(outline) || outline.fields.isEmpty()) return classBytes;
+        ClassNode classNode = new ClassNode();
+        new ClassReader(classBytes).accept(classNode, 0);
+        if (!MixinBridgedMembers.bridgeShadowFields(classNode, host, MixinBridgedMembers.of(transformer), links)) return classBytes;
+        // Each access becomes a call that leaves the stack as it was, so the frames still hold.
+        ClassWriter cw = new ClassWriter(0);
+        classNode.accept(cw);
+        return cw.toByteArray();
     }
 
     /** Gives an accessor whose game member is gone a body of its own, after every repair has run. */
@@ -370,7 +432,10 @@ public final class MixinCompatibilityTransformer {
         if (!isInterfaceMixin(outline)) return classBytes;
         ClassNode classNode = new ClassNode();
         new ClassReader(classBytes).accept(classNode, 0);
-        List<String> bridges = MixinMissingAccessorFallback.apply(classNode, host);
+        // A mod built for 26.1 or later names members as the unobfuscated host does, with no refmap in between.
+        List<String> bridges = MixinMissingAccessorFallback.apply(classNode, host,
+                builtBeforeUnobfuscatedHost() ? null : MixinBridgedMembers.of(transformer),
+                builtForUnobfuscatedHost() ? exactNames(host) : null);
         if (bridges.isEmpty()) return classBytes;
         // The new bodies call these bridges, so they travel with the mod.
         for (String bridge : bridges) {
@@ -380,6 +445,38 @@ public final class MixinCompatibilityTransformer {
         ClassWriter cw = new ClassWriter(0);
         classNode.accept(cw);
         return cw.toByteArray();
+    }
+
+    /** Whether the mod being transformed declares 26.1 or later, so its member names are the host's own. */
+    private boolean builtForUnobfuscatedHost() {
+        String source = transformer.getModSourceVersion();
+        return source != null && com.retromod.core.RetromodVersion.compareMcVersions(source, "26.1") >= 0;
+    }
+
+    /** Whether the newest version the mod's jar shows is before 26.1; a mod that shows none is not counted as older. */
+    private boolean builtBeforeUnobfuscatedHost() {
+        String build = transformer.getModBuildVersion();
+        return build != null && com.retromod.core.RetromodVersion.compareMcVersions(build, "26.1") < 0;
+    }
+
+    /** When a missing name proves an accessor's member gone, or null where only a missing type does. */
+    private MixinMissingAccessorFallback.ExactNames exactNames(com.retromod.core.FuzzyMethodResolver host) {
+        // 26.3 and older hosts keep the type rule, so a mod built for them keeps its accessors exactly as before.
+        if (com.retromod.core.RetromodVersion.compareMcVersions(com.retromod.core.RetromodVersion.TARGET_MC_VERSION, "26.4") < 0) {
+            return null;
+        }
+        // NeoForge and Forge patch fields into vanilla classes; a vanilla index, as the offline CLI has, lacks them.
+        if (!indexHasLoaderPatches(host)) return null;
+        java.nio.file.Path jar = transformer.getModSourceJar();
+        return new MixinMissingAccessorFallback.ExactNames(name -> MixinAddedMembers.adds(jar, name));
+    }
+
+    /** Whether the host index shows the loader's own patches to vanilla classes; Fabric patches none. */
+    private static boolean indexHasLoaderPatches(com.retromod.core.FuzzyMethodResolver host) {
+        if (!com.retromod.util.McReflect.isNeoForge() && !com.retromod.util.McReflect.isForgeTarget()) return true;
+        // Both loaders patch their extension interface onto Item, so a patched jar shows one of theirs there.
+        return host.directSupertypes("net/minecraft/world/item/Item").stream()
+                .anyMatch(type -> type.startsWith("net/neoforged/") || type.startsWith("net/minecraftforge/"));
     }
 
     /** Moves an injection whose call the host moved into a lambda of the same method there, when the handler allows it. */
@@ -1602,10 +1699,13 @@ public final class MixinCompatibilityTransformer {
      * - "Lowner;methodName(Largs;)Lreturn;" (full reference)
      */
     private String redirectMethodTarget(String target) {
-        String direct = methodTargetRedirects.get(target);
+        String direct = tables().methodTargetRedirects().get(target);
         if (direct != null) {
             return remapDescriptorClasses(direct);
         }
+        // A selector that names a class the mod keeps is its refmap key, so none of its other class names may move.
+        java.util.function.UnaryOperator<String> selectorClass =
+                namesKeptDevClass(target) ? this::refmapKeyClass : this::finalRedirect;
 
         // owner-qualified form: [Lowner;]methodName[(descriptor)] or the FIELD form
         // [Lowner;]fieldName:Ltype; (a @At(value="FIELD") / @Redirect field target)
@@ -1614,7 +1714,7 @@ public final class MixinCompatibilityTransformer {
             String owner = target.substring(1, semiIdx);
             String rest = target.substring(semiIdx + 1);
 
-            String newOwner = selectorClass(owner);
+            String newOwner = selectorClass.apply(owner);
 
             int descIdx = rest.indexOf('(');
             // FIELD selector: "fieldName:Ltype;" (a ':' with no method descriptor). This was
@@ -1624,7 +1724,7 @@ public final class MixinCompatibilityTransformer {
             int colonIdx = rest.indexOf(':');
             if (descIdx < 0 && colonIdx >= 0) {
                 String fieldName = rest.substring(0, colonIdx);
-                String fieldDesc = remapSelectorDescriptor(rest.substring(colonIdx + 1));
+                String fieldDesc = remapDescriptorClasses(rest.substring(colonIdx + 1), selectorClass);
                 String newField = transformer.remapQualifiedFieldName(
                         newOwner, fieldName, fieldDesc);
                 return "L" + newOwner + ";" + newField + ":" + fieldDesc;
@@ -1632,7 +1732,7 @@ public final class MixinCompatibilityTransformer {
             String methodName = descIdx >= 0 ? rest.substring(0, descIdx) : rest;
             String desc = descIdx >= 0 ? rest.substring(descIdx) : "";
 
-            desc = remapSelectorDescriptor(desc);
+            desc = remapDescriptorClasses(desc, selectorClass);
             String newMethod = transformer.remapQualifiedMethodName(
                     newOwner, remapMethodName(methodName, desc), desc);
 
@@ -1659,7 +1759,7 @@ public final class MixinCompatibilityTransformer {
             String desc = target.substring(descIdx);
 
             // never rename constructors/static initializers
-            desc = remapSelectorDescriptor(desc);
+            desc = remapDescriptorClasses(desc, selectorClass);
             String newMethod = methodName.startsWith("<")
                 ? methodName
                 : remapOwnerlessMethodName(methodName, desc);
@@ -1734,7 +1834,22 @@ public final class MixinCompatibilityTransformer {
             if (!qualified.equals(r)) return qualified;
         }
         if (!r.equals(name)) return r;
+        // A same-owner rename is keyed by name alone, so it stays off a selector that already names a method the host
+        // declares (26.4 kept ChatComponent's private four-argument addMessage beside the renamed addMessage(Component)).
+        if (hostDeclaresOnTarget(name, descriptor)) return name;
         return scopedRename(name).orElse(name);
+    }
+
+    /** Whether the mixin's single target on the indexed host itself declares the method a selector names. */
+    private boolean hostDeclaresOnTarget(String name, String descriptor) {
+        Set<String> targetOwners = currentTargetOwners.get();
+        com.retromod.core.FuzzyMethodResolver host = transformer.getFuzzyResolver();
+        if (targetOwners.size() != 1 || host == null || !host.isIndexed()) return false;
+        // Mixin matches only methods the target declares, so an inherited one does not keep the name.
+        List<com.retromod.core.FuzzyMethodResolver.MethodInfo> declared = host.getDeclaredMethods(targetOwners.iterator().next());
+        if (!descriptor.isEmpty()) return declared.stream().anyMatch(m -> m.name().equals(name) && m.descriptor().equals(descriptor));
+        // A bare selector names any overload, so only a mod whose names are the host's own may keep it.
+        return builtForUnobfuscatedHost() && declared.stream().anyMatch(m -> m.name().equals(name));
     }
 
     /**
@@ -1746,7 +1861,7 @@ public final class MixinCompatibilityTransformer {
             return Optional.empty();
         }
         String owner = targetOwners.iterator().next();
-        Map<String, String> renames = ownerScopedRenames.get(owner);
+        Map<String, String> renames = tables().ownerScopedRenames().get(owner);
         String renamed = renames == null ? null : renames.get(name);
         if (AMBIGUOUS_RENAME.equals(renamed)) {
             return Optional.empty();
@@ -1768,7 +1883,7 @@ public final class MixinCompatibilityTransformer {
      * Remap a method name using shim redirects first, then intermediary→Mojang mappings.
      */
     private String remapMethodName(String methodName, String descriptor) {
-        String redirected = methodTargetRedirects.get(methodName);
+        String redirected = tables().methodTargetRedirects().get(methodName);
         if (redirected != null) return redirected;
 
         // The descriptor picks an id's old name where its current member changed shape.
@@ -1806,13 +1921,31 @@ public final class MixinCompatibilityTransformer {
         return fieldName;
     }
 
-    /** A class a member selector names; a newer Fabric mod's refmap looks a Yarn name up as written. */
-    private String selectorClass(String internal) {
-        return transformer.keepsDevNameInSelector(internal) ? internal : finalRedirect(internal);
+    /** Whether a member selector names a class the mod keeps, so only its refmap entry, looked up as written, resolves it. */
+    private boolean namesKeptDevClass(String selector) {
+        int memberStart = 0;
+        if (selector.startsWith("L") && selector.indexOf(';') > 0) {
+            if (transformer.keepsDevNameInSelector(selector.substring(1, selector.indexOf(';')))) return true;
+            memberStart = selector.indexOf(';') + 1;
+        }
+        // The descriptor follows the member name: every L in it starts a class name, which runs to its semicolon.
+        int paren = selector.indexOf('(', memberStart);
+        int colon = selector.indexOf(':', memberStart);
+        int descriptor = paren < 0 ? colon : colon < 0 ? paren : Math.min(paren, colon);
+        if (descriptor < 0) return false;
+        for (int i = descriptor + 1; i < selector.length(); i++) {
+            if (selector.charAt(i) != 'L') continue;
+            int end = selector.indexOf(';', i);
+            if (end < 0) return false;
+            if (transformer.keepsDevNameInSelector(selector.substring(i + 1, end))) return true;
+            i = end;
+        }
+        return false;
     }
 
-    private String remapSelectorDescriptor(String descriptor) {
-        return remapDescriptorClasses(descriptor, this::selectorClass);
+    /** A class in a refmap key: an intermediary id moves, as the refmap pass moves it in the key, and any other name stays. */
+    private String refmapKeyClass(String internal) {
+        return internal.substring(internal.lastIndexOf('/') + 1).startsWith("class_") ? finalRedirect(internal) : internal;
     }
 
     /**

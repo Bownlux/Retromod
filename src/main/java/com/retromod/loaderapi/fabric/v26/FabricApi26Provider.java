@@ -19,7 +19,8 @@ public final class FabricApi26Provider implements LoaderApiProvider {
     public static final String ID = "fabric-26x";
 
     /** The newest host this provider has rows for; newer hosts get these rows and one warning. */
-    public static final String NEWEST_KNOWN_HOST = "26.3";
+    // Fabric API 0.170.0+26.4.1 changed only internal command members against 0.169.2+26.4, so the 26.4 rows serve it.
+    public static final String NEWEST_KNOWN_HOST = "26.4.1";
 
     private static volatile boolean newerHostWarned;
 
@@ -55,11 +56,21 @@ public final class FabricApi26Provider implements LoaderApiProvider {
         // Shared types first: the table's call rows are keyed on the names they map to.
         NetworkingRows.register(registration);
         RenderRows.register(registration);
-        ScreenRows.register(registration);
+        ScreenRows.register(registration, rowHost);
+        ScreenInputRows.register(registration);
+        LevelRenderRows.register(registration, rowHost);
+        MenuRows.register(registration);
         ContentRows.register(registration);
+        BuilderContentRows.register(registration, rowHost);
         ModelRenderRows.register(registration);
+        Host264Rows.register(registration, rowHost);
+        LootResourceRows.register(registration);
+        PreparablePluginRows.register(registration);
+        CapeRenderRows.register(registration);
+        V0ModuleRows.register(registration);
         FabricApi26Rows.register(FabricApi26Rows.bundled(), registration, rowHost);
         OlderModRows.register(registration);
+        TransferBiomeTagRows.register(registration);
         // Limits on calls the table's rows claim come after them, since a claim clears what was registered for its key.
         ModelRenderRows.registerAfterRows(registration);
     }

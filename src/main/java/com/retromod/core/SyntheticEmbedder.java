@@ -4,6 +4,7 @@
  */
 package com.retromod.core;
 
+import com.retromod.shim.common.embedded.LegacyBlockProperties;
 import com.retromod.shim.common.embedded.LegacyEnchantmentRegistry;
 import com.retromod.shim.common.embedded.LegacyLog;
 import com.retromod.shim.common.embedded.LegacyPublicMethods;
@@ -53,7 +54,9 @@ public final class SyntheticEmbedder {
             LegacyLog.class.getName().replace('.', '/'), LegacyLog.class,
             LegacyPublicMethods.class.getName().replace('.', '/'), LegacyPublicMethods.class,
             // The loaded world's registries, which rebuilt and generated classes read through its view.
-            LegacyEnchantmentRegistry.class.getName().replace('.', '/'), LegacyEnchantmentRegistry.class);
+            LegacyEnchantmentRegistry.class.getName().replace('.', '/'), LegacyEnchantmentRegistry.class,
+            // The map color guard the registry id bridges' block factories call, which older steps registered.
+            LegacyBlockProperties.class.getName().replace('.', '/'), LegacyBlockProperties.class);
     private static final String RETROMOD_ROOT = "com/retromod/";
     /**
      * Retromod's own packages under com/retromod: its sources, the classes it generates, and the
@@ -150,14 +153,27 @@ public final class SyntheticEmbedder {
         // a newer mod by the class pass on purpose, so this pass must not put it back. Nor may it
         // move a class the jar defines, which the class pass kept.
         Map<String, String> movesTaken = new HashMap<>();
-        for (Map.Entry<String, String> move : transformer.getClassRedirects().entrySet()) {
+        Map<String, String> moves = transformer.getClassRedirects();
+        for (String moved : moves.keySet()) {
             // The class pass already applied the Minecraft rename table, except to a mixin it keeps inert.
-            if (transformer.isMojangClassRename(move.getKey())) continue;
-            if (!transformer.classRedirectForJar(move.getKey(), ownClassNames::contains).equals(move.getKey())) {
-                movesTaken.put(move.getKey(), move.getValue());
+            if (transformer.isMojangClassRename(moved)) continue;
+            if (!transformer.classRedirectForJar(moved, ownClassNames::contains).equals(moved)) {
+                // The move as the current mod's own chain registered it, not the last step's.
+                String target = moves.get(moved);
+                if (target != null) movesTaken.put(moved, target);
             }
         }
         return withClassMoves(relocation, movesTaken);
+    }
+
+    /** The remapper for a class of the mod's Forge branch, which kept its Forge names in the class pass. */
+    private static Remapper forgeBranchRemapper(Set<String> forgeBranch, Remapper remapper,
+            Map<String, String> relocation, RetromodTransformer transformer, Set<String> ownClassNames) {
+        if (forgeBranch.isEmpty()) return remapper;
+        // The same rule as the class pass: inside the scope every Forge name is kept, and only stand-ins move.
+        try (ForgeBranchGuard.ClassScope branch = ForgeBranchGuard.enterBranch()) {
+            return new SimpleRemapper(modClassRemapping(relocation, transformer, ownClassNames));
+        }
     }
 
     private static Map<String, String> withClassMoves(
@@ -235,6 +251,8 @@ public final class SyntheticEmbedder {
             Relocation relocation = relocate(base, referenced, ownClasses, synthetics, libraries);
             Map<String, String> rename = relocation.names();
             Remapper remapper = new SimpleRemapper(modClassRemapping(rename, transformer, ownClassNames));
+            Set<String> forgeBranch = transformer.forgeBranchClasses();
+            Remapper branchRemapper = forgeBranchRemapper(forgeBranch, remapper, rename, transformer, ownClassNames);
             Remapper syntheticRemapper = memberAware(
                     new SimpleRemapper(syntheticRemapping(rename, transformer)), synthetics, transformer);
 
@@ -245,7 +263,9 @@ public final class SyntheticEmbedder {
             for (Path cf : classFiles) {
                 byte[] in = Files.readAllBytes(cf);
                 byte[] source = adapters == null ? in : adapters.rewrite(in, ownClasses);
-                byte[] out = remap(source, remapper);
+                String relative = modDir.relativize(cf).toString().replace('\\', '/');
+                String className = relative.substring(0, relative.length() - ".class".length());
+                byte[] out = remap(source, forgeBranch.contains(className) ? branchRemapper : remapper);
                 if (!Arrays.equals(in, out)) rewrittenClasses.put(cf, out);
             }
             // The adapters are known once every class is rewritten, since only the ones in use are added.
@@ -262,6 +282,16 @@ public final class SyntheticEmbedder {
                             + modDir.relativize(target));
                 }
                 embeddedOutputs.put(target, generated.getValue());
+            }
+            // A rebuilt class that needs a hook in the game brings a mixin of Retromod's, listed in the mod's toml.
+            Map<String, byte[]> mixins = !EmbeddedMixins.needed(relocation.local()) ? Map.of()
+                    : EmbeddedMixins.entries(base, relocation.local(), rename, tomls(modDir), uniqueKey);
+            for (Map.Entry<String, byte[]> entry : mixins.entrySet()) {
+                Path target = ZipSecurity.safeResolve(modDir, entry.getKey());
+                if (!EmbeddedMixins.isToml(entry.getKey()) && Files.exists(target, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IOException("Retromod's mixin collides with an existing mod file: " + entry.getKey());
+                }
+                embeddedOutputs.put(target, entry.getValue());
             }
             for (Map.Entry<Path, byte[]> output : embeddedOutputs.entrySet()) {
                 Files.createDirectories(output.getKey().getParent());
@@ -318,9 +348,10 @@ public final class SyntheticEmbedder {
                 // The embedded copy takes every class move to its end (syntheticRemapping), so a
                 // name that ends at a stand-in needs that stand-in too. LegacyLootTypes builds
                 // LootItemFunctionType, which 26.1 and newer redirect to Retromod's stand-in.
-                String moved = synthetics.containsKey(dep) || classMoves == null
+                // Any registered synthetic counts, as get answers: the game also holds those an older step registered.
+                String moved = synthetics.get(dep) != null || classMoves == null
                         ? dep : lastMove(classMoves, dep);
-                if (synthetics.containsKey(moved) && referenced.add(moved)) work.add(moved);
+                if (synthetics.get(moved) != null && referenced.add(moved)) work.add(moved);
             }
         }
     }
@@ -427,7 +458,7 @@ public final class SyntheticEmbedder {
                         () -> "jar contains duplicate normalized entry during synthetic embed: " + entryName)) {
                     continue;
                 }
-                // Only classes, mixin configs and the manifest are read now; the rest stream on write.
+                // Only classes, mixin configs, the manifest and the tomls are read now; the rest stream on write.
                 // The aggregate cap stops a many-entry decompression bomb. On overflow, bail: the
                 // outer catch returns 0 and the original jar is untouched, since writes go through
                 // the temp-then-move below.
@@ -474,6 +505,8 @@ public final class SyntheticEmbedder {
             relocation = relocate(base, referenced, ownClasses, synthetics, libraries);
             Map<String, String> rename = relocation.names();
             Remapper remapper = new SimpleRemapper(modClassRemapping(rename, transformer, ownClasses.keySet()));
+            Set<String> forgeBranch = transformer.forgeBranchClasses();
+            Remapper branchRemapper = forgeBranchRemapper(forgeBranch, remapper, rename, transformer, ownClasses.keySet());
             Remapper syntheticRemapper = memberAware(
                     new SimpleRemapper(syntheticRemapping(rename, transformer)), synthetics, transformer);
 
@@ -489,7 +522,8 @@ public final class SyntheticEmbedder {
                 byte[] v = en.getValue();
                 if (en.getKey().endsWith(".class")) {
                     if (adapters != null && !en.getKey().startsWith("META-INF/")) v = adapters.rewrite(v, ownClasses);
-                    v = remap(v, remapper);
+                    String className = en.getKey().substring(0, en.getKey().length() - ".class".length());
+                    v = remap(v, forgeBranch.contains(className) ? branchRemapper : remapper);
                 }
                 out.put(en.getKey(), v);
             }
@@ -517,6 +551,7 @@ public final class SyntheticEmbedder {
                 }
                 out.put(generatedName, remap(synthetics.get(n), syntheticRemapper));
             }
+            EmbeddedMixins.addTo(out, EmbeddedMixins.entries(base, relocation.local(), rename, tomls(entries), uniqueKey));
             JarSignatureSanitizer.sanitizeEntries(out);
 
             // write to a sibling temp + move: rewriting in place with a truncating stream
@@ -557,10 +592,29 @@ public final class SyntheticEmbedder {
         return relocation.local().size();
     }
 
-    /** Whether the embed needs an entry's bytes: classes, mixin configs and the manifest. */
+    /** Whether the embed needs an entry's bytes: classes, mixin configs, the manifest and the tomls. */
     private static boolean keptInMemory(String entryName) throws IOException {
         return entryName.endsWith(".class") || StandInAdapters.mayBeMixinConfig(entryName)
-                || JarSignatureSanitizer.isManifest(entryName);
+                || JarSignatureSanitizer.isManifest(entryName) || EmbeddedMixins.isToml(entryName);
+    }
+
+    /** The tomls among a jar's entries held in memory. */
+    private static Map<String, byte[]> tomls(Map<String, byte[]> entries) {
+        Map<String, byte[]> tomls = new java.util.LinkedHashMap<>();
+        for (String name : EmbeddedMixins.TOMLS) {
+            if (entries.get(name) != null) tomls.put(name, entries.get(name));
+        }
+        return tomls;
+    }
+
+    /** The tomls of an extracted mod. */
+    private static Map<String, byte[]> tomls(Path modDir) throws IOException {
+        Map<String, byte[]> tomls = new java.util.LinkedHashMap<>();
+        for (String name : EmbeddedMixins.TOMLS) {
+            Path toml = ZipSecurity.safeResolve(modDir, name);
+            if (Files.isRegularFile(toml, java.nio.file.LinkOption.NOFOLLOW_LINKS)) tomls.put(name, Files.readAllBytes(toml));
+        }
+        return tomls;
     }
 
     /**
@@ -665,6 +719,7 @@ public final class SyntheticEmbedder {
             }
             outputEntries.put(generatedName, remap(synthetics.get(internalName), syntheticRemapper));
         }
+        EmbeddedMixins.addTo(outputEntries, EmbeddedMixins.entries(base, referenced, rename, tomls(entries), uniqueKey));
         JarSignatureSanitizer.sanitizeEntries(outputEntries);
 
         BoundedMemoryOutput encoded = new BoundedMemoryOutput(maxOutputBytes, jarData.length);

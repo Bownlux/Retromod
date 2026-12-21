@@ -128,6 +128,8 @@ public class RetromodTestModNeoForge {
         }
         // Old block and item color events, which NeoForge 26.1 replaced with tint sources. Client only.
         if (FMLEnvironment.dist.isClient()) ColorHandlersCase.register(modBus);
+        // Old particle, renderer and menu screen events, which NeoForge 26.4 replaced with client registries. Client only.
+        if (FMLEnvironment.dist.isClient()) ClientRegistrationEventsCase.register(modBus);
         // A COMMON and a SERVER config, which FancyModLoader 12.0.8 renamed to LOCAL and SYNCED.
         LegacyConfigCase.register(container, modBus);
         // A two-way payload handler, a chorus fruit teleport listener and a color command argument, all removed after 1.21.1.
@@ -174,6 +176,9 @@ public class RetromodTestModNeoForge {
                 serverResult(() -> LevelHeightCase.run(level)));
         LOG.info("{} #443 shadows of isAboveGround() and float getGravity() apply where the host changed them: {}", PREFIX,
                 serverResult(() -> GrownShadowCase.run(level)));
+        // A lambda, so the case class loads inside serverResult: on 26.4 it names oshi 6's PlatformEnum.
+        LOG.info("{} oshi 6's SystemInfo.getCurrentPlatform() names the platform the server runs on: {}", PREFIX,
+                serverResult(() -> OshiCurrentPlatformCase.run()));
         LOG.info("{} a 1.21.1 CommandBuildContext of the mod's own builds an item argument and keeps only its items: {}",
                 PREFIX, serverResult(() -> CommandContextCase.run(event.getServer())));
         LOG.info("{} Registry.getTags() streams (tag key, named set) pairs to a mod built before 1.21.2 (server started): {}",
@@ -677,6 +682,15 @@ public class RetromodTestModNeoForge {
             LootTableKeysCase::constantsStayKeys);
         // Deeper and Darker: a class that extends ArmorMaterials, which 1.21.2 made an interface.
         n++; passed += check(n, "a class extending 1.21.1's ArmorMaterials builds", ArmorHolderCase::holderClassBuilds);
+        // Falling Leaves: NeoForge's enum command argument, which 26.4 removed.
+        n++; passed += check(n, "EnumArgument parses a Direction by name and rejects an unknown one", LegacyEnumArgumentCase::parsesConstants);
+        n++; passed += check(n, "an EnumArgument command node reaches clients as a word and lists its constants there", LegacyEnumArgumentCase::reachesClientsAsAWord);
+        // NeoForge 26.4.0.34 and later builds: tag views became tag pairs, holder keys and container factories moved.
+        n++; passed += check(n, "Tags.Items.CHESTS and Tags.Blocks.CHESTS are the c:chests item and block tags", NeoForgeBeta34Case::tagViews);
+        n++; passed += check(n, "a holder's getKey() answers its registry key", NeoForgeBeta34Case::holderKey);
+        n++; passed += check(n, "IMenuTypeExtension.create builds a menu type from a container factory lambda", NeoForgeBeta34Case::menuFactory);
+        n++; passed += check(n, "the entity type builder's NeoForge setters answer the same builder", NeoForgeBeta34Case::builderSetters);
+        n++; passed += check(n, "a water bucket's content field reads as water", NeoForgeBeta34Case::bucketContent);
 
         LOG.info("{} SUMMARY: {}/{} passed", PREFIX, passed, n);
     }

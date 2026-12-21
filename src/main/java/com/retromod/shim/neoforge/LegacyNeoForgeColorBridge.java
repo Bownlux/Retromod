@@ -29,10 +29,14 @@ public final class LegacyNeoForgeColorBridge {
     static final String FORGE_ITEM = "net/minecraftforge/client/event/RegisterColorHandlersEvent$Item";
     static final String BLOCK_TINT_SOURCES = EVENTS + "$BlockTintSources";
     static final String ITEM_TINT_SOURCES = EVENTS + "$ItemTintSources";
+    static final String CLIENT_REGISTRIES = "net/minecraft/client/core/registries/ClientRegistries";
+    static final String ITEM_TINT_REGISTRY = "ITEM_TINT_SOURCE_TYPE";
     // Every NeoForge host ships this class, so reading it tells a running NeoForge host from an offline run.
     static final String ANCHOR = "net/neoforged/neoforge/common/NeoForge";
     /** The first NeoForge host without the block color event; mods built for it never name the old classes. */
     public static final String FIRST_HOST = "26.1";
+    // The first NeoForge host that adds item tint types to a client registry instead of posting the item tint event.
+    static final String FIRST_REGISTRY_HOST = "26.4";
 
     static final String BLOCK_EVENT = RebuiltApiClasses.ROOT + "neoforge/client/event/LegacyBlockColorsEvent";
     static final String ITEM_EVENT = RebuiltApiClasses.ROOT + "neoforge/client/event/LegacyItemColorsEvent";
@@ -71,15 +75,26 @@ public final class LegacyNeoForgeColorBridge {
         t.limitClassRedirectToModsBefore(old, FIRST_HOST);
     }
 
-    /** Whether the NeoForge host registers block tint sources and has no old block event; offline or unreadable, NeoForge from 26.1. */
+    /** Whether the NeoForge host registers block tint sources, a place for item tint types and no old block event; offline or unreadable, NeoForge from 26.1. */
     static boolean hostTakesBridge(Function<String, ClassNode> host) {
         // Offline the CLI reads only the vanilla jar, so the target version stands in for the host.
         if (host.apply(ANCHOR) == null) return fromFirstHost();
         // NeoForge 1.21.x still posts the old block event, so its mods keep their names there.
         if (host.apply(NEO_BLOCK) != null) return false;
-        if (host.apply(BLOCK_TINT_SOURCES) != null) return host.apply(ITEM_TINT_SOURCES) != null;
+        // NeoForge 26.4 adds item tint types to a client registry instead of posting the item tint event.
+        if (host.apply(BLOCK_TINT_SOURCES) != null) {
+            if (host.apply(ITEM_TINT_SOURCES) != null) return true;
+            ClassNode registries = host.apply(CLIENT_REGISTRIES);
+            // A dedicated server reads no client class; only a 26.4 or newer one lacks the item tint event.
+            if (registries == null) return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, FIRST_REGISTRY_HOST) >= 0;
+            return hasItemTintRegistry(registries);
+        }
         // A host whose client events cannot be read keeps the version rule, as offline.
         return fromFirstHost();
+    }
+
+    private static boolean hasItemTintRegistry(ClassNode registries) {
+        return registries.fields.stream().anyMatch(field -> field.name.equals(ITEM_TINT_REGISTRY));
     }
 
     private static boolean fromFirstHost() {

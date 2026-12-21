@@ -8,6 +8,7 @@ import com.retromod.core.RedirectKey;
 import com.retromod.core.RetromodTransformer;
 import com.retromod.loaderapi.fabric.v26.FabricApi26Provider;
 import com.retromod.loaderapi.fabric.v26.FabricApi26Rows;
+import com.retromod.loaderapi.fabric.v26.HostSurface;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -54,8 +55,9 @@ class FabricApi26RowsTest {
         FabricApi26Rows.Table table = FabricApi26Rows.bundled();
         assertFalse(table.rowsVersion().isBlank());
         assertEquals(table.rowsVersion(), new FabricApi26Provider().rowsVersion());
+        // Every indexed host is supported, 26.4 included, so a row may start there.
         for (FabricApi26Rows.Row row : table.rows()) {
-            assertTrue(row.appliesTo("26.1") || row.appliesTo("26.3"),
+            assertTrue(HostSurface.INDEXED_LINES.stream().anyMatch(row::appliesTo),
                     "a row that answers no supported host: " + row);
         }
     }

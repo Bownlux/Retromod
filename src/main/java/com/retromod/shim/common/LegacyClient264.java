@@ -26,6 +26,9 @@ final class LegacyClient264 {
         RebuiltApiClasses.registerTree(t, commands);
         t.registerMethodRedirect(listener, "getCommands", "()Lcom/mojang/brigadier/CommandDispatcher;", commands, "getCommands",
                 "(L" + listener + ";)Lcom/mojang/brigadier/CommandDispatcher;", true);
+        // The field the getter read; a mixin's shadow of it reads the same dispatcher through the same getter.
+        t.registerTypedFieldStaticBridge(listener, "commands", "Lcom/mojang/brigadier/CommandDispatcher;", commands, "getCommands",
+                "(L" + listener + ";)Lcom/mojang/brigadier/CommandDispatcher;", null, null);
         // The getter returns the client's suggestion context as its new interface, so the call casts it back.
         t.registerMethodRedirect(listener, "getSuggestionsProvider", "()Lnet/minecraft/client/multiplayer/ClientSuggestionProvider;",
                 listener, "getSuggestionsProvider", "()Lnet/minecraft/commands/suggestions/SuggestionContext;");

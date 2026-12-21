@@ -21,6 +21,9 @@ public class Level implements CollisionGetter {
     public boolean setBlock(BlockPos pos, BlockState state, int flags) { throw new UnsupportedOperationException(); }
     public <T, C> T getCapability(BlockCapability<T, C> capability, BlockPos pos, C context) { throw new UnsupportedOperationException(); }
     public <T, C> T getCapability(BlockCapability<T, C> capability, BlockPos pos, BlockState state, BlockEntity blockEntity, C context) { throw new UnsupportedOperationException(); }
+    // Default methods of LevelAccessor and LevelWriter on the host.
+    public void levelEvent(int type, BlockPos pos, int data) { throw new UnsupportedOperationException(); }
+    public boolean addFreshEntity(Entity entity) { throw new UnsupportedOperationException(); }
     public boolean isRaining() { throw new UnsupportedOperationException(); }
     public net.minecraft.world.level.storage.LevelData getLevelData() { throw new UnsupportedOperationException(); }
     public MinecraftServer getServer() { throw new UnsupportedOperationException(); }
@@ -38,6 +41,8 @@ public class Level implements CollisionGetter {
     // Abstract on the host.
     public Entity getEntity(int id) { throw new UnsupportedOperationException(); }
     public net.minecraft.util.RandomSource getRandom() { throw new UnsupportedOperationException(); }
+    // Abstract on the host.
+    public net.minecraft.world.TickRateManager tickRateManager() { throw new UnsupportedOperationException(); }
     public net.minecraft.world.level.dimension.DimensionType dimensionType() { throw new UnsupportedOperationException(); }
     // The host also has a covariant abstract form returning EnvironmentAttributeSystem; this is the reader bridge.
     public net.minecraft.world.attribute.EnvironmentAttributeReader environmentAttributes() { throw new UnsupportedOperationException(); }

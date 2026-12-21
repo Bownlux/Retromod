@@ -12,4 +12,5 @@ public class DebugScreenEntryList {
     public boolean isCurrentlyEnabled(net.minecraft.resources.ResourceKey<DebugScreenEntry> key) { throw new UnsupportedOperationException(); }
     public boolean toggleStatus(net.minecraft.resources.ResourceKey<DebugScreenEntry> key) { throw new UnsupportedOperationException(); }
     public void setStatus(net.minecraft.resources.ResourceKey<DebugScreenEntry> key, DebugScreenEntryStatus status) { throw new UnsupportedOperationException(); }
+    public DebugScreenEntryStatus getStatus(net.minecraft.resources.ResourceKey<DebugScreenEntry> key) { throw new UnsupportedOperationException(); }
 }

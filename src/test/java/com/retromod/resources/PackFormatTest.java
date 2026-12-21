@@ -39,10 +39,14 @@ class PackFormatTest {
             entry("26.1", 84, 0, 101, 1),
             entry("26.1.1", 84, 0, 101, 1),
             entry("26.1.2", 84, 0, 101, 1),
-            entry("26.2", 88, 0, 107, 1)
+            entry("26.2", 88, 0, 107, 1),
+            // Read from each released client's version.json.
+            entry("26.3", 97, 1, 121, 0),
+            entry("26.4", 104, 0, 129, 0),
+            entry("26.4.1", 104, 0, 129, 0)
         );
 
-        assertEquals(23, expected.size());
+        assertEquals(26, expected.size());
         expected.forEach((version, formats) -> {
             assertEquals(new PackFormat(formats[0], formats[1]),
                 PackFormat.resourceTarget(version), "resource format for " + version);

@@ -13,5 +13,6 @@ public class ExtraCodecs {
     public static class LateBoundIdMapper<I, V> {
         public LateBoundIdMapper() {}
         public LateBoundIdMapper<I, V> put(I id, V value) { throw new UnsupportedOperationException(); }
+        public java.util.Set<V> values() { throw new UnsupportedOperationException(); }
     }
 }

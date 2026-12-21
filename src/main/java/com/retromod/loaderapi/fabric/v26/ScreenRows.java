@@ -5,6 +5,7 @@
 package com.retromod.loaderapi.fabric.v26;
 
 import com.retromod.core.RedirectKey;
+import com.retromod.core.RetromodVersion;
 import com.retromod.core.RetromodTransformer;
 import com.retromod.loaderapi.LoaderApiRegistration;
 import com.retromod.loaderapi.fabric.v26.synth.BoundaryTypeSpec;
@@ -31,6 +32,7 @@ public final class ScreenRows {
     private static final String TOOLTIP_V1 = API + "client/item/v1/ItemTooltipCallback";
 
     static final String HUD_CALLBACK = API + "client/rendering/v1/HudRenderCallback";
+    static final String HUD_ELEMENT = API + "client/rendering/v1/hud/HudElement";
     static final String SHARED_HUD_CALLBACK = SHARED + "LegacyHudRenderCallback";
     static final String IDENTIFIED_LAYER = API + "client/rendering/v1/IdentifiedLayer";
     static final String SHARED_IDENTIFIED_LAYER = SHARED + "LegacyIdentifiedLayer";
@@ -54,26 +56,83 @@ public final class ScreenRows {
                     SHARED + "LegacyGatherDebugTextRight", "onGatherRightDebugText", "(Ljava/util/List;)V",
                     "gatherLegacyRightDebugText", "(Ljava/util/List;)V", BRIDGES + "GatherDebugTextRightBridge"));
 
-    /** Old callbacks the host still serves through its own interface, renamed or with another shape. */
-    public static final List<HostSamSpec> HOST_TYPES = List.of(
-            new HostSamSpec(List.of(API + "client/screen/v1/ScreenEvents$AfterRender"),
-                    API + "client/screen/v1/ScreenEvents$AfterExtract", "afterRender", SCREEN_EVENT_DESC,
-                    "afterExtract", SCREEN_EVENT_DESC, SamBridgeSpec.passThrough(SCREEN_EVENT_DESC),
-                    BRIDGES + "ScreenAfterRenderBridge", null),
-            new HostSamSpec(List.of(API + "client/screen/v1/ScreenEvents$BeforeRender"),
-                    API + "client/screen/v1/ScreenEvents$BeforeExtract", "beforeRender", SCREEN_EVENT_DESC,
-                    "beforeExtract", SCREEN_EVENT_DESC, SamBridgeSpec.passThrough(SCREEN_EVENT_DESC),
-                    BRIDGES + "ScreenBeforeRenderBridge", null),
-            // The 1.16.5 to 1.20.4 shape had no tooltip context; v0 named the same callback.
-            new HostSamSpec(List.of(TOOLTIP_V1, API + "event/client/ItemTooltipCallback"), TOOLTIP_V1,
-                    "getTooltip", "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/TooltipFlag;"
-                            + "Ljava/util/List;)V",
-                    "getTooltip", "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/Item$TooltipContext;"
-                            + "Lnet/minecraft/world/item/TooltipFlag;Ljava/util/List;)V",
-                    List.of(new SamBridgeSpec.HostArg(0), new SamBridgeSpec.HostArg(2), new SamBridgeSpec.HostArg(3)),
-                    BRIDGES + "ItemTooltipCallbackBridge",
-                    new HostSamSpec.Target(SCREEN + "LegacyTooltips", "getTooltip",
-                            "(" + OBJECT + OBJECT + OBJECT + "Ljava/util/List;)V")));
+    /** The 26.4 extract events, which take the screen and graphics and leave the cursor and time on the graphics. */
+    private static final String SCREEN_EVENT_DESC_264 = "(Lnet/minecraft/client/gui/screens/Screen;" + GRAPHICS + ")V";
+    static final String SCREEN_INPUT = SCREEN + "LegacyScreenInput";
+    static final String FIRST_EXTRACT_WITHOUT_CURSOR = "26.4";
+
+    /** The 1.16.5 to 1.20.4 tooltip shape had no tooltip context; v0 named the same callback. */
+    private static final HostSamSpec OLD_TOOLTIP = new HostSamSpec(
+            List.of(TOOLTIP_V1, API + "event/client/ItemTooltipCallback"), TOOLTIP_V1,
+            "getTooltip", "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/TooltipFlag;"
+                    + "Ljava/util/List;)V",
+            "getTooltip", "(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/Item$TooltipContext;"
+                    + "Lnet/minecraft/world/item/TooltipFlag;Ljava/util/List;)V",
+            List.of(new SamBridgeSpec.HostArg(0), new SamBridgeSpec.HostArg(2), new SamBridgeSpec.HostArg(3)),
+            BRIDGES + "ItemTooltipCallbackBridge",
+            new HostSamSpec.Target(SCREEN + "LegacyTooltips", "getTooltip",
+                    "(" + OBJECT + OBJECT + OBJECT + "Ljava/util/List;)V"));
+
+    /** Old callbacks the host still serves through its own interface on {@code host}, renamed or with another shape. */
+    public static List<HostSamSpec> hostTypes(String host) {
+        List<HostSamSpec> specs = new java.util.ArrayList<>(List.of(
+                screenEvent(host, "AfterRender", "afterRender", "AfterExtract", "afterExtract"),
+                screenEvent(host, "BeforeRender", "beforeRender", "BeforeExtract", "beforeExtract"), OLD_TOOLTIP));
+        // Up to 26.3 the Minecraft side renames the 1.21.6 HUD element's render method; 26.4 also reshaped it.
+        if (RetromodVersion.compareMcVersions(host, FIRST_EXTRACT_WITHOUT_CURSOR) >= 0) {
+            specs.add(HUD_ELEMENT_264);
+            // The background and foreground events came with 26.1 and 26.3, so only mods built for 26.x name them.
+            specs.add(newerScreenEvent("AfterBackground", "afterBackground"));
+            specs.add(newerScreenEvent("AfterForeground", "afterForeground"));
+        }
+        return specs;
+    }
+
+    /** The 1.21.6 {@code HudElement.render(graphics, deltaTracker)}, named {@code extractRenderState} from 26.1, on 26.4. */
+    private static final HostSamSpec HUD_ELEMENT_264 = new HostSamSpec(List.of(HUD_ELEMENT), HUD_ELEMENT, "render",
+            "(" + GRAPHICS + DELTA_TRACKER + ")V", "extractRenderState", "(" + GRAPHICS + ")V",
+            // 26.4 split the draw into update(deltaTracker) and extractRenderState(graphics); the graphics carry the tracker.
+            List.of(new SamBridgeSpec.HostArg(0), new SamBridgeSpec.ConvertedArg(0, SCREEN_INPUT, "guiDeltaTracker",
+                    "(" + OBJECT + ")" + OBJECT, false)),
+            BRIDGES + "HudElementBridge",
+            new HostSamSpec.Target(SCREEN_INPUT, "renderHudElement", "(" + OBJECT + OBJECT + OBJECT + ")V"))
+            .withAliases("extractRenderState");
+
+    /** An old screen render callback served by the host's extract event. */
+    private static HostSamSpec screenEvent(String host, String oldType, String oldSam, String hostType, String hostSam) {
+        String bridge = BRIDGES + "Screen" + oldType + "Bridge";
+        List<String> oldNames = List.of(API + "client/screen/v1/ScreenEvents$" + oldType);
+        String hostName = API + "client/screen/v1/ScreenEvents$" + hostType;
+        // Up to 26.3 the extract event takes the old arguments.
+        if (RetromodVersion.compareMcVersions(host, FIRST_EXTRACT_WITHOUT_CURSOR) < 0) {
+            return new HostSamSpec(oldNames, hostName, oldSam, SCREEN_EVENT_DESC, hostSam, SCREEN_EVENT_DESC,
+                    SamBridgeSpec.passThrough(SCREEN_EVENT_DESC), bridge, null);
+        }
+        // 26.4 dropped the cursor and frame time, which the bridge reads from the graphics.
+        // Mods built for 26.1 to 26.3 implement and call the same shape under the extract name.
+        return new HostSamSpec(oldNames, hostName, oldSam, SCREEN_EVENT_DESC, hostSam, SCREEN_EVENT_DESC_264,
+                argsFromGraphics(), bridge, new HostSamSpec.Target(SCREEN_INPUT, oldSam,
+                        "(" + OBJECT + OBJECT + OBJECT + "IIF)V")).withAliases(hostSam);
+    }
+
+    /** A 26.x screen event that 26.4 left without the cursor and frame time, for mods built for 26.1 to 26.3. */
+    private static HostSamSpec newerScreenEvent(String type, String sam) {
+        String name = API + "client/screen/v1/ScreenEvents$" + type;
+        return new HostSamSpec(List.of(name), name, sam, SCREEN_EVENT_DESC, sam, SCREEN_EVENT_DESC_264,
+                argsFromGraphics(), BRIDGES + "Screen" + type + "264Bridge",
+                new HostSamSpec.Target(SCREEN_INPUT, sam, "(" + OBJECT + OBJECT + OBJECT + "IIF)V"));
+    }
+
+    /** The screen and graphics as the host passes them, then the cursor and frame time read from the graphics. */
+    private static List<SamBridgeSpec.Arg> argsFromGraphics() {
+        return List.of(new SamBridgeSpec.HostArg(0), new SamBridgeSpec.HostArg(1),
+                fromGraphics("guiMouseX", "I"), fromGraphics("guiMouseY", "I"), fromGraphics("guiPartialTick", "F"));
+    }
+
+    /** An old argument read from the host's graphics, host argument 1, by a {@code LegacyScreenInput} getter. */
+    private static SamBridgeSpec.Arg fromGraphics(String getter, String type) {
+        return new SamBridgeSpec.ConvertedArg(1, SCREEN_INPUT, getter, "(" + OBJECT + ")" + type, false);
+    }
 
     /** The two shapes of {@code onHudRender} that still draw: the 1.21 one and the 1.20 one. */
     private static final List<String[]> HUD_SHAPES = List.of(
@@ -82,7 +141,7 @@ public final class ScreenRows {
 
     /** Compiled helpers that redirected calls land on. */
     public static final List<String> HELPERS = List.of(SCREEN + "LegacyTooltips", SCREEN + "LegacyHudLayers",
-            SCREEN + "LegacyDebugText");
+            SCREEN + "LegacyDebugText", SCREEN_INPUT);
 
     static final String SHARED_LAYERED_DRAWER = SHARED + "LegacyLayeredDrawerWrapper";
 
@@ -101,14 +160,14 @@ public final class ScreenRows {
     private ScreenRows() {}
 
     /** Registers the shared types, host callback bridges and helper owners; the call rows come from the rename table. */
-    public static void register(LoaderApiRegistration registration) {
+    public static void register(LoaderApiRegistration registration, String host) {
         // The layer type is Minecraft's, so its spec stands back if the Minecraft side redirects it.
         for (BoundaryTypeSpec spec : SHARED_TYPES) {
             if (!spec.register(registration)) {
                 LOGGER.debug("{} stays with Retromod's Minecraft side, which redirects it", spec.oldName());
             }
         }
-        for (HostSamSpec spec : HOST_TYPES) spec.register(registration);
+        for (HostSamSpec spec : hostTypes(host)) spec.register(registration);
         registerHudCallback(registration);
         registerIdentifiedLayer(registration);
         // A helper is a class, so an interface-static call sent to it must lose its interface flag.

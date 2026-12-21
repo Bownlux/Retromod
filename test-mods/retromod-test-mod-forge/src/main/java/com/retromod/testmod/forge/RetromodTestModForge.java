@@ -180,6 +180,9 @@ public class RetromodTestModForge {
         }
         // ModLoader.get() posts and warnings, checked once a server runs. Forge only, as NeoForge has its own ModLoader.
         if (!LegacyEventBaseCase.onNeoForge()) ModLoaderCases.register();
+        // The static context getters, the username cache, a deferred sound type and an enum argument, which Forge 26.4
+        // removed or reshaped. Forge only.
+        if (!LegacyEventBaseCase.onNeoForge()) ActiveModContextCase.register();
         // Lambda and @SubscribeEvent listeners that cancel a Forge event, which Forge 26.2 cancels by return value.
         // Forge only: NeoForge keeps its own cancel calls.
         if (!LegacyEventBaseCase.onNeoForge()) {

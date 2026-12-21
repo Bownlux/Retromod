@@ -278,6 +278,56 @@ public class Corpus26xDescriptorAdaptationTest {
     }
 
     @Test
+    @DisplayName("A 26.x mod's Codec listener keeps the live superclass, as the game registers this step for it too")
+    void newerModsKeepTheLiveReloadListener() {
+        String listener = "net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener";
+        String codecCtor = "(Lcom/mojang/serialization/Codec;Lnet/minecraft/resources/FileToIdConverter;)V";
+        try {
+            // Jade 26.3's ThemeHelper, translated on 26.4, where every step up to the host is registered.
+            transformer.setModSourceVersion("26.3");
+            ClassNode kept = read(transformer.transformClass(listenerSubclass(listener, codecCtor), "test/ThemeHelper"));
+            assertEquals(listener, kept.superName, "a 26.x mod extends the live listener");
+            assertTrue(callsSuper(kept, listener, codecCtor), "its super(codec, converter) call stays on the live class");
+
+            transformer.setModSourceVersion("1.21.1");
+            ClassNode rebased = read(transformer.transformClass(listenerSubclass(listener,
+                    "(Lcom/google/gson/Gson;Ljava/lang/String;)V"), "test/OldThemeLoader"));
+            assertEquals("com/retromod/polyfill/minecraft/RetroSimpleJsonReloadListener", rebased.superName,
+                    "a 1.21.x mod still moves onto the Gson stand-in");
+        } finally {
+            transformer.setModSourceVersion(null);
+        }
+    }
+
+    // A listener subclass whose constructor calls super with nulls for the given descriptor's arguments.
+    private static byte[] listenerSubclass(String listener, String superCtor) {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(V17, ACC_PUBLIC, "test/ThemeHelper", null, listener, null);
+        MethodVisitor mv = cw.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(ALOAD, 0);
+        for (int i = 0; i < org.objectweb.asm.Type.getArgumentTypes(superCtor).length; i++) mv.visitInsn(ACONST_NULL);
+        mv.visitMethodInsn(INVOKESPECIAL, listener, "<init>", superCtor, false);
+        mv.visitInsn(RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static ClassNode read(byte[] bytes) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        return node;
+    }
+
+    private static boolean callsSuper(ClassNode node, String owner, String desc) {
+        return node.methods.stream().flatMap(m -> java.util.Arrays.stream(m.instructions.toArray()))
+                .anyMatch(i -> i instanceof MethodInsnNode mi && mi.getOpcode() == INVOKESPECIAL
+                        && mi.name.equals("<init>") && mi.owner.equals(owner) && mi.desc.equals(desc));
+    }
+
+    @Test
     @DisplayName("RetroReloadScan is fail-safe (no Minecraft -> empty map, never throws)")
     void retroReloadScanFailSafe() {
         Object result = com.retromod.polyfill.minecraft.RetroReloadScan.scan(null, "any_dir", null);

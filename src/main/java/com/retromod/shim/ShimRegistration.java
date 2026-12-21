@@ -19,7 +19,8 @@ public final class ShimRegistration {
 
     /** Registers the shim's redirects, or warns and returns false when it fails. */
     public static boolean register(VersionShim shim, RetromodTransformer transformer) {
-        try {
+        // What a version shim registers is kept for mods its step still reaches, as the CLI's chain keeps it.
+        try (var step = transformer.registeringStep(shim)) {
             shim.registerRedirects(transformer);
             return true;
         } catch (RuntimeException | LinkageError e) {

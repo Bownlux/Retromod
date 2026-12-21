@@ -8,4 +8,8 @@ public interface MaterialRule {
     RuleEvaluator compile(MaterialRuleContext context);
     @SuppressWarnings("rawtypes")
     MapCodec codec();
+    record HolderHolder(net.minecraft.core.Holder<MaterialRule> holder) implements MaterialRule {
+        public RuleEvaluator compile(MaterialRuleContext context) { throw new UnsupportedOperationException(); }
+        @SuppressWarnings("rawtypes") public MapCodec codec() { throw new UnsupportedOperationException(); }
+    }
 }

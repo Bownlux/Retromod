@@ -10,19 +10,43 @@ import net.minecraft.world.item.component.FireworkExplosion;
 import net.minecraft.world.level.block.ColorCollection;
 import net.minecraft.world.level.material.MapColor;
 
-/** 26.3's DyeColor color getters on 26.4, which keeps each color in a table keyed by dye. */
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** 26.3's DyeColor color getters and fields on 26.4, which keeps each color in a table keyed by dye. */
 public final class LegacyDyeColors {
 
     private static volatile ColorCollection<Integer> textColors;
+    // Colors a mod wrote into the old fields, which old reads answer with. 26.4's own tables are records and stay vanilla.
+    private static final Map<DyeColor, Integer> WRITTEN_DIFFUSE = new ConcurrentHashMap<>();
+    private static final Map<DyeColor, Integer> WRITTEN_FIREWORK = new ConcurrentHashMap<>();
+    private static final Map<DyeColor, Integer> WRITTEN_TEXT = new ConcurrentHashMap<>();
 
     private LegacyDyeColors() {}
 
     public static int textureDiffuseColor(DyeColor color) {
-        return CommonColors.TEXTURE_TINT_COLORS.pick(color);
+        Integer written = WRITTEN_DIFFUSE.get(color);
+        return written != null ? written : CommonColors.TEXTURE_TINT_COLORS.pick(color);
     }
 
     public static int fireworkColor(DyeColor color) {
-        return FireworkExplosion.defaultFireworkTint(color);
+        Integer written = WRITTEN_FIREWORK.get(color);
+        return written != null ? written : FireworkExplosion.defaultFireworkTint(color);
+    }
+
+    /** A write of the old {@code textureDiffuseColor} field. */
+    public static void setTextureDiffuseColor(DyeColor color, int value) {
+        WRITTEN_DIFFUSE.put(color, value);
+    }
+
+    /** A write of the old {@code fireworkColor} field. */
+    public static void setFireworkColor(DyeColor color, int value) {
+        WRITTEN_FIREWORK.put(color, value);
+    }
+
+    /** A write of the old {@code textColor} field. */
+    public static void setTextColor(DyeColor color, int value) {
+        WRITTEN_TEXT.put(color, value);
     }
 
     public static MapColor mapColor(DyeColor color) {
@@ -33,16 +57,18 @@ public final class LegacyDyeColors {
         return MapColor.DYE_TO_TERRACOTTA_COLOR.pick(color);
     }
 
+    // 26.3 built this lookup once from vanilla's colors, so a written firework color never changed it.
     public static DyeColor byFireworkColor(int fireworkColor) {
         for (DyeColor color : DyeColor.values()) {
-            if (fireworkColor(color) == fireworkColor) return color;
+            if (FireworkExplosion.defaultFireworkTint(color) == fireworkColor) return color;
         }
         return null;
     }
 
     /** The sign text color; 26.4 keeps that table only in the client's sign renderer. */
     public static int textColor(DyeColor color) {
-        return textColors().pick(color);
+        Integer written = WRITTEN_TEXT.get(color);
+        return written != null ? written : textColors().pick(color);
     }
 
     // A dedicated server has no sign renderer; the texture tint is the nearest color it still knows.
