@@ -1,0 +1,13 @@
+name: "Terralith: Extra Recipes"
+badge: diamond
+mod_version: "1.1 - mc 26.2"
+host_mc: "26.4.1"
+loader: "fabric"
+retromod: "1.4.0-snapshot.8+26.4.1-fabric"
+links:
+  modrinth: "https://modrinth.com/datapack/terralith-extra-recipes"
+summary: "Works as expected"
+reporter: "enderevoker"
+date: "2026-12-24"
+issue: 476
+
