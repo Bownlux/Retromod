@@ -50,5 +50,8 @@ public final class LegacyPotionBrewingApi {
             t.registerMethodRedirect(level, "potionBrewing", oldGetter,
                     REBUILT, "of", "(Lnet/minecraft/world/level/Level;)L" + REBUILT + ";", true);
         }
+        // A mod's own level or server, such as Iceberg's, keeps answering a call through the game type.
+        t.routeOwnOverrides(REBUILT, "of", "(Lnet/minecraft/server/MinecraftServer;)L" + REBUILT + ";");
+        t.routeOwnOverrides(REBUILT, "of", "(Lnet/minecraft/world/level/Level;)L" + REBUILT + ";");
     }
 }

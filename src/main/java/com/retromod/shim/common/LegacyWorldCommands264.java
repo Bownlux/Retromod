@@ -109,6 +109,8 @@ public final class LegacyWorldCommands264 {
             t.registerMethodRedirect(owner, "gatherChunkSourceStats", "()" + STRING, WORLD, "gatherChunkSourceStats",
                     "(Ljava/lang/Object;)" + STRING, true);
         }
+        // Also through a Level reference, as Iceberg calls it on its own level.
+        t.routeOwnOverrides(WORLD, "gatherChunkSourceStats", "(Ljava/lang/Object;)" + STRING);
         String manager = MC + "world/level/entity/TransientEntitySectionManager";
         t.registerMethodRedirect(manager, "gatherStats", "()" + STRING, WORLD, "gatherStats", "(L" + manager + ";)" + STRING, true);
         // 26.4 reads biomes per block, so every attribute is full resolution and the old tuning flag has nothing to set.
@@ -133,6 +135,8 @@ public final class LegacyWorldCommands264 {
         String debugArgs = "Ljava/util/List;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/biome/Climate$Sampler;)V";
         t.registerInheritedMethodRedirect(source, "addDebugInfo", "(" + debugArgs, WORLD, "addDebugInfo", "(L" + source + ";" + debugArgs);
         t.registerMethodRedirect(source, "addDebugInfo", "(" + debugArgs, WORLD, "addDebugInfo", "(L" + source + ";" + debugArgs, true);
+        // A call through BiomeSource on a mod's source, as lithostitched's delegating source makes, reaches that source's lines.
+        t.routeOwnOverrides(WORLD, "addDebugInfo", "(L" + source + ";" + debugArgs);
         // A mixin handler on the new addDebugInfo appends its 26.3 lines to this list instead (MixinSuppliedArguments).
         RebuiltApiClasses.registerTree(t, DEBUG_LINES);
         String chunk = "L" + NOISE_CHUNK + ";";

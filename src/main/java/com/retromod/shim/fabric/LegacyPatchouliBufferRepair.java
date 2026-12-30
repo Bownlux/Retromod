@@ -32,8 +32,17 @@ public final class LegacyPatchouliBufferRepair {
     private static final String CLIENT_INITIALIZER =
             "vazkii/patchouli/fabric/client/FabricClientInitializer";
     private static final String MIXIN_DESC = "Lorg/spongepowered/asm/mixin/Mixin;";
+    // initBuffers(source) returns a copy of the source it reads through the accessor this repair disables: by its
+    // intermediary name before 26.1, by its Mojang name, and by the 26.2 stand-in's name once the class move ran.
+    private static final List<String> BUFFER_SOURCE_COPIES = List.of(copyOf("net/minecraft/class_4597$class_4598"),
+            copyOf("net/minecraft/client/renderer/MultiBufferSource$BufferSource"),
+            copyOf(com.retromod.shim.common.RenderBufferSynthetics.BS));
 
     private LegacyPatchouliBufferRepair() {}
+
+    private static String copyOf(String source) {
+        return "(L" + source + ";)L" + source + ";";
+    }
 
     public static byte[] apply(byte[] classBytes, String className) {
         if (RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "1.21.6") < 0) {
@@ -167,18 +176,18 @@ public final class LegacyPatchouliBufferRepair {
 
     private static boolean bypassGhostBufferCopy(ClassNode classNode) {
         for (var method : classNode.methods) {
-            if (!"initBuffers".equals(method.name)
-                    || !"(Lnet/minecraft/class_4597$class_4598;)"
-                            .concat("Lnet/minecraft/class_4597$class_4598;").equals(method.desc)) {
+            if (!"initBuffers".equals(method.name) || !BUFFER_SOURCE_COPIES.contains(method.desc)) {
                 continue;
             }
+            // The source is the only argument; 26.1's Patchouli declares the method on the handler instance.
+            int source = (method.access & Opcodes.ACC_STATIC) != 0 ? 0 : 1;
             method.instructions = new InsnList();
-            method.instructions.add(new VarInsnNode(Opcodes.ALOAD, 0));
+            method.instructions.add(new VarInsnNode(Opcodes.ALOAD, source));
             method.instructions.add(new InsnNode(Opcodes.ARETURN));
             method.tryCatchBlocks.clear();
             if (method.localVariables != null) method.localVariables.clear();
             method.maxStack = 1;
-            method.maxLocals = 1;
+            method.maxLocals = source + 1;
             return true;
         }
         return false;

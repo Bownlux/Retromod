@@ -370,6 +370,12 @@ class LinkGaps264RuntimeTest {
             Object broken = host.newInstance("mod.Skin", new IOException("bad header"));
             CompletionException failed = assertThrows(CompletionException.class, () -> host.reloaded(manager, broken, now));
             assertTrue(failed.getCause() instanceof UncheckedIOException, "any other read error fails the reload, as before");
+
+            // 26.1's form also took the texture's id, which only named it in a warning; it loads the same.
+            Object id = host.newInstance("net.minecraft.resources.Identifier", "mod:skin");
+            assertEquals("skin", host.reloadedWithId(manager, id, host.newInstance("mod.Skin", (Object) null), now));
+            assertEquals("missing", host.reloadedWithId(manager, id, host.newInstance("mod.Skin", new FileNotFoundException("gone.png")), now));
+            assertThrows(CompletionException.class, () -> host.reloadedWithId(manager, id, broken, now));
         }
     }
 
@@ -504,6 +510,16 @@ class LinkGaps264RuntimeTest {
             Class<?> reloadable = type(REBUILT_TEXTURE.replace('/', '.') + "LegacyReloadableTexture");
             Object pending = type(PENDING).getMethod("scheduleLoad", type("net.minecraft.server.packs.resources.ResourceManager"),
                     reloadable, java.util.concurrent.Executor.class).invoke(null, manager, texture, executor);
+            Object contents = ((java.util.concurrent.CompletableFuture<?>) pending.getClass().getMethod("newContents").invoke(pending)).join();
+            return contents.getClass().getMethod("name").invoke(contents);
+        }
+
+        /** The same through 26.1's {@code scheduleLoad(manager, id, texture, executor)}. */
+        Object reloadedWithId(Object manager, Object id, Object texture, java.util.concurrent.Executor executor) throws Exception {
+            Class<?> reloadable = type(REBUILT_TEXTURE.replace('/', '.') + "LegacyReloadableTexture");
+            Object pending = type(PENDING).getMethod("scheduleLoad", type("net.minecraft.server.packs.resources.ResourceManager"),
+                    type("net.minecraft.resources.Identifier"), reloadable, java.util.concurrent.Executor.class)
+                    .invoke(null, manager, id, texture, executor);
             Object contents = ((java.util.concurrent.CompletableFuture<?>) pending.getClass().getMethod("newContents").invoke(pending)).join();
             return contents.getClass().getMethod("name").invoke(contents);
         }

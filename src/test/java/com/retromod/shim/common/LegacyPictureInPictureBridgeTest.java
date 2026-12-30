@@ -54,6 +54,9 @@ class LegacyPictureInPictureBridgeTest {
                 "net/minecraft/client/renderer/state/gui/pip/PictureInPictureRenderState.java", """
                         package net.minecraft.client.renderer.state.gui.pip;
                         public interface PictureInPictureRenderState {}""",
+                "net/minecraft/client/renderer/state/gui/GuiRenderState.java", """
+                        package net.minecraft.client.renderer.state.gui;
+                        public class GuiRenderState {}""",
                 "net/minecraft/client/renderer/SubmitNodeCollector.java", """
                         package net.minecraft.client.renderer;
                         public interface SubmitNodeCollector { void submitItem(String item); }""",
@@ -108,8 +111,10 @@ class LegacyPictureInPictureBridgeTest {
                 public abstract class PictureInPictureRenderer<T extends PictureInPictureRenderState> {
                     protected final MultiBufferSource.BufferSource bufferSource;
                     public final SubmitNodeStorage drawn = new SubmitNodeStorage();
+                    public Object preparedWith;
                     protected PictureInPictureRenderer(MultiBufferSource.BufferSource bufferSource) { this.bufferSource = bufferSource; }
                     public void prepare(T state) { renderToTexture(state, new PoseStack()); }
+                    public void prepare(T state, net.minecraft.client.renderer.state.gui.GuiRenderState gui, int scale) { prepare(state); }
                     public abstract Class<T> getRenderStateClass();
                     protected abstract void renderToTexture(T state, PoseStack poseStack);
                 }""");
@@ -131,6 +136,12 @@ class LegacyPictureInPictureBridgeTest {
                         FeatureRenderDispatcher dispatcher = new FeatureRenderDispatcher(storage, null, bufferSource, null,
                                 new RenderBuffers().outlineBufferSource(), null, null, null);
                         dispatcher.renderAllFeatures();
+                    }
+                    /** The dispatcher 26.1's three-argument prepare drew with. */
+                    public static Object preparedWith(String item) {
+                        FloatingItemRenderer renderer = new FloatingItemRenderer(null);
+                        renderer.prepare(new ItemState(item), new net.minecraft.client.renderer.state.gui.GuiRenderState(), 2);
+                        return renderer.preparedWith;
                     }
                     /** What the host drew for one carried item. */
                     public static java.util.List<String> draw(String item) {
@@ -228,10 +239,23 @@ class LegacyPictureInPictureBridgeTest {
                 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
                 public abstract class PictureInPictureRenderer<T extends PictureInPictureRenderState> {
                     public final SubmitNodeStorage drawn = new SubmitNodeStorage();
+                    public Object preparedWith;
                     public PictureInPictureRenderer() {}
                     public void prepare(T state) { renderToTexture(state, new PoseStack(), drawn); }
+                    public void prepare(T state, net.minecraft.client.renderer.state.gui.GuiRenderState gui,
+                            net.minecraft.client.renderer.feature.FeatureRenderDispatcher dispatcher, int scale) {
+                        preparedWith = dispatcher;
+                        prepare(state);
+                    }
                     public abstract Class<T> getRenderStateClass();
                     protected abstract void renderToTexture(T state, PoseStack poseStack, SubmitNodeCollector collector);
+                }""");
+        host.put("net/minecraft/client/Minecraft.java", """
+                package net.minecraft.client;
+                public class Minecraft {
+                    private static final Minecraft INSTANCE = new Minecraft();
+                    public final net.minecraft.client.renderer.GameRenderer gameRenderer = new net.minecraft.client.renderer.GameRenderer();
+                    public static Minecraft getInstance() { return INSTANCE; }
                 }""");
         host262 = compile(dir.resolve("host"), host);
 
@@ -267,6 +291,17 @@ class LegacyPictureInPictureBridgeTest {
         Run bridged = new Run(host262, transform("26.2", LegacyPictureInPictureBridgeTest::registerBuffers, mod));
         assertEquals(List.of("stone"), bridged.call(RENDERER, "draw", "stone"),
                 "the item lands in the storage the host renders, once, with no dispatcher of its own");
+    }
+
+    @Test
+    @DisplayName("26.1's three-argument prepare draws with the game renderer's dispatcher, which the host's own GUI pass hands in")
+    void oldPrepareUsesTheGameDispatcher() throws Throwable {
+        Run bridged = new Run(host262, transform("26.2", LegacyPictureInPictureBridgeTest::registerBuffers, mod));
+        Object minecraft = bridged.loadClass("net.minecraft.client.Minecraft").getMethod("getInstance").invoke(null);
+        Object gameRenderer = minecraft.getClass().getField("gameRenderer").get(minecraft);
+        Object dispatcher = gameRenderer.getClass().getMethod("featureRenderDispatcher").invoke(gameRenderer);
+
+        assertSame(dispatcher, bridged.call(RENDERER, "preparedWith", "stone"));
     }
 
     @Test

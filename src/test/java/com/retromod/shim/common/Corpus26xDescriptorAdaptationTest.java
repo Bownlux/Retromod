@@ -299,6 +299,29 @@ public class Corpus26xDescriptorAdaptationTest {
         }
     }
 
+    @Test
+    @DisplayName("A listener that calls the live Codec constructor keeps the live superclass, whatever version its mod declares")
+    void codecListenerOfAnOlderDeclaredModKeepsTheLiveBase() {
+        String listener = "net/minecraft/server/packs/resources/SimpleJsonResourceReloadListener";
+        String codecCtor = "(Lcom/mojang/serialization/Codec;Lnet/minecraft/resources/FileToIdConverter;)V";
+        try {
+            // ResourcefulLib 4.0.2 is a 26.1 build that declares minecraft >=1.21.11.
+            transformer.setModSourceVersion("1.21.11");
+            ClassNode kept = read(transformer.transformClass(listenerSubclass(listener, codecCtor), "test/HighlightHandler"));
+            assertEquals(listener, kept.superName, "a class written against the Codec listener keeps it");
+            assertTrue(callsSuper(kept, listener, codecCtor), "its super(codec, converter) call stays on the live class");
+
+            ClassNode rebased = read(transformer.transformClass(listenerSubclass(listener,
+                    "(Lcom/google/gson/Gson;Ljava/lang/String;)V"), "test/OldThemeLoader"));
+            assertEquals("com/retromod/polyfill/minecraft/RetroSimpleJsonReloadListener", rebased.superName,
+                    "the same mod's Gson listener still moves onto the stand-in");
+            assertTrue(callsSuper(rebased, "com/retromod/polyfill/minecraft/RetroSimpleJsonReloadListener",
+                    "(Lcom/google/gson/Gson;Ljava/lang/String;)V"), "and its super(gson, dir) call follows it");
+        } finally {
+            transformer.setModSourceVersion(null);
+        }
+    }
+
     // A listener subclass whose constructor calls super with nulls for the given descriptor's arguments.
     private static byte[] listenerSubclass(String listener, String superCtor) {
         ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);

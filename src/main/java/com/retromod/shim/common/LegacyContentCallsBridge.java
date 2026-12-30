@@ -81,14 +81,14 @@ public final class LegacyContentCallsBridge {
             t.registerConstructorRedirect(PARTICLE, oldParticle, PARTICLES, "itemParticle",
                     "(Lnet/minecraft/core/particles/ParticleType;Lnet/minecraft/world/item/ItemStack;)L" + PARTICLE + ";");
         }
-        // 26.3 reads a sign's text by slot.
+        // 26.3 reads a sign's text by slot. A mod's sign entity can override the old getters, which its calls still reach.
         ClassNode sign = host.apply(SIGN);
         if (lacks(sign, "getFrontText", "()" + SIGN_TEXT, "26.3")) {
             RebuiltApiClasses.registerTree(t, SIGNS);
             String self = "(L" + SIGN + ";";
-            t.registerMethodRedirect(SIGN, "getFrontText", "()" + SIGN_TEXT, SIGNS, "getFrontText", self + ")" + SIGN_TEXT, true);
-            t.registerMethodRedirect(SIGN, "getBackText", "()" + SIGN_TEXT, SIGNS, "getBackText", self + ")" + SIGN_TEXT, true);
-            t.registerMethodRedirect(SIGN, "getText", "(Z)" + SIGN_TEXT, SIGNS, "getText", self + "Z)" + SIGN_TEXT, true);
+            t.registerOverridableMethodRedirect(SIGN, "getFrontText", "()" + SIGN_TEXT, SIGNS, "getFrontText", self + ")" + SIGN_TEXT);
+            t.registerOverridableMethodRedirect(SIGN, "getBackText", "()" + SIGN_TEXT, SIGNS, "getBackText", self + ")" + SIGN_TEXT);
+            t.registerOverridableMethodRedirect(SIGN, "getText", "(Z)" + SIGN_TEXT, SIGNS, "getText", self + "Z)" + SIGN_TEXT);
         }
     }
 

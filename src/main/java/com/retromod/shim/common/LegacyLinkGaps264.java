@@ -41,9 +41,14 @@ final class LegacyLinkGaps264 {
         // A call compiled against 26.3 names the old classes until the class moves rewrite them, so both spellings register.
         String[][] spellings = {{TEXTURE + "ReloadableTexture", TEXTURE + "TextureManager$PendingReload"},
                 {REBUILT_TEXTURE + "LegacyReloadableTexture", PENDING}};
+        // 26.1's form also took the id a missing file's warning named, as rrls calls it.
+        String id = "Lnet/minecraft/resources/Identifier;";
+        String withIdDesc = "(" + resources + id + "L" + REBUILT_TEXTURE + "LegacyReloadableTexture;" + executor + ")L" + PENDING + ";";
         for (String[] names : spellings) {
             t.registerMethodRedirect(TEXTURE + "TextureManager", "scheduleLoad",
                     "(" + resources + "L" + names[0] + ";" + executor + ")L" + names[1] + ";", PENDING, "scheduleLoad", helperDesc);
+            t.registerMethodRedirect(TEXTURE + "TextureManager", "scheduleLoad",
+                    "(" + resources + id + "L" + names[0] + ";" + executor + ")L" + names[1] + ";", PENDING, "scheduleLoad", withIdDesc);
         }
     }
 

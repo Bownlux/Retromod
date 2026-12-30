@@ -80,6 +80,25 @@ class LinkGaps264Test {
     }
 
     @Test
+    void a26_1PendingReloadWithItsIdLoadsThroughTheRebuiltOne() {
+        RetromodTransformer t = registered();
+        String resources = "Lnet/minecraft/server/packs/resources/ResourceManager;";
+        String id = "Lnet/minecraft/resources/Identifier;";
+        String pending = "L" + TEXTURE + "TextureManager$PendingReload;";
+        // rrls calls 26.1's private scheduleLoad, which its class tweaker opens.
+        byte[] mod = probe("probe/Reloads261", cw -> staticCall(cw, "load",
+                "(" + resources + id + "L" + TEXTURE + "ReloadableTexture;Ljava/util/concurrent/Executor;)" + pending,
+                Opcodes.INVOKESTATIC, TEXTURE + "TextureManager", "scheduleLoad", false));
+        ClassNode out = read(t.transformClass(mod, "probe/Reloads261"));
+
+        String rebuilt = LegacyLinkGaps264.PENDING;
+        assertTrue(calls(method(out, "load"), rebuilt, "scheduleLoad",
+                "(" + resources + id + "L" + ROOT + "minecraft/client/renderer/texture/LegacyReloadableTexture;Ljava/util/concurrent/Executor;)L"
+                        + rebuilt + ";"), "26.1's form, which also took the texture's id, reaches the rebuilt pending reload");
+        assertVerifies(t.transformClass(mod, "probe/Reloads261"));
+    }
+
+    @Test
     void aGlTextureSubclassExtendsTheRebuiltTextureAndItsViewIsMadeOverTheBackendsOwn() {
         RetromodTransformer t = registered();
         byte[] borrowed = glSubclass("probe/Borrowed");

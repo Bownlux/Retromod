@@ -140,6 +140,8 @@ public final class LegacyMembers264 {
         String fluid = "net/minecraft/world/level/material/Fluid";
         t.registerMethodRedirect(fluid, "isSame", "(L" + fluid + ";)Z", HELPER, "isSame",
                 "(L" + fluid + ";L" + fluid + ";)Z", true);
+        // A mod fluid's own isSame, such as one that pairs its source and flowing forms, still answers.
+        t.routeOwnOverrides(HELPER, "isSame", "(L" + fluid + ";L" + fluid + ";)Z");
         for (String[] factory : ARGUMENT_FACTORIES) {
             String owner = "net/minecraft/commands/arguments/" + factory[0];
             String newDesc = factory[2].substring(0, factory[2].indexOf(')') + 1) + ARGUMENT_TYPE;

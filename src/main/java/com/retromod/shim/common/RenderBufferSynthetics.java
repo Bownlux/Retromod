@@ -81,6 +81,8 @@ public final class RenderBufferSynthetics {
     private static final String L_BBB = "L" + BYTE_BUFFER_BUILDER + ";";
     private static final String L_MBS = "L" + MBS + ";";
     private static final String L_BS = "L" + BS + ";";
+    /** 26.1's {@code BufferSource(ByteBufferBuilder, SequencedMap)}. */
+    static final String OLD_CONSTRUCTOR = "(" + L_BBB + "Ljava/util/SequencedMap;)V";
     static final String LEGACY_BEGIN = "(" + L_BB + "Ljava/lang/Object;Ljava/lang/Object;)V";
 
     /** Starting size of the sink builder's buffer, which grows as needed. */
@@ -120,6 +122,7 @@ public final class RenderBufferSynthetics {
         t.registerClassRedirect(OLD_MODE, TOPOLOGY);
         registerRemovedAccessors(t);
         registerPre121BuilderCalls(t);
+        registerBufferSourceTakers(t, ClassResourceInspector::read);
         // A game call still naming a stand-in links nowhere; it is dropped last, and one that returned a buffer source
         // or tesselator gets the shared stand-in, whose batches are dropped like every other.
         t.registerStandInType(MBS, BS + ".shared()" + L_BS);
@@ -128,6 +131,55 @@ public final class RenderBufferSynthetics {
         // A dropped call that returned a vertex consumer or builder gets a sink builder, whose vertices are dropped.
         t.registerStandInResult(VERTEX_CONSUMER, TES + ".sink()" + L_BB);
         t.registerStandInResult(BUFFER_BUILDER, TES + ".sink()" + L_BB);
+    }
+
+    /** 26.1's GUI renderer and item atlas took the game's buffer source and submit collector; the host's build their own. */
+    static void registerBufferSourceTakers(RetromodTransformer t, java.util.function.Function<String, ClassNode> host) {
+        // A subclass's super(...) call drops both, which the host's constructor no longer needs.
+        String renderer = "net/minecraft/client/gui/render/GuiRenderer";
+        String atlas = "net/minecraft/client/gui/render/GuiItemAtlas";
+        String state = "Lnet/minecraft/client/renderer/state/gui/GuiRenderState;";
+        String collector = "Lnet/minecraft/client/renderer/SubmitNodeCollector;";
+        String dispatcher = "Lnet/minecraft/client/renderer/feature/FeatureRenderDispatcher;";
+        String newRenderer = "(" + state + dispatcher + "Ljava/util/List;)V";
+        String newAtlas = "(" + dispatcher + "II)V";
+        boolean rendererReady = hostHas(host.apply(renderer), newRenderer);
+        boolean atlasReady = hostHas(host.apply(atlas), newAtlas);
+        // A call compiled against 26.1 names the old buffer source until the class move rewrites it, so both spellings register.
+        for (String source : new String[] {"L" + OLD_BS + ";", L_BS}) {
+            if (rendererReady) {
+                // state, source, collector, dispatcher, pips -> state, dispatcher, pips
+                t.registerSuperConstructorAdapter(renderer, "(" + state + source + collector + dispatcher + "Ljava/util/List;)V",
+                        newRenderer, mv -> {
+                            mv.visitInsn(DUP2_X2);
+                            mv.visitInsn(POP2);
+                            mv.visitInsn(POP2);
+                        });
+            }
+            if (atlasReady) {
+                // collector, dispatcher, source, width, height -> dispatcher, width, height
+                t.registerSuperConstructorAdapter(atlas, "(" + collector + dispatcher + source + "II)V", newAtlas, mv -> {
+                    mv.visitInsn(DUP2_X1);
+                    mv.visitInsn(POP2);
+                    mv.visitInsn(POP);
+                    mv.visitInsn(DUP2_X2);
+                    mv.visitInsn(POP2);
+                    mv.visitInsn(SWAP);
+                    mv.visitInsn(POP);
+                    mv.visitInsn(DUP_X2);
+                    mv.visitInsn(POP);
+                });
+            }
+        }
+    }
+
+    // A host that cannot be read is trusted from 26.3 on, whose client jar has both shapes; 26.4 and 26.4.1 keep them.
+    private static boolean hostHas(ClassNode owner, String constructor) {
+        if (owner == null) return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "26.3") >= 0;
+        for (MethodNode method : owner.methods) {
+            if ("<init>".equals(method.name) && constructor.equals(method.desc)) return true;
+        }
+        return false;
     }
 
     /**
@@ -298,14 +350,15 @@ public final class RenderBufferSynthetics {
 
         // static BufferSource immediateWithBuffers(SequencedMap m, ByteBufferBuilder b):
         // the per-type fixed buffers are an allocation optimization; the stand-in builds
-        // per-RenderType buffers itself, so the map is accepted and ignored.
+        // per-RenderType buffers itself, so the map is only kept for a mod that reads it back.
         MethodVisitor iwb = cw.visitMethod(ACC_PUBLIC | ACC_STATIC, "immediateWithBuffers",
                 "(Ljava/util/SequencedMap;" + L_BBB + ")" + L_BS, null, null);
         iwb.visitCode();
         iwb.visitTypeInsn(NEW, BS);
         iwb.visitInsn(DUP);
         iwb.visitVarInsn(ALOAD, 1);
-        iwb.visitMethodInsn(INVOKESPECIAL, BS, "<init>", "(" + L_BBB + ")V", false);
+        iwb.visitVarInsn(ALOAD, 0);
+        iwb.visitMethodInsn(INVOKESPECIAL, BS, "<init>", OLD_CONSTRUCTOR, false);
         iwb.visitInsn(ARETURN);
         iwb.visitMaxs(0, 0);
         iwb.visitEnd();
@@ -325,6 +378,11 @@ public final class RenderBufferSynthetics {
         cw.visit(V17, ACC_PUBLIC, BS, null, "java/lang/Object", new String[]{MBS});
 
         cw.visitField(ACC_PRIVATE | ACC_FINAL, "buffers", "Ljava/util/Map;", null, null).visitEnd();
+        // 26.1's protected fields, which subclasses and accessor mixins read; ImmediatelyFast's class tweaker makes sharedBuffer mutable.
+        cw.visitField(ACC_PROTECTED, "sharedBuffer", L_BBB, null, null).visitEnd();
+        cw.visitField(ACC_PROTECTED, "fixedBuffers", "Ljava/util/SequencedMap;", null, null).visitEnd();
+        cw.visitField(ACC_PROTECTED, "startedBuilders", "Ljava/util/Map;", null, null).visitEnd();
+        cw.visitField(ACC_PROTECTED, "lastSharedType", L_RT, null, null).visitEnd();
         cw.visitField(ACC_PRIVATE | ACC_STATIC, "warned", "Z", null, null).visitEnd();
         cw.visitField(ACC_PRIVATE | ACC_STATIC, "shared", L_BS, null, null).visitEnd();
 
@@ -357,18 +415,44 @@ public final class RenderBufferSynthetics {
         sf.visitMaxs(0, 0);
         sf.visitEnd();
 
+        // public BufferSource(ByteBufferBuilder shared): 26.1's immediate(shared), with an empty fixed-buffer map.
         MethodVisitor c = cw.visitMethod(ACC_PUBLIC, "<init>", "(" + L_BBB + ")V", null, null);
         c.visitCode();
         c.visitVarInsn(ALOAD, 0);
-        c.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
-        c.visitVarInsn(ALOAD, 0);
-        c.visitTypeInsn(NEW, "java/util/HashMap");
+        c.visitVarInsn(ALOAD, 1);
+        c.visitTypeInsn(NEW, "java/util/LinkedHashMap");
         c.visitInsn(DUP);
-        c.visitMethodInsn(INVOKESPECIAL, "java/util/HashMap", "<init>", "()V", false);
-        c.visitFieldInsn(PUTFIELD, BS, "buffers", "Ljava/util/Map;");
+        c.visitMethodInsn(INVOKESPECIAL, "java/util/LinkedHashMap", "<init>", "()V", false);
+        c.visitMethodInsn(INVOKESPECIAL, BS, "<init>", OLD_CONSTRUCTOR, false);
         c.visitInsn(RETURN);
         c.visitMaxs(0, 0);
         c.visitEnd();
+
+        // public BufferSource(ByteBufferBuilder shared, SequencedMap fixed): 26.1's protected constructor, which
+        // subclasses call. Both buffers are kept for code that reads them back; the stand-in builds its own per type.
+        MethodVisitor old = cw.visitMethod(ACC_PUBLIC, "<init>", OLD_CONSTRUCTOR, null, null);
+        old.visitCode();
+        old.visitVarInsn(ALOAD, 0);
+        old.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        old.visitVarInsn(ALOAD, 0);
+        old.visitTypeInsn(NEW, "java/util/HashMap");
+        old.visitInsn(DUP);
+        old.visitMethodInsn(INVOKESPECIAL, "java/util/HashMap", "<init>", "()V", false);
+        old.visitFieldInsn(PUTFIELD, BS, "buffers", "Ljava/util/Map;");
+        // startedBuilders is the same map, so a subclass sees the builders the stand-in started.
+        old.visitVarInsn(ALOAD, 0);
+        old.visitVarInsn(ALOAD, 0);
+        old.visitFieldInsn(GETFIELD, BS, "buffers", "Ljava/util/Map;");
+        old.visitFieldInsn(PUTFIELD, BS, "startedBuilders", "Ljava/util/Map;");
+        old.visitVarInsn(ALOAD, 0);
+        old.visitVarInsn(ALOAD, 1);
+        old.visitFieldInsn(PUTFIELD, BS, "sharedBuffer", L_BBB);
+        old.visitVarInsn(ALOAD, 0);
+        old.visitVarInsn(ALOAD, 2);
+        old.visitFieldInsn(PUTFIELD, BS, "fixedBuffers", "Ljava/util/SequencedMap;");
+        old.visitInsn(RETURN);
+        old.visitMaxs(0, 0);
+        old.visitEnd();
 
         // public VertexConsumer getBuffer(RenderType rt):
         //   BufferBuilder b = (BufferBuilder) buffers.get(rt);

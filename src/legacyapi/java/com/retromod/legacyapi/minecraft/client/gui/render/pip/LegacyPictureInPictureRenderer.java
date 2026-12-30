@@ -7,10 +7,12 @@ package com.retromod.legacyapi.minecraft.client.gui.render.pip;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.retromod.shim.common.embedded.LegacyLog;
 import com.retromod.shim.common.embedded.MultiBufferSourceImpl;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
 
 /** The picture-in-picture renderer mods extended before 26.2 made it draw into the host's submit collector. */
@@ -24,6 +26,11 @@ public abstract class LegacyPictureInPictureRenderer<T extends PictureInPictureR
 
     protected LegacyPictureInPictureRenderer(MultiBufferSourceImpl bufferSource) {
         this.bufferSource = bufferSource;
+    }
+
+    /** 26.1's {@code prepare(state, gui, scale)}, with the game renderer's dispatcher, which the game's own GUI pass hands in too. */
+    public void prepare(T state, GuiRenderState gui, int scale) {
+        prepare(state, gui, Minecraft.getInstance().gameRenderer.featureRenderDispatcher(), scale);
     }
 
     /** The old draw, which submitted into a storage it made and then rendered that storage itself. */

@@ -50,11 +50,14 @@ class LegacyPotionBrewingApiTest {
         for (MethodNode method : node.methods) {
             for (AbstractInsnNode insn : method.instructions) {
                 if (insn instanceof MethodInsnNode call) calls.add(call.getOpcode() + " " + call.owner + "." + call.name + call.desc);
+                // A getter a mod's own level or server may override is read through the dispatch guard.
+                String guarded = BridgeHarness.guardedHelper(insn);
+                if (guarded != null) calls.add("guard " + guarded);
                 if (insn instanceof FieldInsnNode field) calls.add(field.owner + "." + field.name);
             }
         }
-        assertTrue(calls.contains(INVOKESTATIC + " " + NEW + ".of(Lnet/minecraft/server/MinecraftServer;)L" + NEW + ";"), calls.toString());
-        assertTrue(calls.contains(INVOKESTATIC + " " + NEW + ".of(Lnet/minecraft/world/level/Level;)L" + NEW + ";"), calls.toString());
+        assertTrue(calls.contains("guard " + NEW + ".of(Lnet/minecraft/server/MinecraftServer;)L" + NEW + ";"), calls.toString());
+        assertTrue(calls.contains("guard " + NEW + ".of(Lnet/minecraft/world/level/Level;)L" + NEW + ";"), calls.toString());
         assertTrue(calls.contains(NEW + ".potionMixes"), calls.toString());
         assertTrue(calls.contains(INVOKEVIRTUAL + " " + NEW + "$Mix.ingredient()Lnet/minecraft/world/item/crafting/Ingredient;"),
                 calls.toString());

@@ -7,9 +7,11 @@ package com.retromod.shim.common;
 import com.retromod.core.RetromodTransformer;
 import com.retromod.core.RetromodVersion;
 import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
@@ -94,13 +96,24 @@ final class BridgeHarness {
         return transformed;
     }
 
-    /** Each call in {@code method}, as {@code owner.name(desc)}. */
+    /** Each call in {@code method}, as {@code owner.name(desc)}; a call through the dispatch guard counts as its helper. */
     static List<String> calls(byte[] bytes, String method) {
         List<String> calls = new ArrayList<>();
         for (AbstractInsnNode insn : method(bytes, method).instructions.toArray()) {
             if (insn instanceof MethodInsnNode call) calls.add(call.owner + "." + call.name + call.desc);
+            String guarded = guardedHelper(insn);
+            if (guarded != null) calls.add(guarded);
         }
         return calls;
+    }
+
+    /** The helper a call through the old-shape dispatch guard falls back to, as {@code owner.name(desc)}, or null. */
+    static String guardedHelper(AbstractInsnNode insn) {
+        if (!(insn instanceof InvokeDynamicInsnNode site) || !site.bsm.getOwner().endsWith("minecraft/oldshape/OldShapeDispatch")) {
+            return null;
+        }
+        Handle helper = (Handle) site.bsmArgs[0];
+        return helper.getOwner() + "." + helper.getName() + helper.getDesc();
     }
 
     /** Each field access in {@code method}, as {@code owner.name:desc}. */

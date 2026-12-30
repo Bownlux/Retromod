@@ -1273,6 +1273,11 @@ class LegacyForge264BridgeTest {
         for (MethodNode method : node.methods) {
             for (AbstractInsnNode insn : method.instructions) {
                 if (insn instanceof MethodInsnNode call) calls.add(call.owner + "." + call.name + call.desc);
+                // A virtual call that can reach a mod's override goes through the dispatch guard, which names the helper.
+                if (insn instanceof org.objectweb.asm.tree.InvokeDynamicInsnNode site && site.bsmArgs.length > 0
+                        && site.bsmArgs[0] instanceof org.objectweb.asm.Handle helper) {
+                    calls.add(helper.getOwner() + "." + helper.getName() + helper.getDesc());
+                }
             }
         }
         return calls;

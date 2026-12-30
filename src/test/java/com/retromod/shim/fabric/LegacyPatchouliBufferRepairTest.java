@@ -63,6 +63,53 @@ class LegacyPatchouliBufferRepairTest {
                 "the incompatible baked-model plugin must not run on the current item model API");
     }
 
+    @Test
+    void returnsTheGivenBufferSourceOn26xWhereTheAccessorIsDisabled() {
+        String saved = RetromodVersion.TARGET_MC_VERSION;
+        try {
+            RetromodVersion.TARGET_MC_VERSION = "26.4.1";
+            // A 26.1 Patchouli after the class move: initBuffers reads the old source through the accessor the repair disables.
+            String source = com.retromod.shim.common.RenderBufferSynthetics.BS;
+            byte[] repaired = LegacyPatchouliBufferRepair.apply(ghostBufferHandler(source), HANDLER + ".class");
+            ClassNode node = new ClassNode();
+            new ClassReader(repaired).accept(node, 0);
+            var initBuffers = node.methods.stream().filter(method -> "initBuffers".equals(method.name)).findFirst().orElseThrow();
+
+            List<String> code = new ArrayList<>();
+            initBuffers.instructions.forEach(instruction -> {
+                if (instruction instanceof org.objectweb.asm.tree.VarInsnNode load) code.add("load " + load.var);
+                else if (instruction.getOpcode() >= 0) code.add("op " + instruction.getOpcode());
+            });
+            assertEquals(List.of("load 1", "op " + Opcodes.ARETURN), code,
+                    "the copy would cast the stand-in to the disabled accessor, so the given source, not the handler, is returned");
+            assertEquals(2, initBuffers.maxLocals);
+        } finally {
+            RetromodVersion.TARGET_MC_VERSION = saved;
+        }
+    }
+
+    private static final String HANDLER = "vazkii/patchouli/client/handler/MultiblockVisualizationHandler";
+
+    /** {@code BufferSource initBuffers(BufferSource source) { ((AccessorMultiBufferSource) source).getFallbackBuffer(); ... }}. */
+    private static byte[] ghostBufferHandler(String source) {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, HANDLER, null, "java/lang/Object", null);
+        String desc = "(L" + source + ";)L" + source + ";";
+        MethodVisitor method = writer.visitMethod(Opcodes.ACC_PRIVATE, "initBuffers", desc, null, null);
+        method.visitCode();
+        method.visitVarInsn(Opcodes.ALOAD, 1);
+        method.visitTypeInsn(Opcodes.CHECKCAST, "vazkii/patchouli/mixin/client/AccessorMultiBufferSource");
+        method.visitMethodInsn(Opcodes.INVOKEINTERFACE, "vazkii/patchouli/mixin/client/AccessorMultiBufferSource",
+                "getFallbackBuffer", "()Lcom/mojang/blaze3d/vertex/ByteBufferBuilder;", true);
+        method.visitInsn(Opcodes.POP);
+        method.visitVarInsn(Opcodes.ALOAD, 1);
+        method.visitInsn(Opcodes.ARETURN);
+        method.visitMaxs(0, 0);
+        method.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
     private static byte[] initializer() {
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, INITIALIZER,

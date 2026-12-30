@@ -10,10 +10,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
@@ -152,6 +154,10 @@ class LegacyContentCallsBridgeTest {
         for (MethodNode method : node.methods) {
             for (AbstractInsnNode insn : method.instructions) {
                 if (insn instanceof MethodInsnNode call) calls.add(call.owner + "." + call.name + call.desc);
+                // A call that can reach a mod's override links through the dispatch guard, which names the helper as its argument.
+                if (insn instanceof InvokeDynamicInsnNode site && site.bsmArgs.length > 0 && site.bsmArgs[0] instanceof Handle helper) {
+                    calls.add(helper.getOwner() + "." + helper.getName() + helper.getDesc());
+                }
             }
         }
         return calls;

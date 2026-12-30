@@ -81,6 +81,8 @@ public final class LegacyOldGui264 {
         // Retromod's rebuilt image button calls it on itself.
         t.registerMethodRedirect(LegacyGuiMembersBridge.LEGACY_IMAGE_BUTTON, "isHoveredOrFocused", "()Z", HELPER,
                 "isHoveredOrFocused", helperDesc, true);
+        // A mod widget's own override still answers a call through a game type, as fancymenu's and fzzy_config's do.
+        t.routeOwnOverrides(HELPER, "isHoveredOrFocused", helperDesc);
     }
 
     // Narration takes what triggered it. 26.3's answers match 26.4's for a trigger that is not the mouse.

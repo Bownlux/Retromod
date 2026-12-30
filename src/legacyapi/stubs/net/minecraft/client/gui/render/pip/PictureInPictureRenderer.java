@@ -7,6 +7,8 @@ import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
 
 public abstract class PictureInPictureRenderer<T extends PictureInPictureRenderState> implements AutoCloseable {
     public PictureInPictureRenderer() {}
+    public void prepare(T state, net.minecraft.client.renderer.state.gui.GuiRenderState gui,
+            net.minecraft.client.renderer.feature.FeatureRenderDispatcher dispatcher, int scale) {}
     protected abstract void renderToTexture(T state, PoseStack poseStack, SubmitNodeCollector collector);
     public abstract Class<T> getRenderStateClass();
     protected abstract String getTextureLabel();

@@ -5,6 +5,7 @@
 package com.retromod.legacyapi.minecraft.client.renderer.texture;
 
 import net.minecraft.client.renderer.texture.TextureContents;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 import java.io.FileNotFoundException;
@@ -27,6 +28,11 @@ public final class LegacyPendingReload {
     /** 26.3's {@code TextureManager.scheduleLoad}: loads the texture's contents on {@code executor}; 26.4 loads only its providers. */
     public static LegacyPendingReload scheduleLoad(ResourceManager manager, LegacyReloadableTexture texture, Executor executor) {
         return new LegacyPendingReload(texture, CompletableFuture.supplyAsync(() -> load(manager, texture), executor));
+    }
+
+    /** 26.1's {@code TextureManager.scheduleLoad}: the same load, without the missing-file warning its id was for. */
+    public static LegacyPendingReload scheduleLoad(ResourceManager manager, Identifier id, LegacyReloadableTexture texture, Executor executor) {
+        return scheduleLoad(manager, texture, executor);
     }
 
     public LegacyReloadableTexture texture() {

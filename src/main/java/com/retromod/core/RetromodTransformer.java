@@ -85,6 +85,8 @@ public class RetromodTransformer implements ClassFileTransformer {
     private final Map<java.nio.file.Path, Map<List<String>, Boolean>> modFamilyNames = new ConcurrentHashMap<>();
     /** Helper methods whose super calls go to another method on the same helper, by that name. */
     private final Map<MethodKey, String> superCallHelperNames = new ConcurrentHashMap<>();
+    /** Receiver-first helpers a virtual call reaches through the dispatch guard, so a mod's own override of the old member runs. */
+    private final Set<MethodKey> overridableHelpers = ConcurrentHashMap.newKeySet();
     /** The Minecraft version the mod being transformed was built for, or null when unknown. */
     private volatile String modSourceVersion;
     /** The jar the mod being transformed came from, and whether it is a 1.12-era build, read when first needed. */
@@ -278,6 +280,8 @@ public class RetromodTransformer implements ClassFileTransformer {
     private final Set<String> rebasesSkippingMixins = ConcurrentHashMap.newKeySet();
     /** Whether the class being transformed carries the Mixin annotation. */
     private final ThreadLocal<Boolean> currentClassIsMixin = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    /** The super constructors the class being transformed calls, as written, when its base has a version-limited rebase. */
+    private final ThreadLocal<Set<String>> currentSuperConstructorCalls = new ThreadLocal<>();
     /** The sheet the class's own old particle render type returned, read before any pass rewrites its constant. */
     private final ThreadLocal<com.retromod.shim.common.LegacyParticleRenderTypeAdapter.OldSheet> currentOldParticleSheet =
             new ThreadLocal<>();
@@ -1232,6 +1236,10 @@ public class RetromodTransformer implements ClassFileTransformer {
     private final Map<ConstructorKey, java.util.function.Consumer<MethodVisitor>> superCtorStackAdapters =
             shimSteps.map();
     private static final String STACK_ADAPTER_MODE = "__STACK_ADAPTER__";
+    /** The old-shape dispatch guard's bootstrap, which an overridable helper's virtual calls link through. */
+    private static final Handle OWN_OVERRIDE_BOOTSTRAP = new Handle(Opcodes.H_INVOKESTATIC, OldShapeRelink.DISPATCH, "bootstrap",
+            "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;"
+                    + "Ljava/lang/invoke/MethodHandle;)Ljava/lang/invoke/CallSite;", false);
     /** Types whose {@code instanceof} checks go to a static helper, keyed by the type after redirects. */
     private final Map<String, InstanceofHelperAdapter.Helper> instanceofHelpers = shimSteps.map();
     /** Field renames that apply to one descriptor only, keyed {@code owner.name:desc}. */
@@ -1473,6 +1481,24 @@ public class RetromodTransformer implements ClassFileTransformer {
         if (!admitsMethod(oldOwner, oldName, oldDesc)) return;
         registerMethodRedirect(oldOwner, oldName, oldDesc, newOwner, newName, newDesc, true);
         wrappingMethodRedirects.add(new MethodKey(oldOwner, oldName, oldDesc));
+    }
+
+    /** Register a receiver-first redirect for an instance member the host removed, which a mod's subclass can still override. */
+    public void registerOverridableMethodRedirect(
+            String oldOwner, String oldName, String oldDesc,
+            String newOwner, String newName, String newDesc) {
+        if (!admitsMethod(oldOwner, oldName, oldDesc)) return;
+        registerMethodRedirect(oldOwner, oldName, oldDesc, newOwner, newName, newDesc, true);
+        // A virtual call goes through the dispatch guard, which runs the receiver's own override as the old game did, else
+        // the helper. A super call has no override to find and calls the helper directly, so the override never runs again.
+        routeOwnOverrides(newOwner, newName, newDesc);
+    }
+
+    /** The same for a receiver-first helper already registered, by exact owner or through the hierarchy, under any old owner. */
+    public void routeOwnOverrides(String helperOwner, String helperName, String helperDesc) {
+        overridableHelpers.add(new MethodKey(helperOwner, helperName, helperDesc));
+        // Each mod that calls the helper this way gets its own copy of the guard, like any rebuilt class.
+        com.retromod.shim.common.RebuiltApiClasses.registerTree(this, OldShapeRelink.DISPATCH);
     }
 
     /** Applies an exact-owner redirect, or with {@code <init>} a constructor redirect, only to mods built before {@code firstVersionWithout}. */
@@ -4579,6 +4605,73 @@ public class RetromodTransformer implements ClassFileTransformer {
         return source != null && RetromodVersion.compareMcVersions(source, firstVersionWithout) >= 0;
     }
 
+    /** The super constructors a class calls, as written, when its written base may reach a version-limited rebase; else null. */
+    private Set<String> superConstructorCallsIfLimited(byte[] classBytes) {
+        ClassReader reader;
+        try {
+            reader = new ClassReader(classBytes);
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
+        String written = reader.getSuperName();
+        if (written == null) return null;
+        Remapper names = globalRemapper();
+        String base = names == null ? written : names.mapType(written);
+        if (!legacyOnlyRebases.containsKey(written) && !legacyOnlyRebases.containsKey(base)) return null;
+        Set<String> calls = new HashSet<>();
+        reader.accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String desc, String signature, String[] exceptions) {
+                if (!"<init>".equals(name)) return null;
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitMethodInsn(int opcode, String owner, String callName, String callDesc, boolean itf) {
+                        if (opcode == Opcodes.INVOKESPECIAL && "<init>".equals(callName) && owner.equals(written)) {
+                            calls.add(names == null ? callDesc : names.mapMethodDesc(callDesc));
+                        }
+                    }
+                };
+            }
+        }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return calls;
+    }
+
+    /** Whether the class being transformed was written against the old shape a version-limited rebase rebuilds. */
+    private boolean callsRebasedConstructor(String newSuperclass) {
+        // The old base lives on with new constructors, so the super constructor the class calls decides, whatever
+        // version its mod declares.
+        Set<String> calls = currentSuperConstructorCalls.get();
+        Set<String> rebuilt = calls == null || calls.isEmpty() ? null : declaredConstructors(newSuperclass);
+        // Nothing to compare: the version check alone decides, as before.
+        if (rebuilt == null) return true;
+        for (String call : calls) {
+            if (rebuilt.contains(call)) return true;
+        }
+        return false;
+    }
+
+    /** The constructor descriptors a synthetic or Retromod class declares, or null when its bytes cannot be read. */
+    private Set<String> declaredConstructors(String internalName) {
+        byte[] bytes = syntheticClasses.get(internalName);
+        if (bytes == null) {
+            try (InputStream in = RetromodTransformer.class.getClassLoader().getResourceAsStream(internalName + ".class")) {
+                bytes = in == null ? null : in.readAllBytes();
+            } catch (IOException e) {
+                return null;
+            }
+        }
+        if (bytes == null) return null;
+        Set<String> constructors = new HashSet<>();
+        new ClassReader(bytes).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String desc, String signature, String[] exceptions) {
+                if ("<init>".equals(name)) constructors.add(desc);
+                return null;
+            }
+        }, ClassReader.SKIP_CODE);
+        return constructors;
+    }
+
     /** {@link #registerSuperclassRebase(String, String)} for every class except a Mixin class. */
     public void registerSuperclassRebaseSkippingMixins(String oldSuperclass, String newSuperclass) {
         if (!admitsType(oldSuperclass)) return;
@@ -4896,6 +4989,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         modFamilyNames.clear();
         selectorKeptDevNames.clear();
         superCallHelperNames.clear();
+        overridableHelpers.clear();
         modSourceVersion = null;
         modBuildVersion = null;
         modJar = null;
@@ -5302,6 +5396,9 @@ public class RetromodTransformer implements ClassFileTransformer {
         // Read once, before any pass, for rebases that must leave Mixin classes alone.
         currentClassIsMixin.set(!rebasesSkippingMixins.isEmpty() && originalBytes != null
                 && com.retromod.shim.common.LegacyWidgetInputAdapter.mentions(originalBytes, "Lorg/spongepowered/asm/mixin/Mixin;"));
+        // Read once too, for a rebase whose old base lives on: which shape of it the class was written against.
+        currentSuperConstructorCalls.set(legacyOnlyRebases.isEmpty() || originalBytes == null
+                ? null : superConstructorCallsIfLimited(originalBytes));
         // Only where a particle rework is registered: the layer an old particle gets follows its old render type.
         currentOldParticleSheet.set(com.retromod.shim.common.LegacyParticleRenderTypeAdapter.registeredHost(postProcessFlags::contains) == null
                 ? null : com.retromod.shim.common.LegacyParticleRenderTypeAdapter.oldSheet(originalBytes));
@@ -7867,6 +7964,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         // to recognize a super() <init> call that needs its owner rebased (#70).
         private String currentSuperName = null;
         private String currentSuperNameOriginal = null;
+        private int currentClassVersion;
         private Set<String> currentDirectInterfaces = Set.of();
         // Concrete bridges this class gets for its interfaces, and the methods it declares itself.
         private List<ImplementedMethodBridge> pendingMethodBridges = List.of();
@@ -7876,6 +7974,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         public void visit(int version, int access, String name, String signature,
                 String superName, String[] interfaces) {
             this.currentClassName = name;
+            this.currentClassVersion = version;
             this.currentSuperName = superName;            // effective (overwritten below if rebased)
             this.currentSuperNameOriginal = superName;    // as written in source
             // Reset bridge generator for each new class
@@ -7917,6 +8016,12 @@ public class RetromodTransformer implements ClassFileTransformer {
             if (superName != null && !superclassRedirects.isEmpty()) {
                 SuperclassRedirect redirect = superclassRebase(superName, writtenSuperName);
                 if (redirect != null && currentClassIsMixin.get() && rebasesSkippingMixins.contains(superName)) {
+                    redirect = null;
+                }
+                // A class that calls only the live base's constructors was written for it, as ResourcefulLib's
+                // 26.1 listener is, even when the mod declares an older version.
+                if (redirect != null && legacyOnlyRebases.containsKey(superName)
+                        && !callsRebasedConstructor(redirect.newSuperclass())) {
                     redirect = null;
                 }
                 if (redirect != null && isLegacyBaseSaturated(redirect.newSuperclass())) {
@@ -8095,8 +8200,10 @@ public class RetromodTransformer implements ClassFileTransformer {
                     && !renamesSrgText()) {
                 return mv;
             }
-            return new RetromodMethodVisitor(api, mv, currentClassName, currentSuperName,
+            RetromodMethodVisitor visitor = new RetromodMethodVisitor(api, mv, currentClassName, currentSuperName,
                     currentSuperNameOriginal, currentDirectInterfaces);
+            visitor.classVersion = currentClassVersion;
+            return visitor;
         }
 
         @Override
@@ -8806,6 +8913,8 @@ public class RetromodTransformer implements ClassFileTransformer {
         private final String classSuperName;          // effective (post-rebase) direct super
         private final String classSuperNameOriginal;  // super as written in source (for #70 rebase match)
         private final Set<String> classDirectInterfaces;
+        /** The class file version, which decides whether a call may become an invokedynamic. */
+        private int classVersion;
 
         public RetromodMethodVisitor(int api, MethodVisitor methodVisitor,
                 String className, String superName, String superNameOriginal,
@@ -8815,6 +8924,13 @@ public class RetromodTransformer implements ClassFileTransformer {
             this.classSuperName = superName;
             this.classSuperNameOriginal = superNameOriginal;
             this.classDirectInterfaces = directInterfaces;
+        }
+
+        /** Whether a virtual call redirected to {@code target} goes through the dispatch guard, which needs a Java 7 class file. */
+        private boolean reachesOwnOverride(int opcode, MethodTarget target) {
+            if (overridableHelpers.isEmpty() || (classVersion & 0xFFFF) < Opcodes.V1_7) return false;
+            if (opcode != Opcodes.INVOKEVIRTUAL && opcode != Opcodes.INVOKEINTERFACE) return false;
+            return overridableHelpers.contains(new MethodKey(target.owner(), target.name(), target.desc()));
         }
 
         /**
@@ -9449,8 +9565,8 @@ public class RetromodTransformer implements ClassFileTransformer {
                 SuperclassRedirect rebase = superclassRedirects.get(owner);
                 // A rebase limited to older mods leaves a newer mod's super call on the live class, as it left its header.
                 if (rebase != null && rebaseSkipsCurrentMod(owner)) rebase = null;
-                // A rebase keyed on a redirect's destination moves only the classes the header moved.
-                if (rebase != null && rebasesThroughRedirects.containsKey(owner)
+                // A rebase keyed on a redirect's destination, or limited to older mods, moves only the classes the header moved.
+                if (rebase != null && (rebasesThroughRedirects.containsKey(owner) || legacyOnlyRebases.containsKey(owner))
                         && !rebase.newSuperclass().equals(classSuperName)) {
                     rebase = null;
                 }
@@ -9691,7 +9807,12 @@ public class RetromodTransformer implements ClassFileTransformer {
                     devirt = true;
                 }
 
-                if (devirt) {
+                if (devirt && reachesOwnOverride(opcode, target)) {
+                    // The old call was virtual, so a mod's own override of the old member ran; the guard keeps that.
+                    // Its call site has the old call's shape, so the stack and the result type stay as they were.
+                    super.visitInvokeDynamicInsn(name, "(L" + owner + ";" + descriptor.substring(1), OWN_OVERRIDE_BOOTSTRAP,
+                            new Handle(Opcodes.H_INVOKESTATIC, target.owner, target.name, target.desc, false));
+                } else if (devirt) {
                     // Instance → static: change opcode and use static descriptor.
                     // INVOKESTATIC is never INVOKESPECIAL, so the helper is a no-op
                     // here, but use it for consistency with the other emission sites.
