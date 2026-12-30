@@ -2,6 +2,7 @@
 package net.minecraft.world.level.material;
 
 public final class FluidState {
+    public boolean canBeReplacedWith(net.minecraft.world.level.BlockGetter level, net.minecraft.core.BlockPos pos, FluidState fluid, net.minecraft.core.Direction direction) { throw new UnsupportedOperationException(); }
     // A default method of TypedInstance on the host.
     public boolean is(net.minecraft.tags.TagKey<Fluid> tag) { throw new UnsupportedOperationException(); }
     public Fluid getType() { throw new UnsupportedOperationException(); }

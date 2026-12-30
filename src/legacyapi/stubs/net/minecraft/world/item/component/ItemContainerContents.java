@@ -6,6 +6,7 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.ItemStack;
 
 public final class ItemContainerContents {
+    public java.util.stream.Stream<net.minecraft.world.item.ItemStack> itemCopies() { throw new UnsupportedOperationException(); }
     public static final ItemContainerContents EMPTY = null;
     public static ItemContainerContents fromItems(List<ItemStack> items) { throw new UnsupportedOperationException(); }
     public int getSlots() { throw new UnsupportedOperationException(); }

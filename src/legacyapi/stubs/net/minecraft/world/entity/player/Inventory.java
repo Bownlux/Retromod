@@ -7,6 +7,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 
 public class Inventory implements Container {
+    public ItemStack getSelectedItem() { throw new UnsupportedOperationException(); }
     public final Player player = null;
     public Inventory(Player player, net.minecraft.world.entity.EntityEquipment equipment) { throw new UnsupportedOperationException(); }
     public NonNullList<ItemStack> getNonEquipmentItems() { throw new UnsupportedOperationException(); }

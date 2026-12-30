@@ -6,6 +6,7 @@ import net.minecraft.world.level.BlockAndLightGetter;
 import net.minecraft.world.level.block.state.BlockState;
 
 public class LightCoordsUtil {
+    public static int getLightCoords(BlockAndLightGetter level, BlockPos pos) { throw new UnsupportedOperationException(); }
     private LightCoordsUtil() {}
     public static int getLightCoords(BrightnessGetter brightness, BlockAndLightGetter level, BlockState state, BlockPos pos) { throw new UnsupportedOperationException(); }
 

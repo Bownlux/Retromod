@@ -4,6 +4,11 @@ package net.minecraft.world.entity;
 import net.minecraft.world.item.ItemStack;
 
 public class LivingEntity extends Entity {
+    public void onEquippedItemBroken(ItemStack stack, EquipmentSlot slot) { throw new UnsupportedOperationException(); }
+    public SwingDescription getCurrentSwing() { throw new UnsupportedOperationException(); }
+    public static final class SwingDescription {
+        public net.minecraft.world.InteractionHand hand() { throw new UnsupportedOperationException(); }
+    }
     public ItemStack getItemBySlot(EquipmentSlot slot) { throw new UnsupportedOperationException(); }
     public void setItemSlot(EquipmentSlot slot, ItemStack stack) { throw new UnsupportedOperationException(); }
     public float getHealth() { throw new UnsupportedOperationException(); }

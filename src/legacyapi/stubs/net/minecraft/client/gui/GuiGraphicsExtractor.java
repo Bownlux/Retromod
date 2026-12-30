@@ -12,6 +12,8 @@ import org.joml.Matrix3x2fStack;
 import java.util.List;
 
 public class GuiGraphicsExtractor {
+    public void tooltip(Font font, java.util.List<net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent> lines, int x, int y,
+            net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner positioner, net.minecraft.resources.Identifier style, int linesBeforeGap) { throw new UnsupportedOperationException(); }
     public GuiGraphicsExtractor(net.minecraft.client.Minecraft minecraft, net.minecraft.client.renderer.state.gui.GuiRenderState state, int mouseX, int mouseY) {}
     public int guiWidth() { throw new UnsupportedOperationException(); }
     public int guiHeight() { throw new UnsupportedOperationException(); }

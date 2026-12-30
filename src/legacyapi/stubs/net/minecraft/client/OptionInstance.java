@@ -16,6 +16,8 @@ public final class OptionInstance<T> {
     public OptionInstance(String caption, TooltipSupplier<T> tooltip, CaptionBasedToString<T> toString, ValueSet<T> values,
             Codec<T> codec, T initial, ValueUpdateListener<? super T> onChange) { throw new UnsupportedOperationException(); }
     public static OptionInstance<Boolean> createBoolean(String caption, boolean initial, ValueUpdateListener<? super Boolean> onChange) { throw new UnsupportedOperationException(); }
+    public static OptionInstance<Boolean> createBoolean(String caption, TooltipSupplier<Boolean> tooltip, boolean initial, ValueUpdateListener<? super Boolean> onChange) { throw new UnsupportedOperationException(); }
+    public static OptionInstance<Boolean> createBoolean(String caption, TooltipSupplier<Boolean> tooltip, CaptionBasedToString<Boolean> toString, boolean initial, ValueUpdateListener<? super Boolean> onChange) { throw new UnsupportedOperationException(); }
     public static <T> TooltipSupplier<T> noTooltip() { throw new UnsupportedOperationException(); }
     public T get() { throw new UnsupportedOperationException(); }
     public void set(T value) { throw new UnsupportedOperationException(); }

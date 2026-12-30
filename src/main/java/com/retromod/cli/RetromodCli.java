@@ -1643,6 +1643,8 @@ public class RetromodCli {
 
             // An old mixin hook on a method the host moved goes into a new mixin of the mod's own, as on the runtime paths.
             com.retromod.mixin.MixinRelocations.applyToJar(tempOutput, transformer);
+            // Last, a reference the host still lacks goes to Retromod's rebuilt old-shape member, which the embed then copies in.
+            com.retromod.core.OldShapeRelink.applyToJar(tempOutput, transformer, info.modLoaderType(), TARGET_MC_VERSION);
             JarSignatureSanitizer.sanitizeJar(tempOutput);
 
             // Opening the completed archive catches a missing central directory before it can
@@ -2303,6 +2305,13 @@ public class RetromodCli {
             byte[] relocated = com.retromod.mixin.MixinRelocations.applyToJarBytes(transformed, transformer);
             if (relocated != transformed) {
                 transformed = relocated;
+                modified = true;
+            }
+            // As for the outer mod, a reference the host still lacks goes to a rebuilt old-shape member.
+            byte[] relinked = com.retromod.core.OldShapeRelink.applyToJarBytes(transformed, transformer,
+                    forgeRefmaps ? "forge" : "fabric", TARGET_MC_VERSION);
+            if (relinked != transformed) {
+                transformed = relinked;
                 modified = true;
             }
             var embedding = com.retromod.core.SyntheticEmbedder.embedIntoJarBytes(

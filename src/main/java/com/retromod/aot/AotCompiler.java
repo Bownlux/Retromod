@@ -225,6 +225,8 @@ public class AotCompiler {
                 compileJar(validatedModJar, outputJar, modInfo, explicitTransform);
                 // An old mixin hook on a method the host moved goes into a new mixin of the mod's own, as on the other paths.
                 com.retromod.mixin.MixinRelocations.applyToJar(outputJar, transformer);
+                // Last, a reference the host still lacks goes to Retromod's rebuilt old-shape member, as on the other paths.
+                com.retromod.core.OldShapeRelink.applyToJar(outputJar, transformer, modInfo.modLoaderType(), targetMcVersion);
             } finally {
                 transformer.clearLinkedLibraries();
             }
@@ -1226,6 +1228,13 @@ public class AotCompiler {
             byte[] relocated = com.retromod.mixin.MixinRelocations.applyToJarBytes(transformed, transformer);
             if (relocated != transformed) {
                 transformed = relocated;
+                modified = true;
+            }
+            // As for the outer mod, a reference the host still lacks goes to a rebuilt old-shape member.
+            byte[] relinked = com.retromod.core.OldShapeRelink.applyToJarBytes(transformed, transformer,
+                    forgeRefmaps ? "forge" : "fabric", targetMcVersion);
+            if (relinked != transformed) {
+                transformed = relinked;
                 modified = true;
             }
             SyntheticEmbedder.ByteEmbeddingResult embedding =

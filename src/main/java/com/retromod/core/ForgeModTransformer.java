@@ -235,6 +235,8 @@ public class ForgeModTransformer {
 
             // An old mixin hook on a method the host moved goes into a new mixin of the mod's own, before the embed reads it.
             com.retromod.mixin.MixinRelocations.applyToDirectory(tempDir, bytecodeTransformer);
+            // Last, a reference the host still lacks goes to Retromod's rebuilt old-shape member, which the embed then copies in.
+            OldShapeRelink.applyToDirectory(tempDir, bytecodeTransformer, hostLoaderName(), targetMcVersion);
             // Embed registered synthetic classes this mod references under a
             // unique-per-mod Retromod package (split-package-safe) and redirect
             // the mod's references there.
@@ -322,6 +324,11 @@ public class ForgeModTransformer {
             LOGGER.debug("Could not close the source jar: {}", e.getMessage());
         }
         streamedResources = null;
+    }
+
+    /** The loader this Forge-family host runs, as the old-shape relink names it. */
+    private static String hostLoaderName() {
+        return com.retromod.util.McReflect.isNeoForge() ? "neoforge" : "forge";
     }
 
     /** The resource migration context for one jar on this Forge or NeoForge host. */
@@ -799,6 +806,8 @@ public class ForgeModTransformer {
                     tempDir, resourceContext(jijJar, true));
             // As for the outer mod, an old mixin hook on a moved method goes into a new mixin of the library's own.
             int relocatedMixins = com.retromod.mixin.MixinRelocations.applyToDirectory(tempDir, bytecodeTransformer);
+            // As for the outer mod, a reference the host still lacks goes to a rebuilt old-shape member.
+            int relinked = OldShapeRelink.applyToDirectory(tempDir, bytecodeTransformer, hostLoaderName(), targetMcVersion);
             // A bundled library loads as its own mod file, so it needs its own copy of every
             // synthetic its rewritten classes now name, exactly like the outer mod. The key carries
             // the parent path, as on the CLI and AOT paths, so two parents bundling different
@@ -836,7 +845,7 @@ public class ForgeModTransformer {
                     || accessTransformerNormalized || strippedSynthetic || synthetics > 0 || clientStandIns > 0
                     || droppedModuleInfo
                     || hasForgeToml || hasNeoForgeToml
-                    || dataMigrated > 0 || nestedPatched > 0 || relocatedMixins > 0;
+                    || dataMigrated > 0 || nestedPatched > 0 || relocatedMixins > 0 || relinked > 0;
             if (!changed) {
                 return false;
             }

@@ -3,8 +3,10 @@ package net.minecraft.client.gui.components.tabs;
 
 import net.minecraft.network.chat.Component;
 
-public class MenuTabBar {
-    public static class Builder {
+public class MenuTabBar extends TabNavigationBar {
+    public static Builder builder(TabManager manager, int width) { throw new UnsupportedOperationException(); }
+
+    public static class Builder extends TabNavigationBar.Builder {
         public Builder addTab(Component title, Tab tab) { throw new UnsupportedOperationException(); }
     }
     // 26.4

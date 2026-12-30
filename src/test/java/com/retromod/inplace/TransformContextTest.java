@@ -78,6 +78,19 @@ class TransformContextTest {
     }
 
     @Test
+    @DisplayName("turning the old-shape relink off changes the hash, so the cache translates again without it")
+    void oldShapeRelinkSwitchChangesTheHash() {
+        String defaults = context("neoforge", "26.4.1.4-beta", new Properties()).hash();
+        Properties on = new Properties();
+        on.setProperty("retromod.oldShapeRelink", "true");
+        Properties off = new Properties();
+        off.setProperty("retromod.oldShapeRelink", "false");
+
+        assertEquals(defaults, context("neoforge", "26.4.1.4-beta", on).hash(), "an explicit true equals the default");
+        assertNotEquals(defaults, context("neoforge", "26.4.1.4-beta", off).hash());
+    }
+
+    @Test
     @DisplayName("settings that only report, not transform, leave the hash alone")
     void reportOnlySettingsDoNotChangeTheHash() throws IOException {
         String defaults = context("forge", "47.4.26", new Properties()).hash();

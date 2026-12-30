@@ -2,4 +2,5 @@
 package net.minecraft.client.gui.components;
 
 public class ChatComponent {
+    public enum ChatMethod { MESSAGE }
 }

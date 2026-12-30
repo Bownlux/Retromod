@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 
 public class Entity {
+    public void setPermanentlyInvulnerable(boolean invulnerable) { throw new UnsupportedOperationException(); }
     public net.minecraft.world.item.ItemStack getPickResult() { throw new UnsupportedOperationException(); }
     public double distanceToSqr(double x, double y, double z) { throw new UnsupportedOperationException(); }
     public double xOld;

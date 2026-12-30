@@ -6,6 +6,10 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public interface DataResult<R> {
+    Optional<Error<R>> error();
+    final class Error<R> {
+        public String message() { throw new UnsupportedOperationException(); }
+    }
     static <R> DataResult<R> success(R result) { throw new UnsupportedOperationException(); }
     static <R> DataResult<R> error(Supplier<String> message) { throw new UnsupportedOperationException(); }
     Optional<R> result();

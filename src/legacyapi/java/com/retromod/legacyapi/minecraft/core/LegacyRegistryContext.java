@@ -5,11 +5,11 @@
 package com.retromod.legacyapi.minecraft.core;
 
 import com.retromod.legacyapi.forge.LegacySharedSlots;
+import java.lang.reflect.Method;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.server.MinecraftServer;
-import net.minecraftforge.server.ServerLifecycleHooks;
 
 /** The registries of the save or load running on this thread, for old NBT code that is no longer passed them. */
 public final class LegacyRegistryContext {
@@ -59,46 +59,51 @@ public final class LegacyRegistryContext {
     public static HolderLookup.Provider available() {
         HolderLookup.Provider current = current();
         if (current != null) return current;
-        HolderLookup.Provider registries = ServerRegistries.find();
-        if (registries == null) registries = NeoForgeServerRegistries.find();
-        if (registries == null) registries = FabricServerRegistries.find();
+        HolderLookup.Provider registries = ServerHooks.find();
         return registries != null ? registries : ClientRegistries.find();
     }
 
-    // Forge's server hooks, in a class of their own so another loader never links them.
-    private static final class ServerRegistries {
+    // Each loader's way to the running server, looked up once in the loader that defined this copy: a class it cannot
+    // find now, it never finds later. The names are strings, so a jar for one loader names no other loader's class.
+    private static final class ServerHooks {
+        static final Method FORGE_SERVER = method("net.minecraftforge.server.ServerLifecycleHooks", "getCurrentServer");
+        static final Method NEOFORGE_SERVER = method("net.neoforged.neoforge.server.ServerLifecycleHooks", "getCurrentServer");
+        static final Method FABRIC_LOADER = method("net.fabricmc.loader.api.FabricLoader", "getInstance");
+        static final Method FABRIC_GAME = method("net.fabricmc.loader.api.FabricLoader", "getGameInstance");
+
+        /** The running server's registries through whichever hook this loader has, or null. */
         static HolderLookup.Provider find() {
+            HolderLookup.Provider registries = registriesOf(call(FORGE_SERVER, null));
+            if (registries == null) registries = registriesOf(call(NEOFORGE_SERVER, null));
+            // Fabric Loader's game instance is the server on a dedicated server.
+            if (registries == null) {
+                Object fabric = call(FABRIC_LOADER, null);
+                if (fabric != null) registries = registriesOf(call(FABRIC_GAME, fabric));
+            }
+            return registries;
+        }
+
+        private static Method method(String owner, String name) {
             try {
-                MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-                return server == null ? null : server.registryAccess();
-            } catch (LinkageError notForge) {
+                return Class.forName(owner, false, LegacyRegistryContext.class.getClassLoader()).getMethod(name);
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException notThisLoader) {
                 return null;
             }
         }
-    }
 
-    // NeoForge's server hooks, in a class of their own so Forge never links them.
-    private static final class NeoForgeServerRegistries {
-        static HolderLookup.Provider find() {
+        private static Object call(Method method, Object receiver) {
+            if (method == null) return null;
             try {
-                MinecraftServer server = net.neoforged.neoforge.server.ServerLifecycleHooks.getCurrentServer();
-                return server == null ? null : server.registryAccess();
-            } catch (LinkageError notNeoForge) {
+                return method.invoke(receiver);
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException failed) {
                 return null;
             }
         }
-    }
 
-    // Fabric Loader's game instance, which is the server on a dedicated server; read reflectively, as no other loader has it.
-    private static final class FabricServerRegistries {
-        static HolderLookup.Provider find() {
+        private static HolderLookup.Provider registriesOf(Object server) {
             try {
-                Class<?> loader = Class.forName("net.fabricmc.loader.api.FabricLoader", false,
-                        LegacyRegistryContext.class.getClassLoader());
-                Object instance = loader.getMethod("getInstance").invoke(null);
-                Object game = loader.getMethod("getGameInstance").invoke(instance);
-                return game instanceof MinecraftServer server ? server.registryAccess() : null;
-            } catch (ReflectiveOperationException | LinkageError | RuntimeException notFabric) {
+                return server instanceof MinecraftServer running ? running.registryAccess() : null;
+            } catch (LinkageError | RuntimeException failed) {
                 return null;
             }
         }

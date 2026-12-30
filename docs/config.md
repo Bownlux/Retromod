@@ -70,6 +70,12 @@ Changing the setting translates the affected jars again on the next launch, and 
 
 Windows keeps a loaded jar locked until the game exits, so Retromod hides the old jar instead of replacing it. The next launch skips it, installs the copy from `retromod-input/pending/`, and asks for one more restart. If the log says a jar in `mods/` still runs the build from before the change, close the game, delete that jar, and start the game again.
 
+## Old-Shape Relink
+
+As its last translation step, Retromod points a 26.1 mod's calls to members that 26.4 removed at rebuilt members of its own, which it copies into the translated jar. It does this on Fabric, Quilt, Forge, and NeoForge 26.4 hosts, and only for a member the game lacks. On Forge and NeoForge it reads the loader's patched game jar, so a member the loader still provides is never replaced. Offline, the CLI relinks for a Forge or NeoForge target only when `--mc-jar` is that patched jar, such as `libraries/net/neoforged/minecraft-client-patched/<version>/minecraft-client-patched-<version>.jar` or `libraries/net/minecraftforge/forge/<version>/forge-<version>-client.jar`.
+
+`-Dretromod.oldShapeRelink=false` turns the step off for one launch or one CLI run. It has no config key. Changing it translates the Forge and NeoForge cache again on the next launch. Fabric and Quilt keep the jars they already translated, so put the original back in `retromod-input/` to translate it again.
+
 ## Reserved Settings
 
 The generated file also contains settings that are reserved for later runtime wiring. A new config file includes them, but the transform pipeline does not consult them yet:

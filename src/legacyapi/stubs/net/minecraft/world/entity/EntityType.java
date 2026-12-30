@@ -1,10 +1,22 @@
 // Compile-only stub of a 26.3 host type for src/legacyapi; never packaged.
 package net.minecraft.world.entity;
 
-public class EntityType<T extends Entity> {
+public class EntityType<T extends Entity> implements net.minecraft.world.flag.FeatureElement {
+    // 26.4 shapes.
+    public T create(net.minecraft.server.level.ServerLevel level, PostSpawnProcessor<T> postSpawn, net.minecraft.core.BlockPos pos, EntitySpawnReason reason,
+            boolean alignPosition, boolean invertY) { throw new UnsupportedOperationException(); }
+    public T spawn(net.minecraft.server.level.ServerLevel level, PostSpawnProcessor<T> postSpawn, net.minecraft.core.BlockPos pos, EntitySpawnReason reason,
+            boolean alignPosition, boolean invertY) { throw new UnsupportedOperationException(); }
+    public static <T extends Entity> PostSpawnProcessor<T> createDefaultStackConfig(net.minecraft.world.level.Level level,
+            net.minecraft.world.item.ItemStack stack, LivingEntity user) { throw new UnsupportedOperationException(); }
+    public static <T extends Entity> PostSpawnProcessor<T> appendDefaultStackConfig(PostSpawnProcessor<T> before,
+            net.minecraft.world.level.Level level, net.minecraft.world.item.ItemStack stack, LivingEntity user) { throw new UnsupportedOperationException(); }
     // 1.21.11 and 26.1 shape.
     public static Entity loadEntityRecursive(net.minecraft.nbt.CompoundTag tag, net.minecraft.world.level.Level level, EntitySpawnReason reason,
             EntityProcessor processor) { throw new UnsupportedOperationException(); }
+    // 26.2 to 26.4 shape.
+    public static java.util.Optional<Entity> create(net.minecraft.world.level.storage.ValueInput input, net.minecraft.world.level.Level level,
+            EntitySpawnRequest request) { throw new UnsupportedOperationException(); }
     // 26.2 and 26.3 shape.
     public static Entity loadEntityRecursive(net.minecraft.nbt.CompoundTag tag, net.minecraft.world.level.Level level, EntitySpawnRequest request,
             EntityProcessor processor) { throw new UnsupportedOperationException(); }

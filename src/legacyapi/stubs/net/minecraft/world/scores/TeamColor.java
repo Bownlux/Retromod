@@ -3,4 +3,7 @@ package net.minecraft.world.scores;
 
 public enum TeamColor {
     BLACK
+    ;
+
+    public String getSerializedName() { throw new UnsupportedOperationException(); }
 }

@@ -277,6 +277,8 @@ public class FabricModTransformer {
 
             // An old mixin hook on a method the host moved goes into a new mixin of the mod's own, before the embed reads it.
             com.retromod.mixin.MixinRelocations.applyToDirectory(tempDir, bytecodeTransformer);
+            // Last, a reference the host still lacks goes to Retromod's rebuilt old-shape member, which the embed then copies in.
+            OldShapeRelink.applyToDirectory(tempDir, bytecodeTransformer, "fabric", targetMcVersion);
 
             repackageJar(tempDir, outputJar, sourceJar,
                     originalName, 0, !nestedArchivesPrepared);
@@ -1325,6 +1327,8 @@ public class FabricModTransformer {
                         tempDir, resources);
                 // As for the outer mod, an old mixin hook on a moved method goes into a new mixin of the library's own.
                 remapped += com.retromod.mixin.MixinRelocations.applyToDirectory(tempDir, bytecodeTransformer);
+                // As for the outer mod, a reference the host still lacks goes to a rebuilt old-shape member.
+                remapped += OldShapeRelink.applyToDirectory(tempDir, bytecodeTransformer, "fabric", targetMcVersion);
 
                 if (remapped > 0 || metadataChanged) {
                     Path tempJar = Files.createTempFile(jarFile.getParent(),
@@ -2257,6 +2261,10 @@ public class FabricModTransformer {
 
                 // An old mixin hook on a method the host moved goes into a new mixin of the library's own.
                 if (com.retromod.mixin.MixinRelocations.applyToDirectory(tempDir, bytecodeTransformer) > 0) {
+                    modified = true;
+                }
+                // As for the outer mod, a reference the host still lacks goes to a rebuilt old-shape member.
+                if (OldShapeRelink.applyToDirectory(tempDir, bytecodeTransformer, "fabric", targetMcVersion) > 0) {
                     modified = true;
                 }
 

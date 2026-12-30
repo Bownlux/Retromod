@@ -43,6 +43,9 @@ public final class TransformContext {
     /** Same flag the loader entry points read before applying saved AutoFix rules. */
     static final String AUTOFIX_PROPERTY = "retromod.autoFix";
 
+    /** Same switch {@code OldShapeRelink} reads; named here, since the discovery pass loads no translator class. */
+    static final String OLD_SHAPE_RELINK_PROPERTY = "retromod.oldShapeRelink";
+
     /** Relative to the game directory, like {@code AutoFixEngine}'s file. */
     static final Path AUTOFIX_FILE = Path.of("config", "retromod", "auto-fixes.json");
 
@@ -81,6 +84,9 @@ public final class TransformContext {
         builder.put("dist", systemProperties == null ? ""
                 : systemProperties.getProperty(InPlaceStatus.DIST_PROPERTY, ""));
 
+        // Turning the old-shape relink off changes which members a 26.1 mod's translation calls.
+        builder.put("oldshape.relink", Boolean.toString(oldShapeRelinkOn(systemProperties)));
+
         boolean autoFixApplies = autoFixApplies(loader, systemProperties);
         builder.put("autofix.applies", Boolean.toString(autoFixApplies));
         if (autoFixApplies) {
@@ -100,6 +106,12 @@ public final class TransformContext {
         String flag = systemProperties == null ? null
                 : systemProperties.getProperty(AUTOFIX_PROPERTY);
         return flag != null && flag.trim().equalsIgnoreCase("true");
+    }
+
+    /** Whether the old-shape relink runs, read as {@code OldShapeRelink} reads it: on unless the property is set to something other than true. */
+    static boolean oldShapeRelinkOn(Properties systemProperties) {
+        String flag = systemProperties == null ? null : systemProperties.getProperty(OLD_SHAPE_RELINK_PROPERTY);
+        return flag == null || Boolean.parseBoolean(flag);
     }
 
     private static String digestOrMarker(Path file) {

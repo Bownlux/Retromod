@@ -2,6 +2,8 @@
 package net.minecraft.client.gui.components;
 
 public class Button extends AbstractWidget {
+    protected static final CreateNarration DEFAULT_NARRATION = null;
+
     public interface OnPress {}
 
     public static Builder builder(net.minecraft.network.chat.Component message, OnPress onPress) { throw new UnsupportedOperationException(); }

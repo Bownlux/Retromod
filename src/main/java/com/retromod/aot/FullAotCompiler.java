@@ -444,6 +444,11 @@ public class FullAotCompiler {
                                     className, refmapRepairs);
                             transformed = com.retromod.shim.forge.NeoForgeAutoSubscriberGuard.apply(transformed,
                                     transformer.getSyntheticClasses()::containsKey, handlerReferences::contains);
+                            // Last, as on the other paths; nothing is embedded here, so Retromod's own rebuilt members serve the class.
+                            transformed = com.retromod.core.OldShapeRelink.applyToClass(transformed,
+                                    entryName.substring(0, entryName.length() - 6), classBytesProvider, transformer,
+                                    com.retromod.resources.MigrationContext.Loader.host().name().toLowerCase(java.util.Locale.ROOT),
+                                    com.retromod.core.RetromodVersion.TARGET_MC_VERSION);
 
                             if (transformed != null && transformed != original) {
                                 if (transformed.length > ZipSecurity.DEFAULT_MAX_ENTRY_SIZE) {

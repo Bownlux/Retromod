@@ -2,4 +2,6 @@
 package net.minecraft.util.valueproviders;
 
 public interface IntProvider {
+    int minInclusive();
+    int maxInclusive();
 }

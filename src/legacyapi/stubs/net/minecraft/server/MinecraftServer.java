@@ -5,6 +5,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.world.item.crafting.RecipeManager;
 
 public abstract class MinecraftServer {
+    public net.minecraft.server.ServerAdvancementManager getAdvancements() { throw new UnsupportedOperationException(); }
     public net.minecraft.commands.Commands getCommands() { throw new UnsupportedOperationException(); }
     public abstract boolean isSingleplayerOwner(net.minecraft.server.players.NameAndId owner);
     public Services services() { throw new UnsupportedOperationException(); }

@@ -7,6 +7,8 @@ public interface InteractionResult {
     Fail FAIL = null;
     Pass PASS = null;
 
+    enum SwingSource { PREDICTED }
+
     default boolean consumesAction() { throw new UnsupportedOperationException(); }
 
     final class Success implements InteractionResult {
