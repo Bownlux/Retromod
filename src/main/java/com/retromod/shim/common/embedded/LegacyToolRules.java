@@ -8,6 +8,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /** Builds 1.21.1's tag and block-list tool rules as the block holder sets that 1.21.2 rules take. */
 public final class LegacyToolRules {
@@ -70,21 +71,38 @@ public final class LegacyToolRules {
             for (Object block : list) holders.add(wrap.invoke(registry, block));
             return holderSet.getMethod("direct", List.class).invoke(null, holders);
         }
+        Class<?> tagKey = Class.forName("net.minecraft.tags.TagKey", true, loader);
         Object lookup = registrationLookup(builtIn, registryClass, registry);
-        return Class.forName("net.minecraft.core.HolderGetter", true, loader)
-                .getMethod("getOrThrow", Class.forName("net.minecraft.tags.TagKey", true, loader)).invoke(lookup, blocks);
+        if (lookup == null) return frozenTag(registry, registryClass, holderSet, tagKey, blocks);
+        return Class.forName("net.minecraft.core.HolderGetter", true, loader).getMethod("getOrThrow", tagKey).invoke(lookup, blocks);
     }
 
-    /** The block registry's registration lookup, through the bootstrap call where the host still has it. */
+    /** The block registry's registration lookup, through the bootstrap call where the host still has it; null once it froze. */
     private static Object registrationLookup(Class<?> builtIn, Class<?> registryClass, Object registry)
             throws ReflectiveOperationException {
         try {
-            return builtIn.getMethod("acquireBootstrapRegistrationLookup", registryClass).invoke(null, registry);
-        } catch (NoSuchMethodException removed) {
-            // 26.4 removed the bootstrap call; it only asked the writable registry, which still answers.
-            return Class.forName("net.minecraft.core.WritableRegistry", true, loader())
-                    .getMethod("createRegistrationLookup").invoke(registry);
+            try {
+                return builtIn.getMethod("acquireBootstrapRegistrationLookup", registryClass).invoke(null, registry);
+            } catch (NoSuchMethodException removed) {
+                // 26.4 removed the bootstrap call; it only asked the writable registry, which still answers.
+                return Class.forName("net.minecraft.core.WritableRegistry", true, loader())
+                        .getMethod("createRegistrationLookup").invoke(registry);
+            }
+        } catch (InvocationTargetException e) {
+            // A frozen registry refuses before it makes a lookup. 26.4 builds the shears' tool rules at data load,
+            // after the freeze, so a rule asked for there reads the frozen registry instead.
+            if (e.getCause() instanceof IllegalStateException) return null;
+            throw e;
         }
+    }
+
+    /** A tag on the frozen registry: its own bound set, else an empty named set it owns, which still tests membership by key. */
+    private static Object frozenTag(Object registry, Class<?> registryClass, Class<?> holderSet, Class<?> tagKey, Object tag)
+            throws ReflectiveOperationException {
+        Optional<?> bound = (Optional<?>) registryClass.getMethod("get", tagKey).invoke(registry, tag);
+        if (bound.isPresent()) return bound.get();
+        Class<?> owner = Class.forName("net.minecraft.core.HolderOwner", true, loader());
+        return holderSet.getMethod("emptyNamed", owner, tagKey).invoke(null, registry, tag);
     }
 
     private static ClassLoader loader() {
