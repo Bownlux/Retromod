@@ -1,0 +1,16 @@
+[13:36:50] [main/INFO]: Loading Minecraft 26.1.2 with Fabric Loader 0.20.1
+[13:36:54] [main/ERROR]: Failed to start the minecraft server
+java.lang.RuntimeException: Could not execute entrypoint stage 'main' due to errors, provided by 'gammamod' at 'net.example.gamma.GammaMod'!
+	at net.fabricmc.loader.impl.FabricLoaderImpl.lambda$invokeEntrypoints$0(FabricLoaderImpl.java:418)
+	at knot//net.minecraft.server.Main.main(Main.java:111)
+Caused by: java.lang.BootstrapMethodError: java.lang.RuntimeException: Mixin transformation of net.minecraft.server.network.ServerLoginPacketListenerImpl failed
+	at knot//net.example.gamma.net.Handshake.setup(Handshake.java:32)
+	at knot//net.example.gamma.GammaMod.onInitialize(GammaMod.java:29)
+	at net.fabricmc.loader.impl.FabricLoaderImpl.invokeEntrypoints(FabricLoaderImpl.java:414)
+	... 5 more
+Caused by: java.lang.RuntimeException: Mixin transformation of net.minecraft.server.network.ServerLoginPacketListenerImpl failed
+	at net.fabricmc.loader.impl.launch.knot.KnotClassDelegate.getPostMixinClassByteArray(KnotClassDelegate.java:441)
+	... 9 more
+Caused by: org.spongepowered.asm.mixin.injection.throwables.InjectionError: Critical injection failure: Redirector onKey$init(ILjava/security/Key;)Ljavax/crypto/Cipher; in kappa.mixins.json:network.LoginMixin from mod kappamod failed injection check, (0/1) succeeded. Scanned 0 target(s). No refMap loaded.
+	at org.spongepowered.asm.mixin.injection.struct.InjectionInfo.postInject(InjectionInfo.java:526)
+	... 16 more

@@ -1,0 +1,29 @@
+[13:44:35] [Server thread/INFO]: Done (1.221s)! For help, type "help"
+[13:44:35] [DH Worker Thread[0]/ERROR]: [Retromod-SafeCrash] Uncaught exception on thread 'DH Worker Thread[0]': Class net.minecraft.world.level.chunk.status.ChunkStatus does not have member field 'net.minecraft.world.level.chunk.status.ChunkStatus SURFACE'
+[13:44:35] [DH Worker Thread[0]/ERROR]: [Retromod-SafeCrash] Full stack trace:
+java.lang.NoSuchFieldError: Class net.minecraft.world.level.chunk.status.ChunkStatus does not have member field 'net.minecraft.world.level.chunk.status.ChunkStatus SURFACE'
+	at knot//org.example.drift.gen.StepSurface.<clinit>(StepSurface.java:41)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1095)
+[13:45:35] [Server Watchdog/ERROR]: A single server tick took 60.00 seconds (should be max 0.05)
+[13:45:35] [Server Watchdog/ERROR]: Considering it to be crashed, server will forcibly shutdown.
+Crash report:
+---- Minecraft Crash Report ----
+// I bet Cylons wouldn't have this problem.
+
+Time: 2026-12-29 13:45:38
+Description: Watching Server
+
+java.lang.Error: Watchdog (Watching Server)
+	at java.base@25.0.2/jdk.internal.misc.Unsafe.park(Native Method)
+	at knot//net.minecraft.util.thread.BlockableEventLoop.managedBlock(BlockableEventLoop.java:159)
+	at knot//net.minecraft.server.level.ServerChunkCache.mixinextras$bridge$managedBlock$93(ServerChunkCache.java)
+	at knot//net.minecraft.server.level.ServerChunkCache$$Lambda/0x00000e0002aaa670.call(Unknown Source)
+	at knot//net.minecraft.server.level.ServerChunkCache.wrapOperation$zeb000$hangmod-core$awaitChunk(ServerChunkCache.java:2220)
+	at knot//net.minecraft.server.level.ServerChunkCache.getChunk(ServerChunkCache.java)
+	at knot//com.example.testmod.SelfTest.prepare(SelfTest.java:93)
+	at knot//net.minecraft.server.MinecraftServer.handler$bhn000$fabric-lifecycle-events-v1$afterSetupServer(MinecraftServer.java:4925)
+	at java.base@25.0.2/java.lang.Thread.run(Thread.java:1474)
+
+
+A detailed walkthrough of the error, its code path and all known details is as follows:
+---------------------------------------------------------------------------------------

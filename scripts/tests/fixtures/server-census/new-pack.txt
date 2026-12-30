@@ -1,0 +1,19 @@
+[14:19:10] [main/INFO] (FabricLoader/GameProvider): Loading Minecraft 26.4.1 with Fabric Loader 0.20.1
+[14:19:46] [main/WARN] (FabricLoader/Mixin): Reference map 'gamma.refmap.json' for gamma.mixins.json could not be read. If this is a development environment you can ignore this message
+[14:19:46] [main/WARN] (FabricLoader/Mixin): @Mixin target retromod/stripped/OreMixin was not found gamma.mixins.json:OreMixin from mod gammamod
+[14:19:48] [main/WARN] (mixin): Mixin apply for mod gammamod failed gamma.mixins.json:BlockMixin from mod gammamod -> net.minecraft.world.level.block.Block: org.spongepowered.asm.mixin.injection.throwables.InvalidInjectionException Invalid descriptor on gamma.mixins.json:BlockMixin from mod gammamod->@Inject::onBreak
+org.spongepowered.asm.mixin.injection.throwables.InvalidInjectionException: Invalid descriptor on gamma.mixins.json:BlockMixin from mod gammamod->@Inject::onBreak
+	at org.spongepowered.asm.mixin.injection.callback.CallbackInjector.inject(CallbackInjector.java:555)
+	at knot//com.example.alpha.AlphaMod.loadBlocks(AlphaMod.java:12)
+[14:20:12] [Server thread/WARN] (net.minecraft.server.dedicated.DedicatedServer): **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[14:20:12] [Server thread/ERROR] (com.example.alpha.AlphaMod): Config value 'speed' at line 13 is out of range, using 4
+[14:20:13] [Server thread/INFO] (net.minecraft.server.dedicated.DedicatedServer): Done (3.981s)! For help, type "help"
+[14:20:45] [Server thread/ERROR] (RecipeLog): [REX] Failed to fill display for recipe: net.minecraft.world.item.crafting.ShapedRecipe@51e6a28d [ResourceKey[minecraft:recipe / testmod:wand]]
+[14:20:45] [Server thread/ERROR] (RecipeLog): [REX] Failed to fill display for recipe: net.minecraft.world.item.crafting.ShapedRecipe@15896baf [ResourceKey[minecraft:recipe / minecraft:yellow_bed]]
+[14:20:45] [Server thread/ERROR] (RecipeLog): [REX] Failed to fill display for recipe: net.minecraft.world.item.crafting.ShapedRecipe@59d3e8cb [ResourceKey[minecraft:recipe / minecraft:oak_boat]]
+[14:20:45] [Server thread/ERROR] (net.minecraft.server.MinecraftServer): Failed to collect shearable blocks
+java.lang.NoSuchFieldError: Class net.minecraft.world.level.storage.loot.LootPool does not have member field 'java.util.List conditions'
+	at knot//net.example.gamma.harvest.Collector.doLootPool(Collector.java:77)
+	at knot//net.minecraft.server.ReloadableServerResources.handler$bbo000$fabric-lifecycle-events-v1$hookRefresh(ReloadableServerResources.java:1548)
+[14:20:46] [Server thread/ERROR] (com.example.alpha.AlphaMod): Alpha could not start its scheduler
+[14:20:50] [Server thread/INFO] (testmod): TESTMOD SUMMARY 5/5

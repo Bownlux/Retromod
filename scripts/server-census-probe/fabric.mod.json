@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "retromod_census_probe",
+  "version": "1.0.0",
+  "name": "Retromod census probe",
+  "description": "Writes every registry entry to census-probe.tsv once the server has started. Test use only.",
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["retromodcensus.probe.RegistryProbe"]
+  },
+  "depends": {
+    "fabricloader": "*"
+  }
+}

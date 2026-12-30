@@ -1,0 +1,10 @@
+[13:33:59] [main/WARN]: Mod resolution failed
+[13:33:59] [main/INFO]: Immediate reason: [HARD_DEP_NO_CANDIDATE deltamod 1.0 {depends betalib @ [>=2.0]}]
+[13:33:59] [main/ERROR]: Incompatible mods found!
+net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!
+A potential solution has been determined, this may resolve your problem:
+	 - Install betalib, version 2.0 or later.
+More details:
+	 - Mod 'Delta Mod' (deltamod) 1.0 requires version 2.0 or later of betalib, which is missing!
+	at net.fabricmc.loader.impl.FormattedException.ofLocalized(FormattedException.java:51)
+	at net.fabricmc.loader.impl.launch.knot.KnotServer.main(KnotServer.java:23)

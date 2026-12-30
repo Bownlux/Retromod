@@ -1,0 +1,33 @@
+Starting net.fabricmc.loader.impl.game.minecraft.BundlerClassPathCapture
+[13:11:53] [main/INFO]: Loading Minecraft 26.4.1 with Fabric Loader 0.20.1
+[13:11:59] [main/WARN]: Error loading class: retromod/stripped/OreMixin (java.lang.ClassNotFoundException: retromod/stripped/OreMixin)
+[13:11:59] [main/WARN]: @Mixin target retromod/stripped/OreMixin was not found gamma.mixins.json:OreMixin from mod gammamod
+[13:12:02] [main/ERROR]: alpha.mixins.json:SlimeMixin from mod alphamod: Super class 'net.minecraft.world.entity.monster.Slime' of SlimeMixin was not found in the hierarchy of target class 'net/minecraft/world/entity/monster/MagmaCube'
+org.spongepowered.asm.mixin.transformer.throwables.InvalidMixinException: Super class 'net.minecraft.world.entity.monster.Slime' of SlimeMixin was not found in the hierarchy of target class 'net/minecraft/world/entity/monster/MagmaCube'
+	at org.spongepowered.asm.mixin.transformer.MixinInfo$SubType$Standard.validate(MixinInfo.java:577)
+	at net.fabricmc.loader.impl.launch.knot.KnotClassDelegate.loadClass(KnotClassDelegate.java:232)
+[13:13:22] [main/ERROR]: Failed to start the minecraft server
+java.lang.RuntimeException: Could not execute entrypoint stage 'main' due to errors, provided by 'alphamod' at 'com.example.alpha.AlphaMod'!
+	at net.fabricmc.loader.impl.FabricLoaderImpl.lambda$invokeEntrypoints$0(FabricLoaderImpl.java:418)
+	at net.fabricmc.loader.impl.util.ExceptionUtil.gatherExceptions(ExceptionUtil.java:33)
+	at knot//net.minecraft.server.Main.main(Main.java:115)
+	Suppressed: java.lang.IncompatibleClassChangeError: Failed listed permitted subclass check: class org.example.beta.RegSupplier is not a permitted subclass of net.minecraft.core.Holder
+		at java.base/java.lang.ClassLoader.defineClass1(Native Method)
+		at net.fabricmc.loader.impl.launch.knot.KnotClassLoader.defineClassFwd(KnotClassLoader.java:165)
+		at knot//org.example.beta.RegHelper.register(RegHelper.java)
+		at knot//io.example.delta.DeltaMod.onInitialize(DeltaMod.java:20)
+		at net.fabricmc.loader.impl.FabricLoaderImpl.invokeEntrypoints(FabricLoaderImpl.java:414)
+		... 5 more
+	Suppressed: java.lang.NoSuchMethodError: 'void net.minecraft.world.level.block.LeavesBlock.<init>(float, net.minecraft.world.level.block.state.BlockBehaviour$Properties)'
+		at knot//net.example.gamma.init.Blocks.lambda$register$58(Blocks.java:187)
+		at knot//net.example.gamma.init.Blocks.register(Blocks.java:609)
+		at knot//net.example.gamma.GammaMod.onInitialize(GammaMod.java:43)
+		at net.fabricmc.loader.impl.FabricLoaderImpl.invokeEntrypoints(FabricLoaderImpl.java:414)
+		... 5 more
+Caused by: java.lang.RuntimeException: Mixin transformation of com.example.alpha.mixin.ArgumentsAccessor failed
+	at net.fabricmc.loader.impl.launch.knot.KnotClassDelegate.getPostMixinClassByteArray(KnotClassDelegate.java:441)
+	at knot//com.example.alpha.AlphaMod.onInitialize(AlphaMod.java:94)
+	... 7 more
+Caused by: org.spongepowered.asm.mixin.transformer.throwables.IllegalClassLoadError: Illegal classload request for accessor mixin com.example.alpha.mixin.ArgumentsAccessor. The mixin is missing from alpha.mixins.json which owns package com.example.alpha.mixin.* and the mixin has not been applied.
+	at org.spongepowered.asm.mixin.transformer.MixinProcessor.applyMixins(MixinProcessor.java:322)
+	... 11 more

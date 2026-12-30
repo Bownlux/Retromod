@@ -1,0 +1,6 @@
+[14:31:53] [main/INFO] (FabricLoader/GameProvider): Loading Minecraft 26.1.2 with Fabric Loader 0.20.1
+[14:31:54] [main/WARN] (FabricLoader/Mixin): Reference map 'gamma.refmap.json' for gamma.mixins.json could not be read. If this is a development environment you can ignore this message
+[14:32:12] [Server thread/WARN] (net.minecraft.server.dedicated.DedicatedServer): **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[14:32:12] [Server thread/ERROR] (com.example.alpha.AlphaMod): Config value 'speed' at line 12 is out of range, using 4
+[14:32:13] [Server thread/INFO] (net.minecraft.server.dedicated.DedicatedServer): Done (4.512s)! For help, type "help"
+[14:32:20] [Server thread/INFO] (testmod): TESTMOD SUMMARY 5/5
