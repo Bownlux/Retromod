@@ -10,6 +10,16 @@ This page keeps the release history readable. The [full technical changelog](htt
 
 ## 1.4.0 Snapshot Line
 
+### Snapshot 9, unreleased
+
+- Keeps more mods built for 26.1 working on 26.4 on every loader, by pointing their calls to removed members at rebuilt ones while a mod's own overrides of those members still run. Of 100 top Fabric mods built only for 26.1, 56 now link fully on 26.4.1, up from 37 in snapshot 8. Of 35 top NeoForge mods, 17 do, up from 10 (link surveys, December 30, 2026).
+- Restores the old fuel table and fuel events for Fabric mods on 26.3 and newer.
+- Restores the old flat world preset, entity loading from saved data, font ids, per-axis block walk and command argument constructors on every loader.
+- Keeps old mods that ask for the bootstrap registration lookup working on 26.4 when the call comes after the registries froze.
+- Fixes ResourcefulLib, rrls and Patchouli references that Retromod itself had broken on 26.4, and prevents a crash with the narrator on in old centered icon buttons.
+
+Some rebuilt members are close substitutes rather than exact ones. A rebuilt fuel builder cannot list or remove vanilla fuels, and Forge and NeoForge mods that use the old fuel table are not covered yet. Mods built for 26.2 or 26.3 and old render calls are not covered yet. For a Forge or NeoForge target, the CLI needs the loader's patched client as `--mc-jar` for the rebuilt members.
+
 ### Snapshot 8, December 21, 2026
 
 - Keeps most mods built for 26.3 working on 26.4 and 26.4.1 without an update, on Fabric, Quilt and NeoForge. Of the 400 most downloaded 26.3 mods per loader on Modrinth, 389 Fabric and 375 NeoForge mods now link on 26.4.1 as fully as on 26.3, up from 198 and 195, and 16 more NeoForge mods differ only in data generation code.

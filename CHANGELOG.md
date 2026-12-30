@@ -2,6 +2,40 @@
 
 All user-facing changes to Retromod. The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions are [semver](https://semver.org/). The 1.0.0 line ran `1.0.0-beta.N` → `1.0.0-rc.N` → stable `1.0.0`; from 1.1.0 on, minor/major releases use `snapshot.N` → `rc.N` → stable (patch releases ship directly).
 
+## [1.4.0-snapshot.9] - Unreleased
+
+Ninth 1.4.0 snapshot.
+
+### Added
+
+- Points references in mods built for 26.1 to members 26.4 removed at rebuilt members, as the last translation step, on Fabric, Quilt, Forge and NeoForge, and only when the host lacks the member. It covers 103 members, such as `ChatFormatting.getByName`, the old sign text calls and `BlockPos.getCenter`. On Forge and NeoForge it reads the loader's patched game jar, so a member the loader still provides is never replaced, and the rebuilt members travel inside each translated jar.
+- Links more mods built for 26.1 on 26.4.1. Of 100 top Modrinth Fabric mods built only for 26.1, 56 now link fully, up from 37 in 1.4.0-snapshot.8, and 57 do when the CLI also reads the game's libraries, as the game does. Of 35 top NeoForge mods built only for 26.1, 17 now link fully on NeoForge 26.4.1, up from 10 (link surveys, December 30, 2026).
+- Keeps a mod's own override of a removed member in use when Retromod sends the old call to a rebuilt one. A call through a game type checks the object's class first, as the old game did, for the relinked members, the sign text getters, `isHoveredOrFocused`, `Fluid.isSame`, `Level.gatherChunkSourceStats`, `Level.potionBrewing` and `BiomeSource.addDebugInfo`.
+- Maps the old `BlockPos.withinManhattan` with a reach per axis to 26.3's `withinBoxByManhattanDistance`, which walks the same positions in the same order, and rebuilds its stream form.
+- Rebuilds `WorldPresets.createFlatWorldDimensions` and the static `EntityType.create(input, level, reason)` on 26.2 and newer, for every loader, and method references to them work too. Restores the uniform and alt font ids on 26.2 and newer.
+- Answers `new DimensionArgument()` and the other 21 command argument types 26.4 made single instances with that instance, on every loader, so old command code no longer fails with `IllegalAccessError`.
+- Rebuilds vanilla's fuel table and Fabric API's fuel events on 26.3 and newer for Fabric and Quilt mods. What old mods add in the fuel events burns through the item's fuel component.
+- Adds `scripts/server-census.py`, which runs a mod set on a headless old server and a new one, names the mod behind each crash, hang and failed mixin, and lists the ERROR and WARN lines only the new game prints.
+
+### Fixed
+
+- Keeps old mods that ask for the bootstrap registration lookup working on 26.4, which runs some of that code at data load after the registries froze. The call now answers from the frozen registry instead of failing the data pack load.
+- Keeps old tag tool rules working when 26.4 builds them after the registries froze.
+- Adds 26.1's constructor to the rebuilt centered icon button, and gives it the default narration when a mod passes none, which prevents a crash with the narrator on.
+- Finds each loader's server hook once, by name, in the rebuilt registry context and the old advancement position calls. A translated jar names no other loader's classes, and `DisplayInfo.getX` and `getY` also answer on a Forge or NeoForge dedicated server.
+- Leaves a reload listener on the live 26.x base when it calls the live constructor, even when its mod declares an older game version, so ResourcefulLib's listener links again.
+- Gives the old buffer source stand-in 26.1's constructor and fields, so subclasses such as Patchouli's ghost buffers link, and lets 26.1 GUI renderer and item atlas subclasses build on 26.4's constructors.
+- Prevents a crash when Patchouli shows a multiblock on 26.x, where its buffer copy read through an accessor Retromod disables.
+- Repairs 26.1's `TextureManager.scheduleLoad` with a texture id, as rrls calls it, and 26.1's three-argument picture-in-picture `prepare`, as Xaero's Minimap calls it.
+- Applies each rebuilt member only from the first host its table row names, so a row added for a newer host never reaches an older one.
+- Translates the Forge and NeoForge cache again when `-Dretromod.oldShapeRelink` changes.
+
+30 of the 103 rebuilt members are close substitutes rather than exact ones, such as a key scancode answered by the key code. The relink step covers mods built for 26.1 on 26.4 and 26.4.1. Mods built for 26.2 or 26.3, old render calls, and method references to the members it rebuilds are not covered yet. Offline, a Forge or NeoForge target is relinked only when `--mc-jar` is the loader's patched client. No Forge 26.1 mods were measured, and no Forge or NeoForge game ran with the step. `-Dretromod.oldShapeRelink=false` turns the step off.
+
+The rebuilt fuel builder starts empty, so a mod cannot read or remove a vanilla fuel through it, and a burn time that depends on the furnace, as vanilla's do on 26.4, reads 0 outside a server world. Forge and NeoForge mods that use vanilla's fuel table are not covered yet; they need the vanilla fuel rows served outside the Fabric loader API. Old GLFW key name and scancode calls still fail on 26.4.1, which ships SDL instead of GLFW, and a correct mapping needs a client run. The old buffer source still draws nothing on 26.2 and newer: its `endBatch`, `endBatch(RenderType)` and `endLastBatch` warn once and drop what was built, so Patchouli links but its multiblock preview draws nothing. 26.1's missing-texture warning that named the referencing id is not logged. Other redirected old members still skip a mod's own override.
+
+A late call that lists the members of a tag the frozen registry has not loaded yet still fails, though membership tests work. Old feature construction for worldgen mods, the old GL texture constructor, the old item-in-hand `itemUsed` call and Moonlight's custom `Holder`, which 26.4 seals, are not covered yet. The census starts Fabric servers only and never runs client code. The link counts come from the mods the rows were written for, and a mod that links can still fail at run time.
+
 ## [1.4.0-snapshot.8] - 2026-12-21
 
 Eighth 1.4.0 snapshot.
