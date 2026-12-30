@@ -8,4 +8,5 @@ public class BlockPos extends Vec3i {
     public BlockPos immutable() { throw new UnsupportedOperationException(); }
     public BlockPos relative(Direction direction) { throw new UnsupportedOperationException(); }
     public BlockPos(int x, int y, int z) { throw new UnsupportedOperationException(); }
+    public static Iterable<BlockPos> withinBoxByManhattanDistance(BlockPos origin, int reachX, int reachY, int reachZ) { throw new UnsupportedOperationException(); }
 }

@@ -4,4 +4,5 @@ package com.mojang.serialization;
 public class Dynamic<T> {
     public Dynamic(DynamicOps<T> ops, T value) { throw new UnsupportedOperationException(); }
     public T getValue() { throw new UnsupportedOperationException(); }
+    public DataResult<String> asString() { throw new UnsupportedOperationException(); }
 }

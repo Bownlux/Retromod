@@ -354,3 +354,13 @@ com/retromod/loaderapi/fabric/v26/render/shared/LegacyEntityRendererFactory.crea
 com/retromod/loaderapi/fabric/v26/render/shared/LegacySpriteRegistry.registerLegacySprite(Ljava/lang/Object;)V
 com/retromod/loaderapi/fabric/v26/render/shared/LegacySpriteRegistry.registerLegacySpriteObject(Ljava/lang/Object;)V
 com/retromod/loaderapi/fabric/v26/render/shared/LegacySpriteRegistryCallback.registerLegacySprites(Ljava/lang/Object;Ljava/lang/Object;)V
+com/retromod/loaderapi/fabric/v26/content/LegacyFuelTables.add(Ljava/lang/Object;Ljava/lang/Object;I)Lcom/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelValuesBuilder;
+com/retromod/loaderapi/fabric/v26/content/LegacyFuelTables.buildEvent()Lnet/fabricmc/fabric/api/event/Event;
+com/retromod/loaderapi/fabric/v26/content/LegacyFuelTables.exclusionsEvent()Lnet/fabricmc/fabric/api/event/Event;
+com/retromod/loaderapi/fabric/v26/content/LegacyFuelTables.fuelValues(Ljava/lang/Object;)Lcom/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelValues;
+com/retromod/loaderapi/fabric/v26/content/LegacyFuelTables.vanillaBurnTimes(Ljava/lang/Object;Ljava/lang/Object;)Lcom/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelValues;
+com/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelBuildCallback.build(Lcom/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelValuesBuilder;Lcom/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelValueContext;)V
+com/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelExclusionsCallback.buildExclusions(Lcom/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelValuesBuilder;Lcom/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelValueContext;)V
+com/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelValueContext.baseSmeltTime()I
+com/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelValueEvents.BUILD:Lnet/fabricmc/fabric/api/event/Event;
+com/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelValueEvents.EXCLUSIONS:Lnet/fabricmc/fabric/api/event/Event;

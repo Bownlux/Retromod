@@ -60,7 +60,7 @@ public final class FabricApi26Provider implements LoaderApiProvider {
         ScreenInputRows.register(registration);
         LevelRenderRows.register(registration, rowHost);
         MenuRows.register(registration);
-        ContentRows.register(registration);
+        ContentRows.register(registration, rowHost);
         BuilderContentRows.register(registration, rowHost);
         ModelRenderRows.register(registration);
         Host264Rows.register(registration, rowHost);

@@ -35,6 +35,8 @@ public final class Mc26_2To26_3CoreMoves {
         LegacyRemovedBlockItems.register(t);
         // A sign block entity's default text is the shared empty text now.
         LegacySignTextBridge.register(t);
+        // BlockPos.withinManhattan with a reach per axis became withinBoxByManhattanDistance.
+        LegacyBlockPosRanges263.register(t);
         // TryFindWaterGoal was removed; old water mobs get a rebuilt goal of the same shape.
         LegacyTryFindWaterGoalBridge.register(t);
         // DirtPathBlock became PathBlock, which also names the block a path turns back into.

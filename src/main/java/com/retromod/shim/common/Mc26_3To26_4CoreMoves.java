@@ -30,6 +30,8 @@ public final class Mc26_3To26_4CoreMoves {
         t.registerAlsoForHostCode(() -> registerAll(t));
         t.registerHostCodeAdapter(LegacyGuiExtract264Adapter.FLAG, LegacyGuiExtract264Adapter::apply);
         LegacyCommands264.register(t);
+        // Most argument types became singletons with a private constructor.
+        LegacyArgumentSingletons264.register(t);
         // An old hook on a method 26.4 moved to another class follows it into a new mixin.
         LegacyMovedMethods264.register(t);
         LegacyLinkGaps264.register(t);

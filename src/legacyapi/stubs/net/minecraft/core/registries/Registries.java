@@ -14,6 +14,7 @@ public final class Registries {
     public static final net.minecraft.resources.ResourceKey<net.minecraft.core.Registry<net.minecraft.world.item.crafting.Recipe<?>>> RECIPE = null;
     public static final ResourceKey<Registry<net.minecraft.world.entity.ai.village.poi.PoiType>> POINT_OF_INTEREST_TYPE = null;
     public static final ResourceKey<? extends Registry<?>> FEATURE = null;
+    public static final ResourceKey<Registry<net.minecraft.world.level.levelgen.presets.WorldPreset>> WORLD_PRESET = null;
     // 26.4 and newer.
     public static final ResourceKey<Registry<net.minecraft.world.level.block.sounds.BlockSoundSet>> BLOCK_SOUND_SET = null;
 }

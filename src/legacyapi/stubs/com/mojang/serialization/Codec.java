@@ -9,6 +9,7 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
     com.mojang.serialization.codecs.PrimitiveCodec<Float> FLOAT = null;
     com.mojang.serialization.codecs.PrimitiveCodec<Boolean> BOOL = null;
     com.mojang.serialization.codecs.PrimitiveCodec<String> STRING = null;
+    Codec<Dynamic<?>> PASSTHROUGH = null;
     static <A> Codec<A> of(Encoder<A> encoder, Decoder<A> decoder) { throw new UnsupportedOperationException(); }
     static <A> Codec<A> lazyInitialized(java.util.function.Supplier<Codec<A>> codec) { throw new UnsupportedOperationException(); }
     static Codec<Integer> intRange(int min, int max) { throw new UnsupportedOperationException(); }

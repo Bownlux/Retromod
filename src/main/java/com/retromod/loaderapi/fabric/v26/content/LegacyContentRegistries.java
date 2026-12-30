@@ -265,6 +265,11 @@ public final class LegacyContentRegistries {
         }
     }
 
+    /** Makes sure the host's item component event runs the old fuel events; 26.3 and newer only. */
+    static void listenForFuelEvents() {
+        listenForComponents();
+    }
+
     // ---- Villager food -----------------------------------------------------------------------
 
     /** Old {@code VillagerInteractionRegistries.registerFood(ItemLike, int)}, a villager_food component on 26.3. */
@@ -309,6 +314,9 @@ public final class LegacyContentRegistries {
                 }
             });
             fuel.forEach((item, ticks) -> setComponent(context, item, COOKING_FUEL,
+                    LegacyItemComponentValues.cookingFuel(ticks)));
+            // The old fuel events run once for each build, and what their builder holds burns as an old fuel does.
+            LegacyFuelTables.collectEventFuels().forEach((item, ticks) -> setComponent(context, item, COOKING_FUEL,
                     LegacyItemComponentValues.cookingFuel(ticks)));
             villagerFood.forEach((item, nutrition) -> setComponent(context, item, VILLAGER_FOOD,
                     call(HostLink.require(NEW_VILLAGER_FOOD), nutrition)));

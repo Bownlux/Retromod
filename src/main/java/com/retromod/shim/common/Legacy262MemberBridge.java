@@ -35,6 +35,16 @@ public final class Legacy262MemberBridge {
     static final String SPRITE_BUILDER = SPRITE_BUTTON + "$Builder";
     static final String SPRITE_BUILDER_ARGS = "(Lnet/minecraft/network/chat/Component;"
             + "Lnet/minecraft/client/gui/components/Button$OnPress;Z)";
+    static final String WORLD_PRESETS = "net/minecraft/world/level/levelgen/presets/WorldPresets";
+    static final String FLAT_DIMENSIONS = "(Lnet/minecraft/core/HolderLookup$Provider;)Lnet/minecraft/world/level/levelgen/WorldDimensions;";
+    static final String PRESETS_HELPER = RebuiltApiClasses.ROOT + "minecraft/world/level/levelgen/presets/LegacyWorldPresets";
+    static final String ENTITY_TYPE = "net/minecraft/world/entity/EntityType";
+    static final String CREATE_BY_REASON = "(Lnet/minecraft/world/level/storage/ValueInput;Lnet/minecraft/world/level/Level;"
+            + "Lnet/minecraft/world/entity/EntitySpawnReason;)Ljava/util/Optional;";
+    static final String SPAWN_REASONS = RebuiltApiClasses.ROOT + "minecraft/world/entity/LegacyEntitySpawnReasons";
+    static final String MINECRAFT = "net/minecraft/client/Minecraft";
+    static final String FONTS = RebuiltApiClasses.ROOT + "minecraft/client/LegacyFonts";
+    static final String FONT_ID = "Lnet/minecraft/resources/Identifier;";
 
     private Legacy262MemberBridge() {}
 
@@ -45,6 +55,46 @@ public final class Legacy262MemberBridge {
         if (surfaceRulesTakeLookup(ClassResourceInspector.read(SURFACE_RULES), materialRules)) registerSurfaceRules(transformer);
         if (lostSupplierDetail(ClassResourceInspector.read(SYSTEM_REPORT))) registerSystemReport(transformer);
         if (privateSpriteBuilder(ClassResourceInspector.read(SPRITE_BUILDER))) registerSpriteBuilder(transformer);
+        if (lostMember(ClassResourceInspector.read(WORLD_PRESETS), "createFlatWorldDimensions", FLAT_DIMENSIONS)) {
+            registerFlatPreset(transformer);
+        }
+        if (lostMember(ClassResourceInspector.read(ENTITY_TYPE), "create", CREATE_BY_REASON)) registerCreateByReason(transformer);
+        if (lostFontIds(ClassResourceInspector.read(MINECRAFT))) registerFontIds(transformer);
+    }
+
+    /** {@code Minecraft.UNIFORM_FONT} and {@code ALT_FONT}; Patchouli styles its book text with the uniform font. */
+    static void registerFontIds(RetromodTransformer transformer) {
+        RebuiltApiClasses.registerTree(transformer, FONTS);
+        transformer.registerStaticFieldBridge(MINECRAFT, "UNIFORM_FONT", FONTS, "uniformFont", "()" + FONT_ID, null, null);
+        transformer.registerStaticFieldBridge(MINECRAFT, "ALT_FONT", FONTS, "altFont", "()" + FONT_ID, null, null);
+    }
+
+    /** Whether the host's {@code Minecraft} lost the font ids; offline, and on a server without the client class, the version decides. */
+    static boolean lostFontIds(ClassNode minecraft) {
+        if (minecraft == null) return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "26.2") >= 0;
+        return minecraft.fields.stream().noneMatch(field -> field.name.equals("UNIFORM_FONT"));
+    }
+
+    /** {@code WorldPresets.createFlatWorldDimensions(registries)}; Konkrete passes it on as a method reference. */
+    static void registerFlatPreset(RetromodTransformer transformer) {
+        RebuiltApiClasses.registerTree(transformer, PRESETS_HELPER);
+        transformer.registerMethodRedirect(WORLD_PRESETS, "createFlatWorldDimensions", FLAT_DIMENSIONS, PRESETS_HELPER,
+                "createFlatWorldDimensions", FLAT_DIMENSIONS);
+    }
+
+    /** {@code EntityType.create(input, level, reason)}, which 26.2 gave a spawn request; Carry On places a carried entity with it. */
+    static void registerCreateByReason(RetromodTransformer transformer) {
+        RebuiltApiClasses.registerTree(transformer, SPAWN_REASONS);
+        transformer.registerMethodRedirect(ENTITY_TYPE, "create", CREATE_BY_REASON, SPAWN_REASONS, "create", CREATE_BY_REASON);
+    }
+
+    /** Whether the host class lacks the member; offline the version decides. */
+    static boolean lostMember(ClassNode owner, String name, String desc) {
+        if (owner == null) return RetromodVersion.compareMcVersions(RetromodVersion.TARGET_MC_VERSION, "26.2") >= 0;
+        for (MethodNode method : owner.methods) {
+            if (method.name.equals(name) && method.desc.equals(desc)) return false;
+        }
+        return true;
     }
 
     /** {@code new SpriteIconButton.Builder(message, onPress, iconOnly)}, whose constructor 26.2 made private. */

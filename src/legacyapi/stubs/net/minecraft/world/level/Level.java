@@ -28,6 +28,8 @@ public class Level implements CollisionGetter {
     public net.minecraft.world.level.storage.LevelData getLevelData() { throw new UnsupportedOperationException(); }
     public MinecraftServer getServer() { throw new UnsupportedOperationException(); }
     public RegistryAccess registryAccess() { throw new UnsupportedOperationException(); }
+    // Abstract in LevelReader on the host.
+    public net.minecraft.world.flag.FeatureFlagSet enabledFeatures() { throw new UnsupportedOperationException(); }
     public java.util.List<Entity> getEntities(Entity except, AABB area, java.util.function.Predicate<? super Entity> filter) { throw new UnsupportedOperationException(); }
     public void addParticle(net.minecraft.core.particles.ParticleOptions particle, boolean overrideLimiter, boolean alwaysShow,
             double x, double y, double z, double xd, double yd, double zd) { throw new UnsupportedOperationException(); }
