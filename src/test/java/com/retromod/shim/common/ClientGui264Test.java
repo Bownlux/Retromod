@@ -27,6 +27,7 @@ import org.objectweb.asm.tree.analysis.BasicVerifier;
 import java.util.List;
 import java.util.function.Consumer;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -48,6 +49,13 @@ class ClientGui264Test {
     private static final String LEVEL = "net/minecraft/client/multiplayer/ClientLevel";
     private static final String LEVEL_HEAD = "Lnet/minecraft/client/multiplayer/ClientPacketListener;L" + LEVEL + "$ClientLevelData;"
             + "Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/core/Holder;IILnet/minecraft/client/renderer/extract/LevelExtractor;";
+
+    private static final String TAB_NAVIGATION_BAR = COMPONENTS + "tabs/TabNavigationBar";
+    private static final String MENU_TAB_BAR = COMPONENTS + "tabs/MenuTabBar";
+    private static final String TAB_MANAGER = "Lnet/minecraft/client/gui/components/tabs/TabManager;";
+    private static final String OLD_BAR = "(I" + TAB_MANAGER + "Ljava/lang/Iterable;)V";
+    private static final String BAR_263 = "(IIII" + TAB_MANAGER
+            + "Lcom/google/common/collect/ImmutableList;Lcom/google/common/collect/ImmutableList;)V";
 
     private final String previousHost = RetromodVersion.TARGET_MC_VERSION;
 
@@ -214,6 +222,63 @@ class ClientGui264Test {
         assertTrue(calls(constructor, bar, "<init>", "(IIII" + manager + "Ljava/util/Map;" + COMPONENT + ")V"));
         assertTrue(calls(method(node, "make", "()L" + bar + ";"), LegacyClientGui264.TAB_BARS, "menuTabBar"));
         assertVerifies(node);
+    }
+
+    @Test
+    void aSubclassOf261sFullWidthTabBarBecomesAMenuTabBar() {
+        RetromodTransformer t = host264();
+        t.setModSourceVersion("26.1");
+
+        ClassNode node = read(t.transformClass(oldTabBarSubclass("test/ScrollingBar"), "test/ScrollingBar.class"));
+        MethodNode constructor = method(node, "<init>", OLD_BAR);
+
+        assertEquals(MENU_TAB_BAR, node.superName, "26.4's menu tab bar sizes and centers its tabs, as 26.1's bar did");
+        assertTrue(calls(constructor, LegacyClientGui264.TAB_BARS, "oldBarArguments"), "the width and tabs become 26.4's arguments");
+        assertTrue(calls(constructor, MENU_TAB_BAR, "<init>", "(IIII" + TAB_MANAGER + "Ljava/util/Map;" + COMPONENT + ")V"));
+        assertTrue(calls(method(node, "make", "()L" + TAB_NAVIGATION_BAR + ";"), LegacyClientGui264.TAB_BARS, "oldBar"));
+        assertVerifies(node);
+    }
+
+    @Test
+    void aTabBarSubclassStaysOnItsBaseUnlessItWasWrittenFor261sConstructor() {
+        RetromodTransformer t = host264();
+        t.setModSourceVersion("26.2");
+        ClassNode newer = read(t.transformClass(oldTabBarSubclass("test/NewerBar"), "test/NewerBar.class"));
+        assertEquals(TAB_NAVIGATION_BAR, newer.superName, "a mod built for 26.2 or later extends the live bar");
+
+        // A mod that declares no version keeps the rebase only if it calls 26.1's constructor.
+        t.setModSourceVersion(null);
+        String live = "(IIIILnet/minecraft/client/gui/layouts/LinearLayout$Orientation;I" + TAB_MANAGER + "Ljava/util/Map;"
+                + COMPONENT + ")V";
+        ClassNode unknown = read(t.transformClass(tabBarSubclass("test/LiveBar", live), "test/LiveBar.class"));
+        assertEquals(TAB_NAVIGATION_BAR, unknown.superName);
+        assertTrue(calls(method(unknown, "<init>", live), TAB_NAVIGATION_BAR, "<init>", live));
+    }
+
+    @Test
+    void aReadableHostMenuTabBarStillTakesA261Subclass() {
+        RetromodTransformer t = host264();
+        t.setModSourceVersion("26.1");
+        makeHostMenuTabBarReadable(t);
+
+        ClassNode node = read(t.transformClass(oldTabBarSubclass("test/ScrollingBar"), "test/ScrollingBar.class"));
+
+        assertEquals(MENU_TAB_BAR, node.superName, "the old constructor comes from the registered adapter, not the host's bytes");
+    }
+
+    @Test
+    void aVersionlessSubclassOf263sTabBarStaysOnItsBase() {
+        RetromodTransformer t = host264();
+        t.setModSourceVersion(null);
+
+        // 26.3's bar constructor has the descriptor of 26.3's menu tab bar constructor, which the 26.4 step also rewrites.
+        ClassNode node = read(t.transformClass(tabBarSubclass("test/Bar263", BAR_263), "test/Bar263.class"));
+        makeHostMenuTabBarReadable(t);
+        ClassNode inGame = read(t.transformClass(tabBarSubclass("test/InGameBar263", BAR_263), "test/InGameBar263.class"));
+
+        assertEquals(TAB_NAVIGATION_BAR, node.superName, "only a call to 26.1's constructor moves a subclass onto the menu tab bar");
+        assertTrue(calls(method(node, "<init>", BAR_263), TAB_NAVIGATION_BAR, "<init>", BAR_263));
+        assertEquals(TAB_NAVIGATION_BAR, inGame.superName, "a readable host MenuTabBar does not change that");
     }
 
     @Test
@@ -544,6 +609,51 @@ class ClientGui264Test {
         mv.visitEnd();
         cw.visitEnd();
         return cw.toByteArray();
+    }
+
+    /** A subclass of 26.1's tab bar, as YetAnotherConfigLib wrote its scrolling bar, and a factory that builds 26.1's bar. */
+    private static byte[] oldTabBarSubclass(String name) {
+        return tabBarSubclass(name, OLD_BAR);
+    }
+
+    private static byte[] tabBarSubclass(String name, String superDesc) {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, name, null, TAB_NAVIGATION_BAR, null);
+        MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", superDesc, null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        int slot = 1;
+        for (org.objectweb.asm.Type argument : org.objectweb.asm.Type.getArgumentTypes(superDesc)) {
+            init.visitVarInsn(argument.getOpcode(Opcodes.ILOAD), slot);
+            slot += argument.getSize();
+        }
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, TAB_NAVIGATION_BAR, "<init>", superDesc, false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        MethodVisitor make = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "make", "()L" + TAB_NAVIGATION_BAR + ";", null, null);
+        make.visitCode();
+        make.visitTypeInsn(Opcodes.NEW, TAB_NAVIGATION_BAR);
+        make.visitInsn(Opcodes.DUP);
+        make.visitInsn(Opcodes.ICONST_0);
+        make.visitInsn(Opcodes.ACONST_NULL);
+        make.visitInsn(Opcodes.ACONST_NULL);
+        make.visitMethodInsn(Opcodes.INVOKESPECIAL, TAB_NAVIGATION_BAR, "<init>", OLD_BAR, false);
+        make.visitInsn(Opcodes.ARETURN);
+        make.visitMaxs(0, 0);
+        make.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    // In the game Retromod can read the host's MenuTabBar, which declares only 26.4's constructor.
+    private static void makeHostMenuTabBarReadable(RetromodTransformer t) {
+        ClassWriter host = new ClassWriter(0);
+        host.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, MENU_TAB_BAR, null, TAB_NAVIGATION_BAR, null);
+        host.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(IIII" + TAB_MANAGER + "Ljava/util/Map;" + COMPONENT + ")V", null, null)
+                .visitEnd();
+        host.visitEnd();
+        t.registerSyntheticClass(MENU_TAB_BAR, host.toByteArray());
     }
 
     private static RetromodTransformer host264() {

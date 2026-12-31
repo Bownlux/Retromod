@@ -14,7 +14,8 @@ public final class Mc26_2To26_3CoreMoves {
     /** Registers every move, through each loader's own shim since ShimRegistry searches per loader. */
     public static void register(RetromodTransformer t) {
         registerPushReactionRenames(t);
-        // Axis, VertexConsumer and NarrationElementOutput gained abstract methods; old classes and Axis lambdas get them.
+        // Axis, VertexConsumer, NarrationElementOutput and the advancement listener gained abstract methods; old classes and
+        // Axis lambdas get them.
         LegacyAddedAbstractMethods.register(t, "26.3");
         LegacyResourceSelectorBridge.register(t);
         // Every biome now spawns creatures with the same fixed probability.

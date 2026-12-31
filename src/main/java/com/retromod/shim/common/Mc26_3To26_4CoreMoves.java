@@ -38,6 +38,8 @@ public final class Mc26_3To26_4CoreMoves {
         LegacyArgumentsAndFields264.register(t);
         LegacySilentRenames264.register(t);
         LegacyPrivateFieldRenames264.register(t);
+        // SpriteSet.size and StringRepresentableArgument.type became abstract; old sprite sets and enum arguments get them.
+        LegacyAddedAbstractMethods.register(t, "26.4");
     }
 
     private static void registerAll(RetromodTransformer t) {

@@ -4,9 +4,11 @@
  */
 package com.retromod.shim.common;
 
+import com.retromod.core.RetromodTransformer;
 import com.retromod.shim.fabric.FabricLegacyRegistrationApiShim;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 
@@ -69,6 +71,96 @@ class FabricLegacyCustomIngredientTest {
                 "a 1.21.2 ingredient already lists item holders");
     }
 
+    @Test
+    @DisplayName("getMatchingStacks() lists a stack of each item when the ingredient wrote only a newer method")
+    void matchingStacksComeFromTheItems() throws Exception {
+        HostStubs host = new HostStubs()
+                .add(HostStubs.iface(HOLDER))
+                .add(HostStubs.plainClass("test/Item", "java/lang/Object", HOLDER))
+                .add(stack())
+                .add(ingredientInterface())
+                .add(FabricLegacyRegistrationApiShim.LEGACY_INGREDIENT, FabricLegacyRegistrationApiShim.generateLegacyIngredient())
+                .add(newerIngredient());
+        Object diamond = host.load("test/Item").getConstructor().newInstance();
+        Object stone = host.load("test/Item").getConstructor().newInstance();
+        Class<?> mod = host.load("mod/NewerIngredient");
+        mod.getField("items").set(null, List.of(diamond, stone));
+
+        List<?> stacks = (List<?>) host.load(FabricLegacyRegistrationApiShim.LEGACY_INGREDIENT).getMethod("getMatchingStacks")
+                .invoke(mod.getConstructor().newInstance());
+        var item = host.load(STACK).getMethod("typeHolder");
+        assertEquals(List.of(diamond, stone), stacks.stream().map(stack -> invoke(item, stack)).toList(),
+                "a 1.21.4 ingredient's items, as the stacks 1.21.1 listed");
+    }
+
+    @Test
+    @DisplayName("a mod built for 26.1 or newer keeps Fabric API's ingredient interfaces; an older one gets the rebuilt ones")
+    void onlyOlderModsGetTheRebuiltInterfaces() {
+        RetromodTransformer transformer = RetromodTransformer.getInstance();
+        try {
+            transformer.clearRedirectsForTesting();
+            new FabricLegacyRegistrationApiShim().registerRedirects(transformer);
+            byte[] ingredient = implementing("mod/OwnIngredient", INGREDIENT);
+            byte[] serializer = implementing("mod/OwnSerializer", SERIALIZER);
+
+            transformer.setModSourceVersion("26.1");
+            assertEquals(List.of(INGREDIENT), interfaces(transformer.transformClass(ingredient, "mod/OwnIngredient")),
+                    "26.1's Fabric API already names items()");
+            assertEquals(List.of(SERIALIZER), interfaces(transformer.transformClass(serializer, "mod/OwnSerializer")));
+            transformer.setModSourceVersion("1.21.1");
+            assertEquals(List.of(FabricLegacyRegistrationApiShim.LEGACY_INGREDIENT),
+                    interfaces(transformer.transformClass(ingredient, "mod/OwnIngredient")));
+            assertEquals(List.of(FabricLegacyRegistrationApiShim.LEGACY_INGREDIENT_SERIALIZER),
+                    interfaces(transformer.transformClass(serializer, "mod/OwnSerializer")));
+        } finally {
+            transformer.clearRedirectsForTesting();
+            transformer.setModSourceVersion(null);
+        }
+    }
+
+    private static Object invoke(java.lang.reflect.Method method, Object target) {
+        try {
+            return method.invoke(target);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static byte[] implementing(String name, String iface) {
+        ClassWriter cw = new ClassWriter(0);
+        cw.visit(V17, ACC_PUBLIC, name, null, "java/lang/Object", new String[]{iface});
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static List<String> interfaces(byte[] bytes) {
+        return List.of(new ClassReader(bytes).getInterfaces());
+    }
+
+    /** A 1.21.4 ingredient whose {@code getMatchingItems()} streams the public static {@code items} list. */
+    private static byte[] newerIngredient() {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(V17, ACC_PUBLIC, "mod/NewerIngredient", null, "java/lang/Object",
+                new String[]{FabricLegacyRegistrationApiShim.LEGACY_INGREDIENT});
+        cw.visitField(ACC_PUBLIC | ACC_STATIC, "items", "Ljava/util/List;", null, null).visitEnd();
+        MethodVisitor init = cw.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(ALOAD, 0);
+        init.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        MethodVisitor items = cw.visitMethod(ACC_PUBLIC, "getMatchingItems", "()Ljava/util/stream/Stream;", null, null);
+        items.visitCode();
+        items.visitFieldInsn(GETSTATIC, "mod/NewerIngredient", "items", "Ljava/util/List;");
+        items.visitMethodInsn(INVOKEINTERFACE, "java/util/List", "stream", "()Ljava/util/stream/Stream;", true);
+        items.visitInsn(ARETURN);
+        items.visitMaxs(0, 0);
+        items.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
     private static final String HOLDER = "net/minecraft/core/Holder";
     private static final String STACK = "net/minecraft/world/item/ItemStack";
     private static final String INGREDIENT = "net/fabricmc/fabric/api/recipe/v1/ingredient/CustomIngredient";
@@ -81,7 +173,7 @@ class FabricLegacyCustomIngredientTest {
         return cw.toByteArray();
     }
 
-    /** {@code class ItemStack { ItemStack(Holder item, boolean empty); boolean isEmpty(); Holder typeHolder(); }} */
+    /** {@code class ItemStack { ItemStack(Holder item, boolean empty); ItemStack(Holder item); boolean isEmpty(); Holder typeHolder(); }} */
     private static byte[] stack() {
         ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         cw.visit(V17, ACC_PUBLIC, STACK, null, "java/lang/Object", null);
@@ -100,6 +192,15 @@ class FabricLegacyCustomIngredientTest {
         init.visitInsn(RETURN);
         init.visitMaxs(0, 0);
         init.visitEnd();
+        MethodVisitor one = cw.visitMethod(ACC_PUBLIC, "<init>", "(L" + HOLDER + ";)V", null, null);
+        one.visitCode();
+        one.visitVarInsn(ALOAD, 0);
+        one.visitVarInsn(ALOAD, 1);
+        one.visitInsn(ICONST_0);
+        one.visitMethodInsn(INVOKESPECIAL, STACK, "<init>", "(L" + HOLDER + ";Z)V", false);
+        one.visitInsn(RETURN);
+        one.visitMaxs(0, 0);
+        one.visitEnd();
         MethodVisitor empty = cw.visitMethod(ACC_PUBLIC, "isEmpty", "()Z", null, null);
         empty.visitCode();
         empty.visitVarInsn(ALOAD, 0);

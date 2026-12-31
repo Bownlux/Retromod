@@ -8,6 +8,11 @@ public class MenuTabBar extends TabNavigationBar {
 
     public static class Builder extends TabNavigationBar.Builder {
         public Builder addTab(Component title, Tab tab) { throw new UnsupportedOperationException(); }
+        public MenuTabBar build() { throw new UnsupportedOperationException(); }
+    }
+
+    public static class MenuTabButton extends net.minecraft.client.gui.components.TabButton {
+        public MenuTabButton(TabManager manager, Tab tab, int width, int height, Component title) { throw new UnsupportedOperationException(); }
     }
     // 26.4
     public MenuTabBar(int x, int y, int width, int height, TabManager manager,

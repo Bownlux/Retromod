@@ -99,8 +99,9 @@ public final class MixinMissingAccessorFallback {
                 continue;
             }
             // A bridge registered for exactly this member proves it is gone, so it is used even where another member has its type.
+            // Mixin binds only a member the target declares itself, so one a superclass now holds takes the bridge too.
             InsnList bridged = member == null || targets.size() != 1 || name == null
-                    || declaresNamed(host, targets.get(0), name, member, invoker != null)
+                    || declaresOwn(host, targets.get(0), name, member, invoker != null)
                     ? null : MixinBridgedMembers.accessorBody(method, targets.get(0), name, invoker != null, host, memberBridges);
             if (bridged != null) {
                 bridges.add(useBridge(mixin, method, targets.get(0), name, bridged));
@@ -178,6 +179,13 @@ public final class MixinMissingAccessorFallback {
             pending.addAll(host.directSupertypes(type));
         }
         return false;
+    }
+
+    /** Whether the target itself declares a member of the accessor's type whose name matches, ignoring case as Mixin does. */
+    private static boolean declaresOwn(FuzzyMethodResolver host, String target, String name, String member, boolean invoker) {
+        return invoker
+                ? host.getDeclaredMethods(target).stream().anyMatch(m -> m.descriptor().equals(member) && m.name().equalsIgnoreCase(name))
+                : host.getDeclaredFields(target).stream().anyMatch(f -> f.descriptor().equals(member) && f.name().equalsIgnoreCase(name));
     }
 
     /** Gives the accessor the bridged body, as {@link #replaceBody} does, and returns the class that body calls. */

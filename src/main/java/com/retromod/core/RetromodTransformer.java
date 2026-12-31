@@ -282,6 +282,8 @@ public class RetromodTransformer implements ClassFileTransformer {
     private final ThreadLocal<Boolean> currentClassIsMixin = ThreadLocal.withInitial(() -> Boolean.FALSE);
     /** The super constructors the class being transformed calls, as written, when its base has a version-limited rebase. */
     private final ThreadLocal<Set<String>> currentSuperConstructorCalls = new ThreadLocal<>();
+    /** The old base constructors a version-limited rebase rebuilds, by old superclass, where the rebase names them. */
+    private final Map<String, Set<String>> rebasedConstructors = new ConcurrentHashMap<>();
     /** The sheet the class's own old particle render type returned, read before any pass rewrites its constant. */
     private final ThreadLocal<com.retromod.shim.common.LegacyParticleRenderTypeAdapter.OldSheet> currentOldParticleSheet =
             new ThreadLocal<>();
@@ -4596,6 +4598,12 @@ public class RetromodTransformer implements ClassFileTransformer {
         legacyOnlyRebases.put(oldSuperclass, firstVersionWithout);
     }
 
+    /** Keeps a version-limited rebase only for a class whose super call names one of these old constructors. */
+    public void limitSuperclassRebaseToConstructors(String oldSuperclass, String... oldConstructors) {
+        if (!admitsType(oldSuperclass)) return;
+        rebasedConstructors.put(oldSuperclass, Set.of(oldConstructors));
+    }
+
     /** Whether a rebase limited by {@link #limitSuperclassRebaseToModsBefore} skips the current mod. */
     private boolean rebaseSkipsCurrentMod(String oldSuperclass) {
         if (legacyOnlyRebases.isEmpty()) return false;
@@ -4637,11 +4645,14 @@ public class RetromodTransformer implements ClassFileTransformer {
     }
 
     /** Whether the class being transformed was written against the old shape a version-limited rebase rebuilds. */
-    private boolean callsRebasedConstructor(String newSuperclass) {
+    private boolean callsRebasedConstructor(String oldSuperclass, String newSuperclass) {
         // The old base lives on with new constructors, so the super constructor the class calls decides, whatever
         // version its mod declares.
         Set<String> calls = currentSuperConstructorCalls.get();
-        Set<String> rebuilt = calls == null || calls.isEmpty() ? null : declaredConstructors(newSuperclass);
+        if (calls == null || calls.isEmpty()) return true;
+        // A rebase onto a host class names the old constructors it rebuilds, because the host class does not declare them.
+        Set<String> rebuilt = rebasedConstructors.get(oldSuperclass);
+        if (rebuilt == null) rebuilt = declaredConstructors(newSuperclass);
         // Nothing to compare: the version check alone decides, as before.
         if (rebuilt == null) return true;
         for (String call : calls) {
@@ -4978,6 +4989,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         staticCallRedirects.clear();
         legacyOnlyClassRedirects.clear();
         legacyOnlyRebases.clear();
+        rebasedConstructors.clear();
         knownVersionClassRedirects.clear();
         newerOnlyClassRedirects.clear();
         newerModClassTargets.clear();
@@ -8026,7 +8038,7 @@ public class RetromodTransformer implements ClassFileTransformer {
                 // A class that calls only the live base's constructors was written for it, as ResourcefulLib's
                 // 26.1 listener is, even when the mod declares an older version.
                 if (redirect != null && legacyOnlyRebases.containsKey(superName)
-                        && !callsRebasedConstructor(redirect.newSuperclass())) {
+                        && !callsRebasedConstructor(superName, redirect.newSuperclass())) {
                     redirect = null;
                 }
                 if (redirect != null && isLegacyBaseSaturated(redirect.newSuperclass())) {

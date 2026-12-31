@@ -12,6 +12,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.FieldNode;
@@ -29,10 +30,11 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
-/** Gives a mod's classes and lambdas the interface methods a newer host made abstract, answered as the old host did. */
+/** Gives a mod's classes and lambdas the methods a newer host made abstract in an interface or base class, answered as the old host did. */
 public final class LegacyAddedAbstractMethods {
 
     public static final String FLAG = "legacy-added-abstract-methods";
@@ -44,11 +46,35 @@ public final class LegacyAddedAbstractMethods {
     static final String NARRATION_TRIGGER = "net/minecraft/client/gui/narration/NarrationTrigger";
     static final String COMPONENT_PATH = "net/minecraft/client/gui/ComponentPath";
     static final String LISTENER = "net/minecraft/client/gui/components/events/GuiEventListener";
+    static final String TAB = "net/minecraft/client/gui/components/tabs/Tab";
+    static final String SPRITE_SET = "net/minecraft/client/particle/SpriteSet";
+    static final String ENUM_ARGUMENT = "net/minecraft/commands/arguments/StringRepresentableArgument";
+    static final String CLIENT_ADVANCEMENTS = "net/minecraft/client/multiplayer/ClientAdvancements";
+    static final String ADVANCEMENT_LISTENER = CLIENT_ADVANCEMENTS + "$Listener";
     static final String BOOLEANS = RebuiltApiClasses.ROOT + "minecraft/serialization/LegacyDynamicOpsBooleans";
     static final String AXIS_LAMBDA = RebuiltApiClasses.ROOT + "minecraft/math/LegacyAxisLambda";
+    static final String TAB_LAYOUT = RebuiltApiClasses.ROOT + "minecraft/client/gui/components/tabs/LegacyTabLayout";
+    static final String ENUM_ARGUMENT_TYPES = RebuiltApiClasses.ROOT + "minecraft/commands/LegacyEnumArgumentTypes";
+    static final String ADVANCEMENT_UPDATES = RebuiltApiClasses.ROOT + "minecraft/client/multiplayer/LegacyAdvancementUpdates";
+    static final String TREE_LISTENER = RebuiltApiClasses.ROOT + "minecraft/client/multiplayer/LegacyAdvancementTreeListener";
 
-    /** One method a host made abstract, the first host where it is, the rebuilt class its body calls if any, and that body. */
-    record Gap(String owner, String name, String desc, String firstHost, String helper, Body body) {
+    private static final String SPRITE = "Lnet/minecraft/client/renderer/texture/TextureAtlasSprite;";
+    private static final String NODE = "Lnet/minecraft/advancements/AdvancementNode;";
+    // The lookups a sprite set answers from the sprites it keeps.
+    private static final Set<String> SPRITE_LOOKUPS = Set.of("get(II)" + SPRITE,
+            "get(Lnet/minecraft/util/RandomSource;)" + SPRITE, "first()" + SPRITE);
+    // 26.1's per-node callbacks that an old advancement listener implements, by name and descriptor.
+    private static final List<String> TREE_CALLBACKS = List.of("onAddAdvancementRoot(" + NODE + ")V",
+            "onRemoveAdvancementRoot(" + NODE + ")V", "onAddAdvancementTask(" + NODE + ")V", "onRemoveAdvancementTask(" + NODE + ")V",
+            "onUpdateAdvancementProgress(" + NODE + "Lnet/minecraft/advancements/AdvancementProgress;)V");
+
+    /** One method a host made abstract, its first host, the rebuilt class its body calls, that body, and any other registration. */
+    record Gap(String owner, String name, String desc, String firstHost, String helper, Body body,
+            Consumer<RetromodTransformer> alsoRegister) {
+        Gap(String owner, String name, String desc, String firstHost, String helper, Body body) {
+            this(owner, name, desc, firstHost, helper, body, null);
+        }
+
         String flag() {
             return FLAG + ":" + owner + "." + name + desc;
         }
@@ -64,7 +90,7 @@ public final class LegacyAddedAbstractMethods {
     record LambdaGap(String iface, String sam, String samDesc, String wrapper, String lambdaIface, String wrap) {}
 
     // Each row was checked with javap on the 26.1.2 to 26.4.1 clients and DFU 9.0.19 to 11.0.22: abstract from its first
-    // host, a default or missing before it.
+    // host, a default or missing before it. An owner is an interface, or an abstract class a mod's class extends.
     static final List<Gap> GAPS = List.of(
             // DFU 10, which 26.2 ships, made both abstract; DFU 9's defaults stored a boolean as a byte.
             new Gap(DYNAMIC_OPS, "createBoolean", "(Z)Ljava/lang/Object;", "26.2", BOOLEANS,
@@ -86,7 +112,18 @@ public final class LegacyAddedAbstractMethods {
             // Any trigger but KEYBOARD narrates the hovered child before the focused one and keeps 26.1's priorities, and
             // SYSTEM is the one no input caused.
             new Gap(NARRATION_OUTPUT, "narrationTrigger", "()L" + NARRATION_TRIGGER + ";", "26.3", null,
-                    LegacyAddedAbstractMethods::systemTrigger));
+                    LegacyAddedAbstractMethods::systemTrigger),
+            // An old tab lists and places its own widgets; its layout is those widgets where the tab put them.
+            new Gap(TAB, "getLayout", "()Lnet/minecraft/client/gui/layouts/Layout;", "26.2", TAB_LAYOUT,
+                    LegacyAddedAbstractMethods::callHelper),
+            // 26.3 calls one update where 26.1 called the listener for each node added, removed or progressed.
+            new Gap(ADVANCEMENT_LISTENER, "onAdvancementsUpdated", "()V", "26.3", ADVANCEMENT_UPDATES,
+                    LegacyAddedAbstractMethods::sendTreeCallbacks, LegacyAddedAbstractMethods::restartOnRegister),
+            // A sprite set counts the sprites it keeps.
+            new Gap(SPRITE_SET, "size", "()I", "26.4", null, LegacyAddedAbstractMethods::spriteCount),
+            // An old enum argument is its own one value, as 26.4's enum arguments are.
+            new Gap(ENUM_ARGUMENT, "type", "()Lnet/minecraft/commands/arguments/SerializableArgument$Type;", "26.4",
+                    ENUM_ARGUMENT_TYPES, LegacyAddedAbstractMethods::callHelper));
 
     // Axis had one abstract method before 26.3, so mods built it with lambdas; no other gap type did.
     static final List<LambdaGap> LAMBDAS = List.of(
@@ -108,6 +145,7 @@ public final class LegacyAddedAbstractMethods {
             if (gap.helper() != null) RebuiltApiClasses.registerTree(t, gap.helper());
             t.enablePostProcess(FLAG);
             t.enablePostProcess(gap.flag());
+            if (gap.alsoRegister() != null) gap.alsoRegister().accept(t);
             owners.add(gap.owner());
         }
         // A lambda of the old single-method interface is built as the rebuilt class's interface, which it wraps.
@@ -139,7 +177,7 @@ public final class LegacyAddedAbstractMethods {
         try {
             ClassReader reader = new ClassReader(classBytes);
             // Most classes list none of these types, so the header decides before the class is read.
-            List<Gap> gaps = gapsFor(reader.getInterfaces(), enabled, modVersion);
+            List<Gap> gaps = gapsFor(reader.getSuperName(), reader.getInterfaces(), enabled, modVersion);
             if (gaps.isEmpty()) return classBytes;
             ClassNode node = new ClassNode();
             reader.accept(node, 0);
@@ -158,10 +196,11 @@ public final class LegacyAddedAbstractMethods {
         }
     }
 
-    private static List<Gap> gapsFor(String[] interfaces, Predicate<String> enabled, String modVersion) {
+    private static List<Gap> gapsFor(String superName, String[] interfaces, Predicate<String> enabled, String modVersion) {
         List<Gap> gaps = new ArrayList<>();
         for (Gap gap : GAPS) {
-            if (!List.of(interfaces).contains(gap.owner()) || !enabled.test(gap.flag())) continue;
+            boolean extendsOwner = gap.owner().equals(superName) || List.of(interfaces).contains(gap.owner());
+            if (!extendsOwner || !enabled.test(gap.flag())) continue;
             // A mod built for the gap's host or later wrote the method or meant to inherit it, so it keeps its shape.
             if (modVersion != null && RetromodVersion.compareMcVersions(modVersion, gap.firstHost()) >= 0) continue;
             gaps.add(gap);
@@ -258,6 +297,103 @@ public final class LegacyAddedAbstractMethods {
         code.add(new FieldInsnNode(Opcodes.GETSTATIC, NARRATION_TRIGGER, "SYSTEM", "L" + NARRATION_TRIGGER + ";"));
         code.add(new InsnNode(Opcodes.ARETURN));
         return true;
+    }
+
+    // A sprite set counts what its own getSprites() lists, as architectury's do, or the one list its sprite lookups read.
+    private static boolean spriteCount(Gap gap, ClassNode node, InsnList code, Function<String, ClassNode> classes) {
+        boolean isInterface = (node.access & Opcodes.ACC_INTERFACE) != 0;
+        boolean listsSprites = reaches(node, "getSprites", "()Ljava/util/List;", classes);
+        FieldNode sprites = listsSprites ? null : spriteList(node);
+        if (!listsSprites && sprites == null) return false;
+        code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        if (listsSprites) {
+            code.add(new MethodInsnNode(isInterface ? Opcodes.INVOKEINTERFACE : Opcodes.INVOKEVIRTUAL, node.name, "getSprites",
+                    "()Ljava/util/List;", isInterface));
+        } else {
+            code.add(new FieldInsnNode(Opcodes.GETFIELD, node.name, sprites.name, sprites.desc));
+        }
+        code.add(new MethodInsnNode(Opcodes.INVOKEINTERFACE, "java/util/List", "size", "()I", true));
+        code.add(new InsnNode(Opcodes.IRETURN));
+        return true;
+    }
+
+    /** The one List field a class's own sprite lookups read, as vanilla's sprite set keeps its sprites; else null. */
+    private static FieldNode spriteList(ClassNode node) {
+        if ((node.access & Opcodes.ACC_INTERFACE) != 0) return null;
+        Set<String> read = new HashSet<>();
+        for (MethodNode method : node.methods) {
+            if (!SPRITE_LOOKUPS.contains(method.name + method.desc)) continue;
+            for (AbstractInsnNode insn : method.instructions) {
+                if (insn instanceof FieldInsnNode field && field.getOpcode() == Opcodes.GETFIELD && field.owner.equals(node.name)
+                        && field.desc.equals("Ljava/util/List;")) {
+                    read.add(field.name);
+                }
+            }
+        }
+        List<FieldNode> lists = node.fields.stream()
+                .filter(f -> (f.access & Opcodes.ACC_STATIC) == 0 && read.contains(f.name))
+                .toList();
+        return lists.size() == 1 ? lists.get(0) : null;
+    }
+
+    /** Whether the type, a superclass or an interface it inherits, from the jar or the host, declares an instance method. */
+    private static boolean reaches(ClassNode node, String name, String desc, Function<String, ClassNode> classes) {
+        ArrayDeque<ClassNode> todo = new ArrayDeque<>(List.of(node));
+        Set<String> seen = new HashSet<>();
+        while (!todo.isEmpty()) {
+            ClassNode each = todo.poll();
+            if (!seen.add(each.name)) continue;
+            if (each.methods.stream().anyMatch(m -> m.name.equals(name) && m.desc.equals(desc)
+                    && (m.access & (Opcodes.ACC_STATIC | Opcodes.ACC_PRIVATE)) == 0)) {
+                return true;
+            }
+            List<String> supers = new ArrayList<>(each.interfaces);
+            if (each.superName != null) supers.add(each.superName);
+            for (String next : supers) {
+                ClassNode parent = classes.apply(next);
+                if (parent != null) todo.add(parent);
+            }
+        }
+        return false;
+    }
+
+    // An old listener still has 26.1's per-node callbacks; the rebuilt update tells it what changed through them.
+    private static boolean sendTreeCallbacks(Gap gap, ClassNode node, InsnList code, Function<String, ClassNode> classes) {
+        if ((node.access & Opcodes.ACC_INTERFACE) != 0) return false;
+        for (String callback : TREE_CALLBACKS) {
+            int split = callback.indexOf('(');
+            if (!hasPublicBody(node, callback.substring(0, split), callback.substring(split), classes)) return false;
+        }
+        // The class already implements the rebuilt interface of those callbacks, so listing it lets the update call them.
+        if (!node.interfaces.contains(TREE_LISTENER)) node.interfaces.add(TREE_LISTENER);
+        code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, gap.helper(), gap.name(), "(L" + TREE_LISTENER + ";)V", false));
+        code.add(new InsnNode(Opcodes.RETURN));
+        return true;
+    }
+
+    /** Whether the class or a superclass, from the jar or the host, has a public method of this shape with a body. */
+    private static boolean hasPublicBody(ClassNode node, String name, String desc, Function<String, ClassNode> classes) {
+        Set<String> seen = new HashSet<>();
+        for (ClassNode each = node; each != null && seen.add(each.name);
+                each = each.superName == null ? null : classes.apply(each.superName)) {
+            for (MethodNode method : each.methods) {
+                if (method.name.equals(name) && method.desc.equals(desc)) {
+                    return (method.access & Opcodes.ACC_PUBLIC) != 0
+                            && (method.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_STATIC)) == 0;
+                }
+            }
+        }
+        return false;
+    }
+
+    // 26.1 told a listener of the whole tree when it registered, so the old call starts what it heard over.
+    private static void restartOnRegister(RetromodTransformer t) {
+        String listener = "L" + ADVANCEMENT_LISTENER + ";";
+        t.registerWrappingMethodRedirect(CLIENT_ADVANCEMENTS, "setListener", "(" + listener + ")V", ADVANCEMENT_UPDATES,
+                "setListener", "(L" + CLIENT_ADVANCEMENTS + ";" + listener + ")V");
+        // The host still has setListener, and a mod built for 26.3 or later wrote its listener for the one update call.
+        t.limitRedirectToModsBefore(CLIENT_ADVANCEMENTS, "setListener", "(" + listener + ")V", "26.3");
     }
 
     // A class shaped like vanilla's Path, with one child path, answers the child's leaf; one with none is its own leaf.

@@ -22,6 +22,7 @@ public interface SerializableArgument<T> {
     Type<? extends SerializableArgument<T>> type();
     default ArgumentType<T> toBrigadier() { throw new UnsupportedOperationException(); }
     default Collection<String> getExamples() { throw new UnsupportedOperationException(); }
+    static <A extends SerializableArgument<?>> Type<A> singletonType(A argument) { throw new UnsupportedOperationException(); }
 
     // A record on the host.
     final class Type<A extends SerializableArgument<?>> {

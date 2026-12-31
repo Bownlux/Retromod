@@ -56,6 +56,8 @@ public class FabricLegacyRegistrationApiShim implements MinecraftVersionedApiShi
     static final String INGREDIENT_SERIALIZER = CUSTOM_INGREDIENT + "Serializer";
     public static final String LEGACY_INGREDIENT = "com/retromod/shim/fabric/embedded/LegacyCustomIngredient";
     public static final String LEGACY_INGREDIENT_SERIALIZER = "com/retromod/shim/fabric/embedded/LegacyCustomIngredientSerializer";
+    // The first Minecraft whose Fabric API names the ingredient methods items(), getCodec() and getStreamCodec().
+    static final String FIRST_RENAMED_INGREDIENTS = "26.1";
     private static final String MAP_CODEC = "com/mojang/serialization/MapCodec";
     private static final String STREAM_CODEC = "net/minecraft/network/codec/StreamCodec";
 
@@ -117,6 +119,9 @@ public class FabricLegacyRegistrationApiShim implements MinecraftVersionedApiShi
             transformer.registerSyntheticClass(LEGACY_INGREDIENT_SERIALIZER, generateLegacyIngredientSerializer());
             transformer.registerInterfaceReplacement(CUSTOM_INGREDIENT, LEGACY_INGREDIENT);
             transformer.registerInterfaceReplacement(INGREDIENT_SERIALIZER, LEGACY_INGREDIENT_SERIALIZER);
+            // A mod built for 26.1 or newer already writes items(), getCodec() and getStreamCodec().
+            transformer.limitInterfaceReplacementToModsBefore(CUSTOM_INGREDIENT, FIRST_RENAMED_INGREDIENTS);
+            transformer.limitInterfaceReplacementToModsBefore(INGREDIENT_SERIALIZER, FIRST_RENAMED_INGREDIENTS);
         }
     }
 
@@ -137,7 +142,8 @@ public class FabricLegacyRegistrationApiShim implements MinecraftVersionedApiShi
     /**
      * {@code interface LegacyCustomIngredient extends CustomIngredient}: {@code items()} answers from the method the mod's
      * Fabric API had. 1.21.1 listed stacks in {@code getMatchingStacks()}, 1.21.2 and 1.21.3 listed item holders there,
-     * and 1.21.4 to 1.21.11 streamed holders from {@code getMatchingItems()}, which a newer mod overrides itself.
+     * and 1.21.4 to 1.21.11 streamed holders from {@code getMatchingItems()}, which a newer mod overrides itself. An
+     * ingredient that has no {@code getMatchingStacks()} lists a stack of each item it matches there, as 1.21.1 did.
      */
     public static byte[] generateLegacyIngredient() {
         ClassWriter cw = newWriter();
@@ -146,7 +152,21 @@ public class FabricLegacyRegistrationApiShim implements MinecraftVersionedApiShi
         String stream = "()Ljava/util/stream/Stream;";
         String holder = "net/minecraft/core/Holder";
         String stack = "net/minecraft/world/item/ItemStack";
-        cw.visitMethod(ACC_PUBLIC | ACC_ABSTRACT, "getMatchingStacks", "()Ljava/util/List;", null, null).visitEnd();
+        // getMatchingStacks(): one stack of each item items() names. A class always overrides one of the three, so no call loops.
+        MethodVisitor stacks = cw.visitMethod(ACC_PUBLIC, "getMatchingStacks", "()Ljava/util/List;", null, null);
+        stacks.visitCode();
+        stacks.visitVarInsn(ALOAD, 0);
+        stacks.visitMethodInsn(INVOKEINTERFACE, LEGACY_INGREDIENT, "items", stream, true);
+        stacks.visitInvokeDynamicInsn("apply", "()Ljava/util/function/Function;", METAFACTORY,
+                org.objectweb.asm.Type.getMethodType("(Ljava/lang/Object;)Ljava/lang/Object;"),
+                new org.objectweb.asm.Handle(H_NEWINVOKESPECIAL, stack, "<init>", "(L" + holder + ";)V", false),
+                org.objectweb.asm.Type.getMethodType("(L" + holder + ";)L" + stack + ";"));
+        stacks.visitMethodInsn(INVOKEINTERFACE, "java/util/stream/Stream", "map",
+                "(Ljava/util/function/Function;)Ljava/util/stream/Stream;", true);
+        stacks.visitMethodInsn(INVOKEINTERFACE, "java/util/stream/Stream", "toList", "()Ljava/util/List;", true);
+        stacks.visitInsn(ARETURN);
+        stacks.visitMaxs(0, 0);
+        stacks.visitEnd();
 
         // getMatchingItems(): the old list as item holders, an empty stack leaving no item.
         MethodVisitor matching = cw.visitMethod(ACC_PUBLIC, "getMatchingItems", stream, null, null);

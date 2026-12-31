@@ -34,6 +34,8 @@ public final class LegacyClientGui264 {
     private static final String COMPONENTS = GUI + "components/";
     private static final String SCREENS = GUI + "screens/";
     private static final String COMPONENT = "Lnet/minecraft/network/chat/Component;";
+    // The first Minecraft whose tab bar keeps its tabs in a frame of rows and is a widget with its own width.
+    static final String FIRST_FRAMED_TAB_BAR = "26.2";
     private static final String OPTION = "net/minecraft/client/OptionInstance";
     private static final String OLD_TEXT_FIELD = GUI + "font/TextFieldHelper";
     private static final String PIPELINE = "Lcom/mojang/blaze3d/pipeline/RenderPipeline;";
@@ -129,6 +131,59 @@ public final class LegacyClientGui264 {
                 "(IIII" + manager + "Ljava/util/List;Ljava/util/List;)L" + bar + ";");
         t.registerSuperConstructorAdapter(bar, oldDesc, "(IIII" + manager + "Ljava/util/Map;" + COMPONENT + ")V",
                 LegacyClientGui264::tabGroups);
+        registerOldFullWidthBar(t, bar, manager);
+    }
+
+    // 26.1's bar took only its width and tabs, through a constructor an access widener opened. It sized and centered
+    // its tabs itself, which on 26.4 only the menu tab bar does, so a bar built that way is a menu tab bar.
+    private static void registerOldFullWidthBar(RetromodTransformer t, String menuBar, String manager) {
+        String navigation = COMPONENTS + "tabs/TabNavigationBar";
+        String widthAndTabs = "(I" + manager + "Ljava/lang/Iterable;)";
+        t.registerConstructorRedirect(navigation, widthAndTabs + "V", TAB_BARS, "oldBar", widthAndTabs + "L" + navigation + ";");
+        // A subclass moves onto the menu tab bar, whose public constructor then takes the old arguments. A mixin keeps
+        // the base its target has.
+        t.registerSuperclassRebaseSkippingMixins(navigation, menuBar);
+        t.limitSuperclassRebaseToModsBefore(navigation, FIRST_FRAMED_TAB_BAR);
+        // Only a call to 26.1's constructor proves the old shape. 26.2's and 26.3's bar constructor has the descriptor
+        // of the 26.3 menu tab bar constructor that registerTabBar rewrites.
+        t.limitSuperclassRebaseToConstructors(navigation, widthAndTabs + "V");
+        t.registerSuperConstructorAdapter(menuBar, widthAndTabs + "V", "(IIII" + manager + "Ljava/util/Map;" + COMPONENT + ")V",
+                LegacyClientGui264::oldBarArguments);
+        // An old accessor reads the bar's row of tabs and its width, which 26.2 moved into a frame and into the widget.
+        String self = "(L" + navigation + ";)";
+        String row = "Lnet/minecraft/client/gui/layouts/LinearLayout;";
+        t.registerExactTypedFieldStaticBridge(navigation, "layout", row, TAB_BARS, "rowLayout", self + row, null, null);
+        t.limitStaticFieldBridgeToModsBefore(navigation, "layout", FIRST_FRAMED_TAB_BAR);
+        t.registerExactTypedFieldStaticBridge(navigation, "width", "I", TAB_BARS, "width", self + "I", null, null);
+        t.limitStaticFieldBridgeToModsBefore(navigation, "width", FIRST_FRAMED_TAB_BAR);
+    }
+
+    // [.., width, manager, tabs] -> [.., 0, 0, width, 24, manager, groups, an empty name], 26.1's bar shape.
+    static void oldBarArguments(MethodVisitor mv) {
+        String arguments = TAB_BARS + "$OldBar";
+        mv.visitMethodInsn(INVOKESTATIC, TAB_BARS, "oldBarArguments",
+                "(ILnet/minecraft/client/gui/components/tabs/TabManager;Ljava/lang/Iterable;)L" + arguments + ";", false);
+        // Each value goes in under the holder, which stays on top until its last field is read.
+        pushUnder(mv, () -> mv.visitInsn(ICONST_0));
+        pushUnder(mv, () -> mv.visitInsn(ICONST_0));
+        pushUnder(mv, () -> readArgument(mv, arguments, "width", "I"));
+        pushUnder(mv, () -> mv.visitIntInsn(BIPUSH, 24));
+        pushUnder(mv, () -> readArgument(mv, arguments, "manager", "Lnet/minecraft/client/gui/components/tabs/TabManager;"));
+        mv.visitMethodInsn(INVOKEVIRTUAL, arguments, "groups", "()Ljava/util/Map;", false);
+        mv.visitMethodInsn(INVOKESTATIC, "net/minecraft/network/chat/Component", "empty",
+                "()Lnet/minecraft/network/chat/MutableComponent;", true);
+    }
+
+    // [.., holder] -> [.., value, holder] for a one-slot value.
+    private static void pushUnder(MethodVisitor mv, Runnable push) {
+        push.run();
+        mv.visitInsn(SWAP);
+    }
+
+    // [.., holder] -> [.., holder, holder.name()].
+    private static void readArgument(MethodVisitor mv, String arguments, String name, String desc) {
+        mv.visitInsn(DUP);
+        mv.visitMethodInsn(INVOKEVIRTUAL, arguments, name, "()" + desc, false);
     }
 
     // [.., buttons, tabs] -> [.., groups, an empty name].
