@@ -123,6 +123,9 @@ public final class Mc26_2To26_3CoreMoves {
         LegacyPackSupplierAdapter.register(t);
         // Bonemeal methods take a source now; old overrides answer through the new ones, and old calls pass one.
         LegacyBonemealOverrideAdapter.register(t);
+        // The chat listener moved to Gui, the tooltip took a title flag, a tag slot display holds a holder set, a recipe map
+        // is built from a lookup, and the JSON folder reader went into the reload listener.
+        LegacyMovedMembers263.register(t);
     }
 
     /**
@@ -706,6 +709,13 @@ public final class Mc26_2To26_3CoreMoves {
                 "net/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState$HandRenderSelection");
         t.registerClassRedirect("net/minecraft/client/renderer/ShaderManager$CompilationCache",
                 "net/minecraft/client/renderer/ShaderManager$PostChainCache");
+        // The shader manager's field for that cache was renamed with it.
+        t.registerFieldRedirect("net/minecraft/client/renderer/ShaderManager", "compilationCache",
+                "net/minecraft/client/renderer/ShaderManager", "postChains");
+        // Overlay.isPauseScreen became isPausing. Screen keeps isPauseScreen, so only calls that reach an overlay follow.
+        String overlay = "net/minecraft/client/gui/screens/Overlay";
+        t.registerInheritedMethodRedirect(overlay, "isPauseScreen", "()Z", overlay, "isPausing", "()Z");
+        t.registerMethodRename(overlay, "isPauseScreen", "isPausing");
         t.registerClassRedirect("net/minecraft/core/RegistryCodecs",
                 "net/minecraft/core/registries/codec/RegistryCodecs");
         t.registerClassRedirect("net/minecraft/core/RegistrySetBuilder$LazyHolder",

@@ -39,5 +39,7 @@ public class NeoForge_26_1_to_26_2 implements VersionShim {
         com.retromod.shim.common.LegacyRegistryMapCodecBridge.register(transformer);
         // The picture-in-picture registration event takes a supplier where it took a buffer-source factory.
         com.retromod.shim.common.LegacyPictureInPictureBridge.registerNeoForge(transformer);
+        // NeoForge keeps its HUD layout heights on Hud where the host moved the HUD there; the host classes decide.
+        LegacyNeoForgeHudHeights.register(transformer);
     }
 }

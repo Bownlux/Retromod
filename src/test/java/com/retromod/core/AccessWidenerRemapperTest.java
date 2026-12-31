@@ -5,6 +5,7 @@
 package com.retromod.core;
 
 import com.retromod.mapping.IntermediaryToMojangMapper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -22,6 +23,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class AccessWidenerRemapperTest {
 
     private final IntermediaryToMojangMapper mapper = IntermediaryToMojangMapper.getInstance();
+    private final RetromodTransformer transformer = RetromodTransformer.getInstance();
+
+    @AfterEach
+    void clearRedirects() {
+        transformer.clearRedirectsForTesting();
+    }
 
     @Test
     @DisplayName("header namespace intermediary -> official, and body tokens remap to Mojang")
@@ -53,5 +60,35 @@ class AccessWidenerRemapperTest {
         assertEquals(named, AccessWidenerRemapper.remapToOfficial(named, mapper),
                 "only intermediary AWs are remapped; a named/official one is untouched");
         assertNull(AccessWidenerRemapper.remapToOfficial(null, mapper), "null is tolerated");
+    }
+
+    @Test
+    @DisplayName("an official classTweaker follows the class and field renames the shims register, as the mod's code does")
+    void officialEntriesFollowRegisteredRenames() {
+        String shaders = "net/minecraft/client/renderer/ShaderManager";
+        transformer.registerClassRedirect(shaders + "$CompilationCache", shaders + "$PostChainCache");
+        transformer.registerFieldRedirect(shaders, "compilationCache", shaders, "postChains");
+        String tweaker = "classTweaker v1 official\n"
+                + "accessible field " + shaders + " compilationCache L" + shaders + "$CompilationCache;\n"
+                + "accessible field " + shaders + "$CompilationCache configs L" + shaders + "$Configs; # kept\n"
+                + "accessible class " + shaders + "$CompilationCache\n"
+                + "accessible field net/minecraft/client/Minecraft overlay Lnet/minecraft/client/gui/screens/Overlay;\n";
+
+        String[] lines = AccessWidenerRemapper.remapToOfficial(tweaker, mapper).split("\n");
+
+        assertEquals("accessible\tfield\t" + shaders + "\tpostChains\tL" + shaders + "$PostChainCache;", lines[1]);
+        assertEquals("accessible\tfield\t" + shaders + "$PostChainCache\tconfigs\tL" + shaders + "$Configs; # kept", lines[2]);
+        assertEquals("accessible\tclass\t" + shaders + "$PostChainCache", lines[3]);
+        assertEquals("accessible field net/minecraft/client/Minecraft overlay Lnet/minecraft/client/gui/screens/Overlay;", lines[4],
+                "an entry nothing renames stays byte for byte");
+    }
+
+    @Test
+    @DisplayName("an entry is not moved onto a Retromod stand-in, which is not the host's class to open")
+    void standInMovesAreNotOpened() {
+        transformer.registerClassRedirect("net/minecraft/world/level/block/entity/FuelValues",
+                "com/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelValues");
+        String tweaker = "accessWidener v2 official\naccessible class net/minecraft/world/level/block/entity/FuelValues\n";
+        assertEquals(tweaker, AccessWidenerRemapper.remapToOfficial(tweaker, mapper));
     }
 }

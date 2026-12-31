@@ -48,12 +48,14 @@ public final class MixinSuppliedArguments {
     /**
      * A parameter type the host dropped from methods of these owners, and the host call that gives the same value. 26.4's
      * HUD and contextual bars stopped taking the frame's {@code DeltaTracker}; 26.3 passed them Minecraft's own timer,
-     * which {@code Minecraft.getInstance().getDeltaTracker()} still returns.
+     * which {@code Minecraft.getInstance().getDeltaTracker()} still returns. The level renderer's {@code render} lost it
+     * too; 26.1's {@code renderLevel} took the timer that Minecraft passed to {@code GameRenderer.render}.
      */
     record Supply(String type, List<String> owners, String[][] calls) {}
 
     static final List<Supply> SUPPLIES = List.of(new Supply("Lnet/minecraft/client/DeltaTracker;",
-            List.of("net/minecraft/client/gui/Hud", "net/minecraft/client/gui/contextualbar/"),
+            List.of("net/minecraft/client/gui/Hud", "net/minecraft/client/gui/contextualbar/",
+                    "net/minecraft/client/renderer/LevelRenderer"),
             new String[][] {{MINECRAFT, "getInstance", "()L" + MINECRAFT + ";", "static"},
                     {MINECRAFT, "getDeltaTracker", "()Lnet/minecraft/client/DeltaTracker;", "virtual"}}));
 
@@ -71,9 +73,16 @@ public final class MixinSuppliedArguments {
     /**
      * A parameter the host retyped, and the call that turns the new argument back into what 26.3 passed. 26.4's biome
      * sources report debug lines to a {@code BiConsumer} of name and value where 26.3 handed them a list to append to;
-     * {@code LegacyBiomeDebugLines} is that list, forwarding each line to the callback.
+     * {@code LegacyBiomeDebugLines} is that list, forwarding each line to the callback. With {@code receiver}, the call
+     * takes the target instance before the new argument, so only an instance method's entry sets it.
      */
-    record Adapt(String ownerPrefix, String method, String oldType, String newType, String[] call) {}
+    record Adapt(String ownerPrefix, String method, String oldType, String newType, String[] call, boolean receiver) {
+        Adapt(String ownerPrefix, String method, String oldType, String newType, String[] call) {
+            this(ownerPrefix, method, oldType, newType, call, false);
+        }
+    }
+
+    private static final String LEGACY_FUEL_VALUES = "com/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelValues";
 
     static final List<Adapt> ADAPTS = List.of(new Adapt("net/minecraft/world/level/biome/", "addDebugInfo",
             "Ljava/util/List;", "Ljava/util/function/BiConsumer;",
@@ -87,15 +96,23 @@ public final class MixinSuppliedArguments {
             new Adapt("com/mojang/blaze3d/pipeline/PipelineCache", "insert", "Lcom/mojang/blaze3d/pipeline/RenderPipeline;",
                     "Lcom/mojang/blaze3d/pipeline/PipelineCache$Key;",
                     new String[] {"com/mojang/blaze3d/pipeline/PipelineCache$Key", "pipeline",
-                            "()Lcom/mojang/blaze3d/pipeline/RenderPipeline;", "virtual"}));
+                            "()Lcom/mojang/blaze3d/pipeline/RenderPipeline;", "virtual"}),
+            // A furnace asks its server level for a burn time now, which 26.4 works out with the furnace's own block, so a
+            // blast furnace or smoker gets its faster time. A Fabric mod's fuel table is the loader API stand-in, bound
+            // here to the furnace (the handler's receiver) and its level, so its reads match the host's own.
+            new Adapt("net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity", "getBurnDuration",
+                    "L" + LEGACY_FUEL_VALUES + ";", "Lnet/minecraft/server/level/ServerLevel;",
+                    new String[] {"com/retromod/loaderapi/fabric/v26/content/LegacyFuelTables", "furnaceFuelValues",
+                            "(Ljava/lang/Object;Ljava/lang/Object;)L" + LEGACY_FUEL_VALUES + ";", "static"}, true));
 
     /**
      * How one dropped parameter is filled: host calls, after loading the kept parameter {@code from} when it is not -1. A
-     * parameter with {@code keptAs} stays in the handler with that new type, and the calls convert it back.
+     * parameter with {@code keptAs} stays in the handler with that new type, and the calls convert it back; with
+     * {@code receiver}, they take the handler's receiver first.
      */
-    record Drop(Type type, int from, String[][] calls, Type keptAs) {
+    record Drop(Type type, int from, String[][] calls, Type keptAs, boolean receiver) {
         Drop(Type type, int from, String[][] calls) {
-            this(type, from, calls, null);
+            this(type, from, calls, null, false);
         }
     }
 
@@ -398,7 +415,8 @@ public final class MixinSuppliedArguments {
             Map<Integer, Drop> dropped = new HashMap<>();
             for (Map.Entry<Integer, Drop> drop : callDrops.entrySet()) {
                 Drop d = drop.getValue();
-                dropped.put(drop.getKey() + offset, new Drop(d.type(), d.from() < 0 ? -1 : d.from() + offset, d.calls(), d.keptAs()));
+                dropped.put(drop.getKey() + offset, new Drop(d.type(), d.from() < 0 ? -1 : d.from() + offset, d.calls(), d.keptAs(),
+                        d.receiver()));
             }
             if (!sugarStaysValid(handler, args, offset + oldArgs.length, dropped)) return false;
             applyDrops(handler, dropped);
@@ -424,7 +442,7 @@ public final class MixinSuppliedArguments {
             }
             Adapt adapt = next < liveArgs.length ? adaptOf(owner, method, captures[i], liveArgs[next]) : null;
             if (adapt != null) {
-                dropped.put(i, new Drop(captures[i], -1, new String[][] {adapt.call()}, liveArgs[next]));
+                dropped.put(i, new Drop(captures[i], -1, new String[][] {adapt.call()}, liveArgs[next], adapt.receiver()));
                 next++;
                 continue;
             }
@@ -511,6 +529,8 @@ public final class MixinSuppliedArguments {
             Drop drop = entry.getValue();
             // The kept parameter has its new slot already, since the prologue runs on the retyped handler.
             if (drop.from() >= 0) prologue.add(new VarInsnNode(Opcodes.ALOAD, slotMap.get(oldSlots[drop.from()])));
+            // A call on the target instance takes it first, as the furnace's fuel table does.
+            if (drop.receiver()) prologue.add(new VarInsnNode(Opcodes.ALOAD, 0));
             // A retyped parameter is converted from its own new slot.
             if (drop.keptAs() != null) {
                 prologue.add(new VarInsnNode(drop.keptAs().getOpcode(Opcodes.ILOAD), retypedSlots.get(entry.getKey())));

@@ -17,6 +17,7 @@ public final class LegacyComposterBridge {
     static final String COMPOSTER = "net/minecraft/world/level/block/ComposterBlock";
     static final String FIELD = "COMPOSTABLES";
     static final String MAP = "Lit/unimi/dsi/fastutil/objects/Object2FloatMap;";
+    static final String GET_VALUE = "(Lnet/minecraft/world/item/ItemStack;)F";
     static final String REBUILT = RebuiltApiClasses.ROOT + "minecraft/world/level/block/LegacyCompostables";
     /** The first host without the table; 26.3 made compostability the {@code minecraft:compostable} item component. */
     public static final String FIRST_HOST = "26.3";
@@ -32,6 +33,15 @@ public final class LegacyComposterBridge {
         RebuiltApiClasses.registerTree(t, REBUILT);
         // A read of the old static field becomes a call that hands out this jar's copy of the rebuilt table.
         t.registerFieldRedirect(COMPOSTER, FIELD, MAP, REBUILT, "compostables", "()" + MAP);
+        // NeoForge's ComposterBlock.getValue(stack), which read its compostables data map, is gone too; the rebuilt table answers.
+        if (hostLacksGetValue(host)) t.registerMethodRedirect(COMPOSTER, "getValue", GET_VALUE, REBUILT, "getValue", GET_VALUE);
+    }
+
+    /** Whether the host's composter has no {@code getValue(stack)}; offline or unreadable, it has none. */
+    static boolean hostLacksGetValue(Function<String, ClassNode> host) {
+        ClassNode composter = host.apply(COMPOSTER);
+        return composter == null || composter.methods.stream()
+                .noneMatch(method -> method.name.equals("getValue") && method.desc.equals(GET_VALUE));
     }
 
     /** Whether the host's composter has no chance table; offline or unreadable, a target from 26.3. */

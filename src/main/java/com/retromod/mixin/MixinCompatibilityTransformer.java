@@ -381,6 +381,8 @@ public final class MixinCompatibilityTransformer {
         bridged = MixinCommandHooks264.apply(bridged, host, links, transformer.getSyntheticClasses()::containsKey);
         // Before the drift repair, which would remove a sugar handler whose target dropped a parameter it reads.
         bridged = MixinSuppliedArguments.apply(bridged, host, links);
+        // 26.3's features take the level, generator, random and origin where they took a context; a hook on place follows.
+        bridged = MixinFeatureContextUnpack.apply(bridged, host, links);
         // 26.4's GUI draws take a GuiPipeline; a point on the old draw follows it.
         bridged = MixinGuiPipelineCalls.apply(bridged, host, links);
         // A point on a game call 26.4 replaced with a JDK call of the same shape (Mth.clamp) follows the call.

@@ -17,6 +17,9 @@ public interface Holder<T> {
     static <T> Holder<T> direct(T value) { throw new UnsupportedOperationException(); }
 
     class Reference<T> implements Holder<T> {
+        protected enum Type { STAND_ALONE, INTRUSIVE }
+
+        protected Reference(Type type, HolderOwner<T> owner, ResourceKey<T> key, T value) { throw new UnsupportedOperationException(); }
         public static <T> Reference<T> createStandAlone(HolderOwner<T> owner, ResourceKey<T> key) {
             throw new UnsupportedOperationException();
         }

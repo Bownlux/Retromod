@@ -364,3 +364,5 @@ com/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelExclusionsCallback.bu
 com/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelValueContext.baseSmeltTime()I
 com/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelValueEvents.BUILD:Lnet/fabricmc/fabric/api/event/Event;
 com/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelValueEvents.EXCLUSIONS:Lnet/fabricmc/fabric/api/event/Event;
+# Fuel table bound to a furnace, for a furnace hook's own burn time read (snapshot.9)
+com/retromod/loaderapi/fabric/v26/content/LegacyFuelTables.furnaceFuelValues(Ljava/lang/Object;Ljava/lang/Object;)Lcom/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelValues;

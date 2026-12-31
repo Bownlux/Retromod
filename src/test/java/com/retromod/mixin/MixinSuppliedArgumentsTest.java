@@ -59,6 +59,19 @@ class MixinSuppliedArgumentsTest {
     private static final String PIPELINE = "Lcom/mojang/blaze3d/pipeline/RenderPipeline;";
     private static final String CACHE_KEY = "com/mojang/blaze3d/pipeline/PipelineCache$Key";
     private static final String COMPILED = "Lcom/mojang/renderpearl/api/pipeline/CompiledRenderPipeline;";
+    // 26.1's renderLevel took the frame's timer, a matrix, a vector and the sections; 26.4's render takes none of them.
+    private static final String LEVEL_RENDERER = "net/minecraft/client/renderer/LevelRenderer";
+    private static final String ALLOCATOR = "Lcom/mojang/blaze3d/resource/GraphicsResourceAllocator;";
+    private static final String CAMERA_STATE = "Lnet/minecraft/client/renderer/state/level/CameraRenderState;";
+    private static final String SLICE = "Lcom/mojang/renderpearl/api/buffers/GpuBufferSlice;";
+    private static final String LIVE_RENDER = "(" + ALLOCATOR + "Z" + CAMERA_STATE + SLICE + "Z)V";
+    private static final String OLD_RENDER_ARGS = ALLOCATOR + DELTA + "Z" + CAMERA_STATE + "Lorg/joml/Matrix4fc;" + SLICE
+            + "Lorg/joml/Vector4f;Z" + "Lnet/minecraft/client/renderer/chunk/ChunkSectionsToRender;";
+    // 26.4's furnace asks its server level for a burn time where 26.1 passed the fuel table, which Fabric mods see as Retromod's stand-in.
+    private static final String FURNACE = "net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity";
+    private static final String FUEL_TABLE = "Lcom/retromod/loaderapi/fabric/v26/content/shared/LegacyFuelValues;";
+    private static final String FUEL_READS = "com/retromod/legacyapi/minecraft/world/level/block/entity/LegacyFuelValueReads";
+    private static final String CALLBACK_RETURNABLE = "Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable;";
 
     @TempDir
     Path dir;
@@ -277,6 +290,12 @@ class MixinSuppliedArgumentsTest {
             extractor.visitMethod(Opcodes.ACC_PUBLIC, "mouseY", "()I", null, null).visitEnd();
             extractor.visitMethod(Opcodes.ACC_PUBLIC, "partialTicks", "()F", null, null).visitEnd();
         }
+        ClassWriter levelRenderer = new ClassWriter(0);
+        levelRenderer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, LEVEL_RENDERER, null, "java/lang/Object", null);
+        levelRenderer.visitMethod(Opcodes.ACC_PUBLIC, "render", LIVE_RENDER, null, null).visitEnd();
+        ClassWriter furnace = new ClassWriter(0);
+        furnace.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, FURNACE, null, "java/lang/Object", null);
+        furnace.visitMethod(Opcodes.ACC_PROTECTED, "getBurnDuration", "(L" + SERVER_LEVEL + ";" + STACK + ")I", null, null).visitEnd();
         ClassWriter minecraft = new ClassWriter(0);
         minecraft.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, MINECRAFT, null, "java/lang/Object", null);
         minecraft.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "getInstance", "()L" + MINECRAFT + ";", null, null).visitEnd();
@@ -285,7 +304,7 @@ class MixinSuppliedArgumentsTest {
         ClassWriter level = new ClassWriter(0);
         level.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, SERVER_LEVEL, null, "java/lang/Object", null);
         level.visitMethod(Opcodes.ACC_PUBLIC, "<init>", host264 ? NEW_LEVEL : OLD_LEVEL, null, null).visitEnd();
-            for (ClassWriter cw : List.of(hud, minecraft, screen, extractor, gui, biomes, level, cache, key)) {
+            for (ClassWriter cw : List.of(hud, minecraft, screen, extractor, gui, biomes, level, cache, key, levelRenderer, furnace)) {
                 byte[] bytes = finish(cw);
                 out.putNextEntry(new JarEntry(new ClassReader(bytes).getClassName() + ".class"));
                 out.write(bytes);
@@ -431,6 +450,69 @@ class MixinSuppliedArgumentsTest {
         MethodInsnNode pipeline = (MethodInsnNode) first.getNext();
         assertEquals(CACHE_KEY + ".pipeline", pipeline.owner + "." + pipeline.name, "the key's pipeline is what 26.3 passed");
         assertTrue(loads(insert, ((VarInsnNode) pipeline.getNext()).var), "the handler reads the pipeline from the new local");
+        verify(out);
+    }
+
+    @Test
+    @DisplayName("Not Enough Animations' level render handler on 26.4 reads Minecraft's timer and drops what it never read")
+    void levelRenderTimerComesFromMinecraft() throws Exception {
+        MixinCompatibilityTransformer mixins = new MixinCompatibilityTransformer(transformer(true));
+        ClassWriter cw = mixinWriter(LEVEL_RENDERER);
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "mod$render", "(" + OLD_RENDER_ARGS + CALLBACK + ")V", null, null);
+        inject(mv, "render");
+        mv.visitCode();
+        // Reads the timer (slot 2) and the camera state (slot 4).
+        mv.visitVarInsn(Opcodes.ALOAD, 2);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitVarInsn(Opcodes.ALOAD, 4);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+
+        ClassNode out = read(mixins.applyPostRemapRepairs(finish(cw)));
+
+        MethodNode render = method(out, "mod$render");
+        assertEquals("(" + ALLOCATOR + "Z" + CAMERA_STATE + SLICE + "Z" + CALLBACK + ")V", render.desc,
+                "the timer is filled in, and the unread matrix, vector and sections are dropped");
+        assertEquals(List.of("render" + LIVE_RENDER), selector(render));
+        assertTimerFromMinecraft(render);
+        assertTrue(loads(render, 3), "the camera state moves from slot 4 to slot 3");
+        verify(out);
+    }
+
+    @Test
+    @DisplayName("Collective's furnace fuel hook on 26.4 takes the server level and reads a fuel table bound to its own furnace")
+    void furnaceFuelTableIsBoundToTheFurnace() throws Exception {
+        MixinCompatibilityTransformer mixins = new MixinCompatibilityTransformer(transformer(true));
+        ClassWriter cw = mixinWriter(FURNACE);
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "mod$burnDuration", "(" + FUEL_TABLE + STACK + CALLBACK_RETURNABLE + ")V",
+                null, null);
+        inject(mv, "getBurnDuration");
+        mv.visitCode();
+        // Reads the table's burn time for the stack, as the old hook did before handing it to its event.
+        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitVarInsn(Opcodes.ALOAD, 2);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, FUEL_READS, "burnDuration", "(Ljava/lang/Object;" + STACK + ")I", false);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+
+        ClassNode out = read(mixins.applyPostRemapRepairs(finish(cw)));
+
+        MethodNode hook = method(out, "mod$burnDuration");
+        String live = "(L" + SERVER_LEVEL + ";" + STACK + ")I";
+        assertEquals("(L" + SERVER_LEVEL + ";" + STACK + CALLBACK_RETURNABLE + ")V", hook.desc, "the hook takes 26.4's server level");
+        assertEquals(List.of("getBurnDuration" + live), selector(hook));
+        AbstractInsnNode first = hook.instructions.getFirst();
+        while (first.getOpcode() < 0) first = first.getNext();
+        assertEquals(0, ((VarInsnNode) first).var, "the table is bound to the furnace the hook runs in");
+        assertEquals(1, ((VarInsnNode) first.getNext()).var, "and to the level the host passed");
+        MethodInsnNode bind = (MethodInsnNode) first.getNext().getNext();
+        assertEquals("com/retromod/loaderapi/fabric/v26/content/LegacyFuelTables.furnaceFuelValues(Ljava/lang/Object;Ljava/lang/Object;)"
+                + FUEL_TABLE, bind.owner + "." + bind.name + bind.desc);
+        assertTrue(loads(hook, ((VarInsnNode) bind.getNext()).var), "the hook reads its burn time from the bound table");
         verify(out);
     }
 

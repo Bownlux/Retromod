@@ -10,7 +10,7 @@ import net.minecraft.resources.ResourceKey;
 
 // On the host it extends Holder.Reference, as here.
 public class DeferredHolder<R, T extends R> extends Holder.Reference<R> implements Supplier<T> {
-    protected DeferredHolder(ResourceKey<? extends Registry<R>> registryKey, ResourceKey<R> key) { throw new UnsupportedOperationException(); }
+    protected DeferredHolder(ResourceKey<? extends Registry<R>> registryKey, ResourceKey<R> key) { super(null, null, null, null); throw new UnsupportedOperationException(); }
     public static <R, T extends R> DeferredHolder<R, T> create(ResourceKey<? extends Registry<R>> registryKey, Identifier id) {
         throw new UnsupportedOperationException();
     }

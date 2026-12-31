@@ -8,5 +8,5 @@ import java.util.function.Supplier;
 
 /** The old vanilla {@code FuelValues} table that 26.3 replaced with the {@code cooking_fuel} item component, one type for every mod. */
 public interface LegacyFuelValues extends Supplier<Object> {
-    // Its calls go to Retromod's helpers; get() answers the level it was asked for, or null.
+    // Its calls go to Retromod's helpers; get() answers the level or furnace it is bound to, or null.
 }

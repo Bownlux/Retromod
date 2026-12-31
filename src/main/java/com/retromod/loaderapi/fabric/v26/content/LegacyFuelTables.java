@@ -28,6 +28,7 @@ public final class LegacyFuelTables {
             "()Lnet/minecraft/server/level/ServerLevel;");
     private static final String LEVEL = "net/minecraft/world/level/Level";
     private static final String SERVER = "net/minecraft/server/MinecraftServer";
+    private static final String BLOCK_ENTITY = "net/minecraft/world/level/block/entity/BlockEntity";
 
     private static Event<LegacyFuelBuildCallback> buildEvent;
     private static Event<LegacyFuelExclusionsCallback> exclusionsEvent;
@@ -106,11 +107,11 @@ public final class LegacyFuelTables {
 
     // ---- The old fuel table --------------------------------------------------------------------
 
-    /** The old table a level, server or client connection handed out; it reads each item's cooking fuel component. */
-    record Table(Object level) implements LegacyFuelValues {
+    /** The old table a level, server, client connection or furnace handed out; it reads each item's cooking fuel component. */
+    record Table(Object owner) implements LegacyFuelValues {
         @Override
         public Object get() {
-            return level;
+            return owner;
         }
     }
 
@@ -122,6 +123,14 @@ public final class LegacyFuelTables {
             return new Table(LegacyContentRegistries.call(HostLink.require(SERVER_OVERWORLD), owner));
         }
         return new Table(null);
+    }
+
+    /** The table a furnace's own burn time read uses: bound to the furnace while it stands in {@code level}. */
+    public static LegacyFuelValues furnaceFuelValues(Object furnace, Object level) {
+        // The furnace's block decides a fast burn time, so the read needs the furnace itself, in the level the host passed.
+        boolean inLevel = level != null && HostLink.type(BLOCK_ENTITY).filter(type -> type.isInstance(furnace)).isPresent()
+                && level == LegacyContentRegistries.call(HostLink.require(LegacyBlockEntitySync.GET_LEVEL), furnace);
+        return inLevel ? new Table(furnace) : fuelValues(level);
     }
 
     /** Old {@code FuelValues.vanillaBurnTimes(registries, features)}: a table bound to no world. */

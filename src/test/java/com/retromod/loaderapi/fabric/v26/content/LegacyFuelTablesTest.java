@@ -85,6 +85,22 @@ class LegacyFuelTablesTest {
         }
     }
 
+    @Test
+    @DisplayName("A furnace's own table is bound to the furnace in the level it was asked for, else to that level alone")
+    void furnaceTableKeepsTheFurnace() throws Throwable {
+        try (FakeHost host = FakeHost.start()) {
+            Class<?> levelType = host.type("net.minecraft.world.level.Level");
+            Object level = levelType.getConstructor().newInstance();
+            Object furnace = host.type("net.minecraft.world.level.block.entity.BlockEntity").getConstructor(levelType).newInstance(level);
+            assertSame(furnace, ((Supplier<?>) call(host, TABLES, "furnaceFuelValues", furnace, level)).get(),
+                    "the read then uses the furnace's own block, as the host's does");
+
+            Object otherLevel = levelType.getConstructor().newInstance();
+            assertSame(otherLevel, ((Supplier<?>) call(host, TABLES, "furnaceFuelValues", furnace, otherLevel)).get(),
+                    "a furnace in another level is not the one the host asked about");
+        }
+    }
+
     /** One old fuel callback, as an old mod's lambda arrives: the builder and the context. */
     private interface Callback {
         void accept(Object builder, Object context) throws Throwable;

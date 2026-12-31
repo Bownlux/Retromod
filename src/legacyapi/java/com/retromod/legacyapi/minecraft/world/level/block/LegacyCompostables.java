@@ -16,6 +16,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.Compostable;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt;
@@ -44,6 +45,12 @@ public final class LegacyCompostables extends Object2FloatOpenHashMap<ItemLike> 
     /** {@code ComposterBlock.COMPOSTABLES}. */
     public static Object2FloatMap<ItemLike> compostables() {
         return INSTANCE;
+    }
+
+    /** NeoForge's {@code ComposterBlock.getValue(stack)}: the item's chance, or -1 when it does not compost, as NeoForge answered. */
+    public static float getValue(ItemStack stack) {
+        float chance = stack == null ? 0f : INSTANCE.getFloat(stack.getItem());
+        return chance > 0f ? chance : -1f;
     }
 
     /** Records the chance; each component build then gives the item vanilla's nearest one. */

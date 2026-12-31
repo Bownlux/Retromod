@@ -4,18 +4,42 @@
  */
 package com.retromod.shim;
 
+import com.retromod.core.ClassResourceInspector;
 import com.retromod.core.RetromodTransformer;
+import com.retromod.core.RetromodVersion;
+import com.retromod.mixin.MixinCompatibilityTransformer;
 import com.retromod.shim.common.Mc26_2To26_3CoreMoves;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.AnnotationVisitor;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Handle;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AbstractInsnNode;
+import org.objectweb.asm.tree.AnnotationNode;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.InvokeDynamicInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
+import org.objectweb.asm.tree.MethodNode;
 
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 import java.util.zip.ZipFile;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,9 +51,26 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class Mc26_2To26_3CoreMovesTest {
 
+    private static final String OVERLAY = "net/minecraft/client/gui/screens/Overlay";
+    private static final String SCREEN = "net/minecraft/client/gui/screens/Screen";
+    private static final String SHADER_MANAGER = "net/minecraft/client/renderer/ShaderManager";
+    private static final String MINECRAFT = "net/minecraft/client/Minecraft";
+    private static final String GUI = "net/minecraft/client/gui/Gui";
+    private static final String CHAT_LISTENER = "Lnet/minecraft/client/multiplayer/chat/ChatListener;";
+    private static final String MOD = "mod/Calls";
+    private static final String MOD_OVERLAY = "mod/ModOverlay";
+
+    private final String savedTarget = RetromodVersion.TARGET_MC_VERSION;
+    private final ClassLoader savedHost = ClassResourceInspector.offlineHost();
+
+    @TempDir
+    Path dir;
+
     @AfterEach
     void clearRedirects() {
         RetromodTransformer.getInstance().clearRedirectsForTesting();
+        RetromodVersion.TARGET_MC_VERSION = savedTarget;
+        ClassResourceInspector.setOfflineHost(savedHost);
     }
 
     private static Map<String, String> moves() {
@@ -113,6 +154,216 @@ class Mc26_2To26_3CoreMovesTest {
             assertTrue(declaresMethod(jar, signText, side[1], desc),
                     side[0] + " must declare SignText." + side[1] + desc);
         }
+    }
+
+    @Test
+    @DisplayName("Calls to Overlay.isPauseScreen, also through a mod's own overlay, reach 26.3's isPausing; Screen keeps its method")
+    void overlayPauseCallsFollowTheRename() {
+        RetromodVersion.TARGET_MC_VERSION = "26.4.1";
+        moves();
+
+        MethodNode paused = method(transform(Map.of(MOD, modCalls(), MOD_OVERLAY, modOverlay())).get(MOD), "paused");
+
+        assertEquals(List.of(OVERLAY + ".isPausing()Z", OVERLAY + ".isPausing()Z", SCREEN + ".isPauseScreen()Z"), calls(paused),
+                "the mod's overlay inherits the check, so its call goes to the overlay's new method");
+    }
+
+    @Test
+    @DisplayName("A method reference to Overlay.isPauseScreen names 26.3's isPausing")
+    void overlayPauseReferenceFollowsTheRename() {
+        RetromodVersion.TARGET_MC_VERSION = "26.4.1";
+        moves();
+
+        MethodNode check = method(transform(Map.of(MOD, modCalls())).get(MOD), "pauseCheck");
+
+        InvokeDynamicInsnNode reference = null;
+        for (AbstractInsnNode insn : check.instructions) if (insn instanceof InvokeDynamicInsnNode indy) reference = indy;
+        assertNotNull(reference);
+        Handle target = (Handle) reference.bsmArgs[1];
+        assertEquals(OVERLAY + ".isPausing()Z", target.getOwner() + "." + target.getName() + target.getDesc());
+    }
+
+    @Test
+    @DisplayName("A bare mixin selector on Overlay.isPauseScreen names 26.3's isPausing")
+    void overlayPauseSelectorFollowsTheRename() {
+        RetromodVersion.TARGET_MC_VERSION = "26.4.1";
+        moves();
+
+        byte[] out = new MixinCompatibilityTransformer(RetromodTransformer.getInstance()).transformMixinClass(pauseMixin());
+
+        assertEquals(List.of("isPausing"), selector(out));
+    }
+
+    @Test
+    @DisplayName("A read of ShaderManager.compilationCache becomes 26.3's postChains, typed as its renamed cache")
+    void shaderCacheFieldFollowsTheRename() {
+        RetromodVersion.TARGET_MC_VERSION = "26.4.1";
+        moves();
+
+        MethodNode cache = method(transform(Map.of(MOD, modCalls())).get(MOD), "cache");
+
+        FieldInsnNode read = null;
+        for (AbstractInsnNode insn : cache.instructions) if (insn instanceof FieldInsnNode field) read = field;
+        assertNotNull(read);
+        assertEquals(SHADER_MANAGER + ".postChains:L" + SHADER_MANAGER + "$PostChainCache;", read.owner + "." + read.name + ":" + read.desc);
+    }
+
+    @Test
+    @DisplayName("On a host shaped like 26.4, where Minecraft reaches the chat listener through gui, the old getter goes to the helper")
+    void chatListenerGetterReachesGuiOn264() throws Exception {
+        RetromodVersion.TARGET_MC_VERSION = "26.4.1";
+        ClassResourceInspector.setOfflineHost(new URLClassLoader(new URL[] {host264().toUri().toURL()}, null));
+        moves();
+
+        MethodNode listener = method(transform(Map.of(MOD, modCalls())).get(MOD), "listener");
+
+        assertEquals(List.of("com/retromod/generated/LegacyMovedMembers263.chatListener(L" + MINECRAFT + ";)" + CHAT_LISTENER),
+                calls(listener));
+    }
+
+    /** The mod's calls: the pause check on an overlay, its own overlay and a screen, as a reference, the shader cache and the chat listener. */
+    private static byte[] modCalls() {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, MOD, null, "java/lang/Object", null);
+        MethodVisitor paused = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "paused",
+                "(L" + OVERLAY + ";L" + MOD_OVERLAY + ";L" + SCREEN + ";)V", null, null);
+        paused.visitCode();
+        String[] owners = {OVERLAY, MOD_OVERLAY, SCREEN};
+        for (int i = 0; i < owners.length; i++) {
+            paused.visitVarInsn(Opcodes.ALOAD, i);
+            paused.visitMethodInsn(Opcodes.INVOKEVIRTUAL, owners[i], "isPauseScreen", "()Z", false);
+            paused.visitInsn(Opcodes.POP);
+        }
+        paused.visitInsn(Opcodes.RETURN);
+        paused.visitMaxs(0, 0);
+        paused.visitEnd();
+        // Overlay::isPauseScreen as a predicate.
+        MethodVisitor reference = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "pauseCheck", "()Ljava/util/function/Predicate;",
+                null, null);
+        reference.visitCode();
+        Handle metafactory = new Handle(Opcodes.H_INVOKESTATIC, "java/lang/invoke/LambdaMetafactory", "metafactory",
+                "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodType;"
+                        + "Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite;", false);
+        reference.visitInvokeDynamicInsn("test", "()Ljava/util/function/Predicate;", metafactory, Type.getType("(Ljava/lang/Object;)Z"),
+                new Handle(Opcodes.H_INVOKEVIRTUAL, OVERLAY, "isPauseScreen", "()Z", false), Type.getType("(L" + OVERLAY + ";)Z"));
+        reference.visitInsn(Opcodes.ARETURN);
+        reference.visitMaxs(0, 0);
+        reference.visitEnd();
+        MethodVisitor cache = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "cache", "(L" + SHADER_MANAGER + ";)Ljava/lang/Object;",
+                null, null);
+        cache.visitCode();
+        cache.visitVarInsn(Opcodes.ALOAD, 0);
+        cache.visitFieldInsn(Opcodes.GETFIELD, SHADER_MANAGER, "compilationCache", "L" + SHADER_MANAGER + "$CompilationCache;");
+        cache.visitInsn(Opcodes.ARETURN);
+        cache.visitMaxs(0, 0);
+        cache.visitEnd();
+        MethodVisitor listener = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "listener", "(L" + MINECRAFT + ";)" + CHAT_LISTENER,
+                null, null);
+        listener.visitCode();
+        listener.visitVarInsn(Opcodes.ALOAD, 0);
+        listener.visitMethodInsn(Opcodes.INVOKEVIRTUAL, MINECRAFT, "getChatListener", "()" + CHAT_LISTENER, false);
+        listener.visitInsn(Opcodes.ARETURN);
+        listener.visitMaxs(0, 0);
+        listener.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    /** A mod's loading overlay that inherits the pause check. */
+    private static byte[] modOverlay() {
+        ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, MOD_OVERLAY, null, OVERLAY, null);
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    /** {@code @Mixin(Overlay.class)} with {@code @ModifyReturnValue(method = "isPauseScreen", at = @At("RETURN"))}. */
+    private static byte[] pauseMixin() {
+        ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "mod/mixin/OverlayMixin", null, "java/lang/Object", null);
+        AnnotationVisitor mixin = cw.visitAnnotation("Lorg/spongepowered/asm/mixin/Mixin;", false);
+        AnnotationVisitor targets = mixin.visitArray("value");
+        targets.visit(null, Type.getObjectType(OVERLAY));
+        targets.visitEnd();
+        mixin.visitEnd();
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PRIVATE, "mod$pause", "(Z)Z", null, null);
+        AnnotationVisitor modify = mv.visitAnnotation("Lcom/llamalad7/mixinextras/injector/ModifyReturnValue;", false);
+        AnnotationVisitor method = modify.visitArray("method");
+        method.visit(null, "isPauseScreen");
+        method.visitEnd();
+        AnnotationVisitor at = modify.visitArray("at");
+        AnnotationVisitor point = at.visitAnnotation(null, "Lorg/spongepowered/asm/mixin/injection/At;");
+        point.visit("value", "RETURN");
+        point.visitEnd();
+        at.visitEnd();
+        modify.visitEnd();
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ILOAD, 1);
+        mv.visitInsn(Opcodes.IRETURN);
+        mv.visitMaxs(1, 2);
+        mv.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    /** A host jar shaped like 26.4: Minecraft has a public gui and no getChatListener, and Gui has chatListener(). */
+    private Path host264() throws Exception {
+        ClassWriter minecraft = new ClassWriter(0);
+        minecraft.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, MINECRAFT, null, "java/lang/Object", null);
+        minecraft.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, "gui", "L" + GUI + ";", null, null).visitEnd();
+        minecraft.visitEnd();
+        ClassWriter gui = new ClassWriter(0);
+        gui.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, GUI, null, "java/lang/Object", null);
+        gui.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "chatListener", "()" + CHAT_LISTENER, null, null).visitEnd();
+        gui.visitEnd();
+        Path jar = dir.resolve("client-26.4.jar");
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+            for (ClassWriter cw : List.of(minecraft, gui)) {
+                byte[] bytes = cw.toByteArray();
+                out.putNextEntry(new JarEntry(new ClassReader(bytes).getClassName() + ".class"));
+                out.write(bytes);
+                out.closeEntry();
+            }
+        }
+        return jar;
+    }
+
+    /** The mod's classes transformed together, so a call through the mod's own overlay finds its superclass. */
+    private static Map<String, byte[]> transform(Map<String, byte[]> mod) {
+        RetromodTransformer t = RetromodTransformer.getInstance();
+        Map<String, byte[]> out = new java.util.HashMap<>();
+        try (var scope = t.pushJarClassBytesProvider(mod::get)) {
+            mod.forEach((name, bytes) -> out.put(name, t.transformClass(bytes, name + ".class")));
+        }
+        return out;
+    }
+
+    private static List<String> calls(MethodNode method) {
+        List<String> calls = new ArrayList<>();
+        for (AbstractInsnNode insn : method.instructions) {
+            if (insn instanceof MethodInsnNode call) calls.add(call.owner + "." + call.name + call.desc);
+        }
+        return calls;
+    }
+
+    private static List<?> selector(byte[] mixin) {
+        ClassNode node = new ClassNode();
+        new ClassReader(mixin).accept(node, 0);
+        for (MethodNode method : node.methods) {
+            if (method.invisibleAnnotations == null) continue;
+            for (AnnotationNode annotation : method.invisibleAnnotations) {
+                for (int i = 0; i + 1 < annotation.values.size(); i += 2) {
+                    if (annotation.values.get(i).equals("method")) return (List<?>) annotation.values.get(i + 1);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static MethodNode method(byte[] bytes, String name) {
+        ClassNode node = new ClassNode();
+        new ClassReader(bytes).accept(node, 0);
+        return node.methods.stream().filter(m -> m.name.equals(name)).findFirst().orElseThrow();
     }
 
     private static boolean declaresMethod(Path jar, String owner, String name, String desc) throws Exception {

@@ -16,4 +16,5 @@ public class BlockEntity {
     public void removeComponentsFromTag(ValueOutput output) { throw new UnsupportedOperationException(); }
     public final net.minecraft.core.component.DataComponentMap collectComponents() { throw new UnsupportedOperationException(); }
     public net.minecraft.core.BlockPos getBlockPos() { throw new UnsupportedOperationException(); }
+    public net.minecraft.world.level.block.state.BlockState getBlockState() { throw new UnsupportedOperationException(); }
 }

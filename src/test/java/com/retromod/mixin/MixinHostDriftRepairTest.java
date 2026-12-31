@@ -107,6 +107,16 @@ class MixinHostDriftRepairTest {
     private static final String SERVER_PLAYER = "net/minecraft/server/level/ServerPlayer";
     private static final String SERVER_LEVEL = "Lnet/minecraft/server/level/ServerLevel;";
     private static final String TELEPORT_TO = "(" + SERVER_LEVEL + "DDDLjava/util/Set;FFZ)Z";
+    // 26.3's Block.playerDestroy passes the server level and player where 26.1 passed a Level and a Player (Collective).
+    private static final String MOJANG_LEVEL = "net/minecraft/world/level/Level";
+    private static final String MOJANG_SERVER_LEVEL = "net/minecraft/server/level/ServerLevel";
+    private static final String LEVEL_ACCESSOR = "net/minecraft/world/level/LevelAccessor";
+    private static final String DESTROY_REST = POS + "Lnet/minecraft/world/level/block/state/BlockState;"
+            + "Lnet/minecraft/world/level/block/entity/BlockEntity;L" + STACK + ";";
+    private static final String SERVER_DESTROY = "(" + SERVER_LEVEL + "L" + SERVER_PLAYER + ";" + DESTROY_REST + ")V";
+    // 26.3 put setPosToBed(double, BlockPos) after setPosToBed(BlockPos), which now returns whether the sleeper moved (Debugify).
+    private static final String BED_BY_POS = "(" + POS + ")Z";
+    private static final String BED_BY_HEIGHT = "(D" + POS + ")V";
     // 26.3's VillagerType.byBiome returns the type's key, where 1.21.1 returned the type.
     private static final String VILLAGER_TYPE = "net/minecraft/world/entity/npc/villager/VillagerType";
     private static final String HOLDER = "Lnet/minecraft/core/Holder;";
@@ -1579,6 +1589,162 @@ class MixinHostDriftRepairTest {
 
         assertArrayEquals(mixin, overloaded.apply(mixin),
                 "either overload fits, so it is neither retyped nor removed");
+    }
+
+    @Test
+    void narrowsAReadOnlyLevelAndPlayerToTheServerTypesTheHostPasses() throws Exception {
+        MethodNode handler = method(narrowingHost(SERVER_DESTROY).apply(destroyHook(false)), "onDestroy");
+
+        assertEquals("(" + SERVER_LEVEL + "L" + SERVER_PLAYER + ";" + DESTROY_REST + CI + ")V", handler.desc,
+                "a ServerLevel is a Level and a ServerPlayer is a Player, so every read stays valid");
+        assertMixinAccepts(handler, SERVER_DESTROY);
+        assertEquals(List.of(1, 2), varSlots(handler), "the level and player keep their slots");
+        new Analyzer<>(new BasicVerifier()).analyze("test/mixin/DestroyMixin", handler);
+    }
+
+    @Test
+    void leavesANarrowedParameterTheHandlerStoresInto() throws IOException {
+        byte[] mixin = destroyHook(true);
+
+        assertArrayEquals(mixin, narrowingHost(SERVER_DESTROY).apply(mixin),
+                "the handler may store a plain Level there, which the narrower parameter cannot hold");
+    }
+
+    @Test
+    void leavesANarrowingWhoseTypeRepeats() throws IOException {
+        String twoServerLevels = "(" + SERVER_LEVEL + SERVER_LEVEL + ")V";
+        MixinHostDriftRepair narrowed = narrowingHost(twoServerLevels);
+
+        byte[] twoLevels = copyHook(LEVEL + LEVEL);
+        assertArrayEquals(twoLevels, narrowed.apply(twoLevels), "either Level capture could be either argument");
+        byte[] levelAndAccessor = copyHook(LEVEL + "L" + LEVEL_ACCESSOR + ";");
+        assertArrayEquals(levelAndAccessor, narrowed.apply(levelAndAccessor),
+                "both captures narrow to the one ServerLevel type, so neither is proven by its type alone");
+    }
+
+    @Test
+    void leavesANarrowingAnotherCaptureCouldMean() throws IOException {
+        MixinHostDriftRepair narrowed = narrowingHost("(" + SERVER_LEVEL + "Ljava/lang/String;)V");
+
+        byte[] levelThenServerLevel = copyHook(LEVEL + SERVER_LEVEL, 1);
+        assertArrayEquals(levelThenServerLevel, narrowed.apply(levelThenServerLevel),
+                "the ServerLevel passed first could be the old ServerLevel capture moved forward");
+        byte[] accessorThenLevel = copyHook("L" + LEVEL_ACCESSOR + ";" + LEVEL, 1);
+        assertArrayEquals(accessorThenLevel, narrowed.apply(accessorThenLevel),
+                "a ServerLevel is also a Level, so it could be the old Level capture moved forward");
+        byte[] accessorThenServerLevel = copyHook("L" + LEVEL_ACCESSOR + ";" + SERVER_LEVEL, 1);
+        assertArrayEquals(accessorThenServerLevel,
+                narrowingHost("(" + LEVEL + "Ljava/lang/String;)V").apply(accessorThenServerLevel),
+                "the Level passed first could be the old ServerLevel capture, widened and moved forward");
+    }
+
+    @Test
+    void leavesANarrowingWhoseOldTypeIsStillPassed() throws IOException {
+        byte[] mixin = copyHook("Ljava/lang/String;" + LEVEL, 2);
+
+        assertArrayEquals(mixin, narrowingHost("(" + LEVEL + SERVER_LEVEL + ")V").apply(mixin),
+                "the host still passes a Level first, so the read Level could be that argument moved forward");
+    }
+
+    @Test
+    void pinsMixinsOwnOverloadWhenItTakesTheCapturedArguments() throws IOException {
+        MethodNode handler = method(bedHost(BED_BY_POS, BED_BY_HEIGHT).apply(bedHook("setPosToBed")), "teleportToBed");
+
+        assertEquals("(" + POS + CIR + ")V", handler.desc, "Mixin binds the bare name to the first overload, which returns a result");
+        assertEquals(List.of("setPosToBed" + BED_BY_POS), selectors(handler, INJECT), "the selector names that overload");
+    }
+
+    @Test
+    void leavesABareSelectorWhoseFirstOverloadTakesOtherArguments() throws IOException {
+        byte[] mixin = bedHook("setPosToBed");
+
+        assertArrayEquals(mixin, bedHost(BED_BY_HEIGHT, BED_BY_POS).apply(mixin),
+                "Mixin's pick takes a height the handler never captured, and the other overload is not what Mixin binds");
+    }
+
+    @Test
+    void leavesAStaleDescriptorTwoOverloadsFit() throws IOException {
+        byte[] mixin = bedHook("setPosToBed(" + POS + ")V");
+
+        assertArrayEquals(mixin, bedHost(BED_BY_POS, BED_BY_HEIGHT).apply(mixin),
+                "an explicit descriptor no overload has binds nothing, so no overload is Mixin's own pick");
+    }
+
+    /** A host whose Block.playerDestroy has {@code destroyDesc}, with ServerLevel a Level and ServerPlayer a Player. */
+    private MixinHostDriftRepair narrowingHost(String destroyDesc) throws IOException {
+        return hostOf("narrowed.jar",
+                hostClass(BLOCK, "java/lang/Object", c -> {
+                    method(c, 0, "playerDestroy", destroyDesc);
+                    method(c, 0, "copyBetween", destroyDesc);
+                }),
+                implementing(LEVEL_ACCESSOR, "java/lang/Object", Opcodes.ACC_INTERFACE | Opcodes.ACC_ABSTRACT),
+                implementing(MOJANG_LEVEL, "java/lang/Object", 0, LEVEL_ACCESSOR),
+                implementing(MOJANG_SERVER_LEVEL, MOJANG_LEVEL, 0),
+                implementing(MOJANG_PLAYER, "java/lang/Object", 0),
+                implementing(SERVER_PLAYER, MOJANG_PLAYER, 0));
+    }
+
+    /** Collective's shape: a HEAD hook on playerDestroy that passes the level and player on, and stores into the level when asked. */
+    private static byte[] destroyHook(boolean storesLevel) {
+        return mixin("DestroyMixin", BLOCK, c -> {
+            MethodVisitor handler = inject(c, "onDestroy", "(" + DESTROY_ARGS + CI + ")V", "playerDestroy", "HEAD", 0);
+            handler.visitVarInsn(Opcodes.ALOAD, 1);
+            handler.visitVarInsn(Opcodes.ALOAD, 2);
+            handler.visitMethodInsn(Opcodes.INVOKESTATIC, "test/mixin/Events", "destroyed", "(" + LEVEL + PLAYER + ")V", false);
+            if (storesLevel) {
+                handler.visitInsn(Opcodes.ACONST_NULL);
+                handler.visitVarInsn(Opcodes.ASTORE, 1);
+            }
+            handler.visitInsn(Opcodes.RETURN);
+            handler.visitMaxs(2, 8);
+            handler.visitEnd();
+        });
+    }
+
+    /** A HEAD hook on Block.copyBetween with these two captures, reading both. */
+    private static byte[] copyHook(String captures) {
+        return copyHook(captures, 1, 2);
+    }
+
+    /** A HEAD hook on Block.copyBetween with these two captures, reading only the given slots. */
+    private static byte[] copyHook(String captures, int... readSlots) {
+        return mixin("CopyMixin", BLOCK, c -> {
+            MethodVisitor handler = inject(c, "onCopy", "(" + captures + CI + ")V", "copyBetween", "HEAD", 0);
+            for (int slot : readSlots) {
+                handler.visitVarInsn(Opcodes.ALOAD, slot);
+                handler.visitInsn(Opcodes.POP);
+            }
+            handler.visitInsn(Opcodes.RETURN);
+            handler.visitMaxs(1, 4);
+            handler.visitEnd();
+        });
+    }
+
+    /** A host whose LivingEntity declares setPosToBed with these descriptors, in this order. */
+    private MixinHostDriftRepair bedHost(String... descs) throws IOException {
+        return hostOf("beds.jar", hostClass(LIVING, "java/lang/Object", c -> {
+            for (String desc : descs) method(c, 0, "setPosToBed", desc);
+        }), implementing("net/minecraft/core/BlockPos", "java/lang/Object", 0));
+    }
+
+    /** Debugify's shape: a TAIL hook on {@code selector} that reads the bed position and not the callback. */
+    private static byte[] bedHook(String selector) {
+        return mixin("BedMixin", LIVING, c -> {
+            MethodVisitor handler = inject(c, "teleportToBed", "(" + POS + CI + ")V", selector, "TAIL", 0);
+            handler.visitVarInsn(Opcodes.ALOAD, 1);
+            handler.visitInsn(Opcodes.POP);
+            handler.visitInsn(Opcodes.RETURN);
+            handler.visitMaxs(1, 3);
+            handler.visitEnd();
+        });
+    }
+
+    /** A memberless host class or interface with these access flags and interfaces. */
+    private static byte[] implementing(String name, String superName, int access, String... interfaces) {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | access, name, null, superName, interfaces);
+        writer.visitEnd();
+        return writer.toByteArray();
     }
 
     @Test

@@ -64,7 +64,8 @@ import java.util.function.Function;
  *       read-only {@code Vector3fc}), is retyped and each read is cast back to the old type. The
  *       cast fails loudly if the host ever stores a different implementation.</li>
  *   <li>An {@code @Inject} handler whose target, a constructor included, dropped, added, or retyped parameters is retyped
- *       when the handler never reads the changed slots, at any injection point, since every point
+ *       when the handler never reads the changed slots, or reads one that only narrowed to a subtype,
+ *       at any injection point, since every point
  *       passes the target's own arguments. Unread captures are dropped, inserted and appended
  *       parameters are added, and an unread callback is switched between {@code CallbackInfo} and
  *       {@code CallbackInfoReturnable} to match the new return type. The result is one of the two
@@ -119,7 +120,8 @@ import java.util.function.Function;
  *   <li>A selector or shadow follows the renames {@link MixinSelectorRenames} proves: the rows of
  *       its table and the same 26.1 {@code extract...} rename across the GUI package.</li>
  *   <li>A handler on an overloaded name is retyped to the one overload its captured arguments
- *       fit, and the selector names that overload.</li>
+ *       fit, and the selector names that overload. When several fit, the overload Mixin picks for
+ *       the bare name wins if it takes exactly the captured arguments.</li>
  *   <li>An {@code INVOKE} target that lost every parameter, as the movement input's
  *       {@code tick(boolean, float)} did, is retargeted. A redirect or wrap handler drops the old
  *       arguments when it only passes them on to the original call.</li>
@@ -2421,13 +2423,16 @@ public final class MixinHostDriftRepair {
             applyInject(handler, inject, plan, false);
             return true;
         }
-        // On an overloaded name, the handler's captured arguments must fit exactly one overload.
+        // On an overloaded name, the handler's captured arguments must fit exactly one overload, or Mixin's own pick unchanged.
         List<FuzzyMethodResolver.MethodInfo> overloads = overloads(inject, target);
         InjectPlan only = null;
         for (FuzzyMethodResolver.MethodInfo overload : overloads) {
             InjectPlan plan = planInject(handler, overload, mayBecomeInstance);
             if (plan == null || !plan.keepsCaptures()) continue;
-            if (only != null) return false;
+            if (only != null) {
+                only = mixinPickWithSameArguments(handler, inject, overloads, mayBecomeInstance);
+                break;
+            }
             only = plan;
         }
         // A handler that already fits the overload Mixin picks for a bare name needs nothing.
@@ -2435,6 +2440,21 @@ public final class MixinHostDriftRepair {
         noteWakeUp(handler, only, woken);
         applyInject(handler, inject, only, true);
         return true;
+    }
+
+    /** The plan for the overload Mixin picks for a bare name, when it takes exactly the arguments the handler captured; else null. */
+    private InjectPlan mixinPickWithSameArguments(MethodNode handler, AnnotationNode inject,
+            List<FuzzyMethodResolver.MethodInfo> overloads, boolean mayBecomeInstance) {
+        // Only a bare name is Mixin's own pick; a stale descriptor matches no overload, so choosing one would be a guess.
+        if (soleSelector(inject).indexOf('(') >= 0) return null;
+        // Mixin takes the first declared overload for a bare name. When another also fits by an inserted argument, as
+        // 26.3's setPosToBed(double, BlockPos) does beside setPosToBed(BlockPos), the unchanged argument list decides.
+        FuzzyMethodResolver.MethodInfo first = overloads.get(0);
+        Type[] handlerArgs = Type.getArgumentTypes(handler.desc);
+        Type[] captures = Arrays.copyOf(handlerArgs, callbackIndex(handlerArgs));
+        if (!Arrays.equals(captures, Type.getArgumentTypes(first.descriptor()))) return null;
+        InjectPlan plan = planInject(handler, first, mayBecomeInstance);
+        return plan != null && plan.keepsCaptures() ? plan : null;
     }
 
     /** Keeps a copy of a handler that is not private and becomes static, which wakes its mixin. */
@@ -2501,7 +2521,8 @@ public final class MixinHostDriftRepair {
         int[] captureMap = alignCaptures(captures, liveArgs);
         boolean inserted = captureMap != null;
         if (captureMap == null) captureMap = alignedPrefix(captures, liveArgs);
-        if (captureMap == null) captureMap = alignRetyped(captures, liveArgs, handler, oldSlots);
+        boolean[] narrowed = new boolean[captures.length];
+        if (captureMap == null) captureMap = alignRetyped(captures, liveArgs, handler, oldSlots, narrowed);
         int kept = captureMap == null ? 0 : captureMap.length;
         boolean callbackRetyped = !handlerArgs[callback].equals(liveCallback);
         // Without a pure insertion, a read capture whose type another old capture shares may now be that one's argument.
@@ -2516,8 +2537,9 @@ public final class MixinHostDriftRepair {
         for (int i = kept; i < captures.length; i++) {
             if (readsSlot(handler, oldSlots[i])) return null;
         }
-        // A capture that also fits a later argument could mean either, so the handler must not read it.
-        if (kept > 0) {
+        // A capture that also fits a later argument could mean either, so the handler must not read it. A narrowed
+        // capture is placed by position, and no other capture or old type fits its argument, so it means one argument.
+        if (kept > 0 && !anyTrue(narrowed)) {
             int[] latest = alignCapturesFromRight(Arrays.copyOf(captures, kept), liveArgs);
             for (int i = 0; i < kept; i++) {
                 if (latest[i] != captureMap[i] && readsSlot(handler, oldSlots[i])) return null;
@@ -2550,7 +2572,7 @@ public final class MixinHostDriftRepair {
         if (keepCaptures) {
             // A retyped capture is never read, so its slot gets no new home and its old debug entry goes.
             for (int i = 0; i < captureMap.length; i++) {
-                if (captures[i].equals(liveArgs[captureMap[i]])) slotMap.put(oldSlots[i], newSlots[captureMap[i]]);
+                if (captures[i].equals(liveArgs[captureMap[i]]) || narrowed[i]) slotMap.put(oldSlots[i], newSlots[captureMap[i]]);
             }
         }
         slotMap.put(oldSlots[callback], newSlots[newCallback]);
@@ -2887,18 +2909,64 @@ public final class MixinHostDriftRepair {
     /**
      * Maps each capture to its own position when the target kept its parameter count and retyped
      * only parameters the handler never reads: 26.3 turned {@code ChunkGenerator.getMobsAt}'s
-     * {@code Holder<Biome>} into a {@code Level}. Returns {@code null} when a read capture changed
-     * type or could also be another argument of the same type.
+     * {@code Holder<Biome>} into a {@code Level}. A read capture may also narrow to a subtype, as
+     * 26.3's {@code Block.playerDestroy} took a {@code ServerLevel} and {@code ServerPlayer}; those
+     * are marked in {@code narrowed}. Returns {@code null} when a read capture changed type otherwise
+     * or could also be another argument of the same type.
      */
-    private static int[] alignRetyped(Type[] captures, Type[] liveArgs, MethodNode handler, int[] slots) {
+    private int[] alignRetyped(Type[] captures, Type[] liveArgs, MethodNode handler, int[] slots, boolean[] narrowed) {
         if (captures.length == 0 || captures.length != liveArgs.length) return null;
         int[] map = new int[captures.length];
         for (int i = 0; i < captures.length; i++) {
             boolean read = readsSlot(handler, slots[i]);
-            if (read && (!captures[i].equals(liveArgs[i]) || count(liveArgs, captures[i]) > 1)) return null;
+            boolean same = captures[i].equals(liveArgs[i]);
+            if (read && !same && narrowsTo(captures, liveArgs, i) && !writesSlot(handler, slots[i])) {
+                narrowed[i] = true;
+            } else if (read && (!same || count(liveArgs, captures[i]) > 1)) {
+                return null;
+            }
             map[i] = i;
         }
         return map;
+    }
+
+    /** Whether the live argument at {@code i} is a proven subtype of that capture alone. */
+    private boolean narrowsTo(Type[] captures, Type[] liveArgs, int i) {
+        Type capture = captures[i];
+        Type live = liveArgs[i];
+        if (capture.getSort() != Type.OBJECT || live.getSort() != Type.OBJECT) return false;
+        if (count(captures, capture) > 1 || count(liveArgs, live) > 1) return false;
+        if (host == null) return false;
+        // The argument could be a moved old one when the old type is still passed or another capture fits it.
+        if (count(liveArgs, capture) > 0 || fitsAnotherCapture(captures, live, i)) return false;
+        // A value of the subtype is a value of the old type, so every use in the handler stays valid.
+        return host.isSubtypeOf(live.getInternalName(), capture.getInternalName());
+    }
+
+    /** Whether {@code live} could carry a capture other than {@code i}: its type, a subtype of it, or a type it was widened to. */
+    private boolean fitsAnotherCapture(Type[] captures, Type live, int i) {
+        for (int j = 0; j < captures.length; j++) {
+            if (j == i) continue;
+            if (captures[j].equals(live)) return true;
+            if (captures[j].getSort() != Type.OBJECT) continue;
+            if (host.isSubtypeOf(live.getInternalName(), captures[j].getInternalName())) return true;
+            // The host may have widened that other old parameter to the live type and moved it forward.
+            if (host.isSubtypeOf(captures[j].getInternalName(), live.getInternalName())) return true;
+        }
+        return false;
+    }
+
+    /** Whether the method stores into {@code slot}, which a narrowed parameter must not take. */
+    private static boolean writesSlot(MethodNode method, int slot) {
+        for (AbstractInsnNode insn : method.instructions) {
+            if (insn instanceof VarInsnNode var && var.var == slot && var.getOpcode() == Opcodes.ASTORE) return true;
+        }
+        return false;
+    }
+
+    private static boolean anyTrue(boolean[] flags) {
+        for (boolean flag : flags) if (flag) return true;
+        return false;
     }
 
     private static boolean droppedTypesAreDistinct(Type[] captures, int kept) {

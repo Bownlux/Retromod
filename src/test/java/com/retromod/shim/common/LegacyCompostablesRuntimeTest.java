@@ -20,6 +20,7 @@ import com.retromod.testsupport.fakemc.compost.FakeIdentifier;
 import com.retromod.testsupport.fakemc.compost.FakeInitializer;
 import com.retromod.testsupport.fakemc.compost.FakeItem;
 import com.retromod.testsupport.fakemc.compost.FakeItemLike;
+import com.retromod.testsupport.fakemc.compost.FakeItemStack;
 import com.retromod.testsupport.fakemc.compost.FakeLookupProvider;
 import com.retromod.testsupport.fakemc.compost.FakeRegistries;
 import com.retromod.testsupport.fakemc.compost.FakeResolvableInt;
@@ -55,6 +56,7 @@ class LegacyCompostablesRuntimeTest {
             Map.entry(FakeFloatHashMap.class, "it/unimi/dsi/fastutil/objects/Object2FloatOpenHashMap"),
             Map.entry(FakeItemLike.class, "net/minecraft/world/level/ItemLike"),
             Map.entry(FakeItem.class, "net/minecraft/world/item/Item"),
+            Map.entry(FakeItemStack.class, "net/minecraft/world/item/ItemStack"),
             Map.entry(FakeHolderReference.class, "net/minecraft/core/Holder$Reference"),
             Map.entry(FakeComponentMap.class, "net/minecraft/core/component/DataComponentMap"),
             Map.entry(FakeComponentMapBuilder.class, "net/minecraft/core/component/DataComponentMap$Builder"),
@@ -179,6 +181,24 @@ class LegacyCompostablesRuntimeTest {
         build(melon);
 
         assertEquals("compostable/medium_high", presetOf(melon));
+    }
+
+    @Test
+    @DisplayName("getValue answers a stack's chance, and -1 for an item that does not compost")
+    void getValueAnswersTheStacksChance() throws Exception {
+        Object melon = item("melon");
+        Object stone = item("stone");
+        vanillaPreset(melon, "compostable/medium_high");
+        build(melon, stone);
+
+        assertEquals(0.85f, getValue(melon));
+        assertEquals(-1f, getValue(stone), "an item with no compostable component answers -1");
+    }
+
+    private float getValue(Object item) throws Exception {
+        Class<?> stackType = type("net/minecraft/world/item/ItemStack");
+        Object stack = stackType.getConstructor(type("net/minecraft/world/item/Item")).newInstance(item);
+        return (Float) type(TABLE).getMethod("getValue", stackType).invoke(null, stack);
     }
 
     private Object table() throws Exception {
