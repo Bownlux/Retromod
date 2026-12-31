@@ -17,7 +17,7 @@
 # RenderRows, so jars translated with older rows are translated again. RowsVersionDigestTest
 # fails when what the runtime registers changes and rows_version does not.
 #
-# rows_version	26
+# rows_version	27
 kind	old_owner	old_name	old_desc	new_owner	new_name	new_desc	host_from	host_to	min_fabric_api	call_site_owners	batch	note
 D	net/fabricmc/loader/api/FabricLoader	getModContainer	(Ljava/lang/String;)Ljava/util/Optional;	com/retromod/compat/VersionSpoofer	getModContainer	(Ljava/lang/Object;Ljava/lang/String;)Ljava/util/Optional;	26.1	*	-	-	B0	Pins VersionSpoofShim, so the built-in redirect to a class that was never written cannot replace it
 D	net/fabricmc/loader/api/FabricLoader	isModLoaded	(Ljava/lang/String;)Z	com/retromod/compat/VersionSpoofer	isModLoaded	(Ljava/lang/Object;Ljava/lang/String;)Z	26.1	*	-	-	B0	Fabric API for 26.x no longer provides the fabric id
@@ -809,3 +809,6 @@ D	net/fabricmc/fabric/api/block/entity/BlockEntityClientSerializable	fromClientT
 M	net/fabricmc/fabric/api/mininglevel/v1/MiningLevelManager	getBlockTag	(I)Lnet/minecraft/tags/TagKey;	com/retromod/loaderapi/fabric/v26/content/LegacyMiningLevels	getBlockTag	(I)Ljava/lang/Object;	26.1	*	-	-	V4	
 M	net/fabricmc/fabric/api/mininglevel/v1/MiningLevelManager	getRequiredMiningLevel	(Lnet/minecraft/world/level/block/state/BlockState;)I	com/retromod/loaderapi/fabric/v26/content/LegacyMiningLevels	getRequiredMiningLevel	(Ljava/lang/Object;)I	26.1	*	-	-	V4	
 M	net/fabricmc/fabric/api/dimension/v1/FabricDimensions	teleport	(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/level/portal/TeleportTransition;)Lnet/minecraft/world/entity/Entity;	com/retromod/legacyapi/minecraft/world/level/portal/LegacyPortalInfos	teleport	(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/world/level/portal/TeleportTransition;)Lnet/minecraft/world/entity/Entity;	26.1	*	-	-	V4	
+# batch H2 (snapshot.9, host262)
+C	net/fabricmc/fabric/api/client/rendering/v1/level/LevelRenderEvents$EndExtraction	-	-	net/fabricmc/fabric/api/client/rendering/v1/level/LevelExtractionEvents$EndExtraction	-	-	26.2	*	0.152.2	-	H2	26.2 moved it to LevelExtractionEvents with the same method; LevelRenderEvents keeps END_EXTRACTION
+C	net/fabricmc/fabric/api/client/rendering/v1/level/LevelRenderEvents$AfterBlockOutlineExtraction	-	-	net/fabricmc/fabric/api/client/rendering/v1/level/LevelExtractionEvents$AfterBlockOutlineExtraction	-	-	26.2	*	0.152.2	-	H2	26.2 moved it to LevelExtractionEvents with the same method; LevelRenderEvents keeps AFTER_BLOCK_OUTLINE_EXTRACTION
