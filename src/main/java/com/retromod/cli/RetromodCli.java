@@ -1645,6 +1645,9 @@ public class RetromodCli {
             com.retromod.mixin.MixinRelocations.applyToJar(tempOutput, transformer);
             // Last, a reference the host still lacks goes to Retromod's rebuilt old-shape member, which the embed then copies in.
             com.retromod.core.OldShapeRelink.applyToJar(tempOutput, transformer, info.modLoaderType(), TARGET_MC_VERSION);
+            // A class extending or implementing a type the host sealed since gets a widener entry, as on the Fabric runtime path.
+            com.retromod.core.SealedSupertypeUnsealer.applyToJar(tempOutput, TARGET_MC_VERSION,
+                    com.retromod.core.SealedSupertypeUnsealer.offlineHost(transformer.getFuzzyResolver()));
             JarSignatureSanitizer.sanitizeJar(tempOutput);
 
             // Opening the completed archive catches a missing central directory before it can
@@ -2312,6 +2315,13 @@ public class RetromodCli {
                     forgeRefmaps ? "forge" : "fabric", TARGET_MC_VERSION);
             if (relinked != transformed) {
                 transformed = relinked;
+                modified = true;
+            }
+            // A bundled Fabric mod is its own mod, so its own widener opens the types the host sealed.
+            byte[] unsealed = com.retromod.core.SealedSupertypeUnsealer.applyToJarBytes(transformed, TARGET_MC_VERSION,
+                    com.retromod.core.SealedSupertypeUnsealer.offlineHost(transformer.getFuzzyResolver()));
+            if (unsealed != transformed) {
+                transformed = unsealed;
                 modified = true;
             }
             var embedding = com.retromod.core.SyntheticEmbedder.embedIntoJarBytes(

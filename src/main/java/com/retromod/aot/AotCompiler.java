@@ -227,6 +227,9 @@ public class AotCompiler {
                 com.retromod.mixin.MixinRelocations.applyToJar(outputJar, transformer);
                 // Last, a reference the host still lacks goes to Retromod's rebuilt old-shape member, as on the other paths.
                 com.retromod.core.OldShapeRelink.applyToJar(outputJar, transformer, modInfo.modLoaderType(), targetMcVersion);
+                // A class extending or implementing a type the host sealed since gets a widener entry, as on the other paths.
+                com.retromod.core.SealedSupertypeUnsealer.applyToJar(outputJar, targetMcVersion,
+                        com.retromod.core.SealedSupertypeUnsealer.offlineHost(transformer.getFuzzyResolver()));
             } finally {
                 transformer.clearLinkedLibraries();
             }
@@ -1235,6 +1238,13 @@ public class AotCompiler {
                     forgeRefmaps ? "forge" : "fabric", targetMcVersion);
             if (relinked != transformed) {
                 transformed = relinked;
+                modified = true;
+            }
+            // A bundled Fabric mod is its own mod, so its own widener opens the types the host sealed.
+            byte[] unsealed = com.retromod.core.SealedSupertypeUnsealer.applyToJarBytes(transformed, targetMcVersion,
+                    com.retromod.core.SealedSupertypeUnsealer.offlineHost(transformer.getFuzzyResolver()));
+            if (unsealed != transformed) {
+                transformed = unsealed;
                 modified = true;
             }
             SyntheticEmbedder.ByteEmbeddingResult embedding =

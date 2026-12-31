@@ -45,6 +45,9 @@ public final class LegacyWorldgenMembers264 {
         t.registerMethodRedirect(TEMPLATE, "load", load, WORLDGEN, "load", "(L" + TEMPLATE + ";" + load.substring(1), true);
         // The constructor went private on 26.4 (NeoForge widens it again), so the template the mod makes comes from the helper.
         t.registerConstructorRedirect(TEMPLATE, "()V", WORLDGEN, "newTemplate", "()L" + TEMPLATE + ";");
+        // fillFromWorld went private too, behind createFromWorld, which makes a new template; an old caller fills its own.
+        String fill = "(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Vec3i;ZLjava/util/List;)V";
+        t.registerMethodRedirect(TEMPLATE, "fillFromWorld", fill, WORLDGEN, "fillFromWorld", "(L" + TEMPLATE + ";" + fill.substring(1), true);
         // getOrCreate stores a new template for a missing id; 26.4's getOrEmpty would hand out the shared empty one.
         String byId = "(Lnet/minecraft/resources/Identifier;)L" + TEMPLATE + ";";
         t.registerMethodRedirect(MANAGER, "getOrCreate", byId, WORLDGEN, "getOrCreate", "(L" + MANAGER + ";" + byId.substring(1), true);

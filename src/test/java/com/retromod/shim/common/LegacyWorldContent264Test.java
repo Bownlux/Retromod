@@ -18,6 +18,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** A 26.3 mod's fluid, structure start and biome calls run on 26.4's one-fluid, null-start and block-biome shapes. */
@@ -235,6 +236,41 @@ class LegacyWorldContent264Test {
                 }
                 """);
         return sources;
+    }
+
+    @Test
+    @DisplayName("Lithostitched's read of VerticalAnchor.BOTTOM and TOP, private on 26.4, goes through bottom() and top()")
+    void anchorConstants(@TempDir Path dir) throws Throwable {
+        String anchor = "net/minecraft/world/level/levelgen/VerticalAnchor";
+        Map<String, String> newer = new HashMap<>();
+        newer.put(anchor + ".java", """
+                package net.minecraft.world.level.levelgen;
+                public record VerticalAnchor(int offset) {
+                    private static final VerticalAnchor BOTTOM = new VerticalAnchor(0);
+                    private static final VerticalAnchor TOP = new VerticalAnchor(-1);
+                    public static VerticalAnchor bottom() { return BOTTOM; }
+                    public static VerticalAnchor top() { return TOP; }
+                }
+                """);
+        Map<String, String> older = new HashMap<>();
+        older.put(anchor + ".java", """
+                package net.minecraft.world.level.levelgen;
+                public interface VerticalAnchor { VerticalAnchor BOTTOM = null; VerticalAnchor TOP = null; }
+                """);
+        older.put("mod/Anchors.java", """
+                package mod;
+                import net.minecraft.world.level.levelgen.VerticalAnchor;
+                public class Anchors {
+                    public static Object bottom() { return VerticalAnchor.BOTTOM; }
+                    public static Object top() { return VerticalAnchor.TOP; }
+                }
+                """);
+        Map<String, byte[]> host = BridgeHarness.compile(dir.resolve("new"), newer);
+        Map<String, byte[]> old = BridgeHarness.compile(dir.resolve("old"), older);
+        Map<String, byte[]> mod = BridgeHarness.transform("26.4", LegacyWorldContent264::register, BridgeHarness.only(old, "mod/"), host);
+        BridgeHarness.Run run = new BridgeHarness.Run(host, mod);
+        assertSame(run.call(anchor, "bottom"), run.call("mod/Anchors", "bottom"));
+        assertSame(run.call(anchor, "top"), run.call("mod/Anchors", "top"));
     }
 
     private static BridgeHarness.Run run(Path dir) throws Exception {

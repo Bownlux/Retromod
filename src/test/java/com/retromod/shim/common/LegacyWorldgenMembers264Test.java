@@ -11,16 +11,28 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A 26.3 mod's falling reads, noise columns, template loads and tree growers work on 26.4's shapes. */
+/** A 26.3 mod's falling reads, noise columns, template loads and fills and tree growers work on 26.4's shapes. */
 class LegacyWorldgenMembers264Test {
+
+    private static final String TEMPLATE = "net/minecraft/world/level/levelgen/structure/templatesystem/StructureTemplate";
+    // 26.3's public in-place fill, which 26.4 made private.
+    private static final String FILL = "(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Vec3i;ZLjava/util/List;)V";
 
     private final String savedTarget = RetromodVersion.TARGET_MC_VERSION;
 
@@ -52,6 +64,97 @@ class LegacyWorldgenMembers264Test {
         BridgeHarness.Run run = run(dir);
         assertEquals("loaded {size}", run.call("mod/Calls", "template"));
         assertEquals("grower of oak_key", run.call("mod/Calls", "grower").toString());
+    }
+
+    @Test
+    @DisplayName("Litematica's fillFromWorld on a template it made reaches 26.4's private method, which createFromWorld hides")
+    void fillFromWorld(@TempDir Path dir) throws Throwable {
+        assertEquals("filled from 1,2,3 size 4,5,6 with entities", run(dir).call("mod/Calls", "fill"));
+    }
+
+    @Test
+    @DisplayName("Retromod's own pre-1.21.6 fillFromWorld helper takes the same route on 26.4 when it is embedded")
+    void ownHelperFillsThroughTheBridge() {
+        String levelCalls = RebuiltApiClasses.ROOT + "minecraft/world/level/LegacyLevelCalls";
+        RetromodVersion.TARGET_MC_VERSION = "26.4";
+        RetromodTransformer t = RetromodTransformer.getInstance();
+        t.clearRedirectsForTesting();
+        RebuiltApiClasses.registerTree(t, levelCalls);
+        t.registerAlsoForHostCode(() -> LegacyWorldgenMembers264.register(t));
+        assertEquals(List.of(LegacyWorldgenMembers264.WORLDGEN + ".fillFromWorld(Lnet/minecraft/world/level/levelgen/structure/templatesystem/StructureTemplate;Lnet/minecraft/world/level/Level;"
+                        + "Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Vec3i;ZLjava/util/List;)V"),
+                BridgeHarness.calls(t.getSyntheticClassesForHost().get(levelCalls), "fillFromWorld").stream()
+                        .filter(call -> call.contains(".fillFromWorld(")).toList());
+    }
+
+    @Test
+    @DisplayName("The 26.3 step leaves the public fillFromWorld alone, and the 26.4 chain sends it to this helper")
+    void fillFromWorldIsRedirectedOnlyFrom26_4() {
+        RetromodTransformer t = RetromodTransformer.getInstance();
+        RetromodVersion.TARGET_MC_VERSION = "26.3";
+        t.clearRedirectsForTesting();
+        Mc26_2To26_3CoreMoves.register(t);
+        assertEquals(List.of(), fillRedirects(t), "26.3 still has a public fillFromWorld");
+
+        // A 26.4 host runs every older step too, so both register here.
+        RetromodVersion.TARGET_MC_VERSION = "26.4";
+        t.clearRedirectsForTesting();
+        Mc26_2To26_3CoreMoves.register(t);
+        Mc26_3To26_4CoreMoves.register(t);
+        assertEquals(List.of(LegacyWorldgenMembers264.WORLDGEN + ".fillFromWorld(L" + TEMPLATE + ";" + FILL.substring(1)), fillRedirects(t),
+                "the 26.4 chain ends on the helper that also guards the shared empty template");
+    }
+
+    @Test
+    @DisplayName("Of all the shims, only the 26.4 worldgen members and the pre-1.21.6 gameplay bridge name fillFromWorld")
+    void oneShimRegistersTheListFill() throws Exception {
+        // The redirect table keeps one target per member, so a second registration would be overwritten without a trace.
+        assertEquals(Set.of(LegacyWorldgenMembers264.class.getName(), LegacyGameplayCallsBridge.class.getName()),
+                shimClassesNaming("fillFromWorld"),
+                "the List fill is registered in LegacyWorldgenMembers264 alone; LegacyGameplayCallsBridge registers the older Block fill");
+    }
+
+    // Each compiled class under com.retromod.shim whose bytes hold the text, as a constant or a member name.
+    private static Set<String> shimClassesNaming(String text) throws Exception {
+        Path location = Path.of(LegacyWorldgenMembers264.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        Set<String> naming = new TreeSet<>();
+        // Maven serves the compiled classes as a folder; a packaged jar is opened as one.
+        try (FileSystem jar = Files.isDirectory(location) ? null : FileSystems.newFileSystem(location)) {
+            Path root = jar == null ? location : jar.getPath("/");
+            try (Stream<Path> files = Files.walk(root.resolve("com/retromod/shim"))) {
+                for (Path file : files.filter(f -> f.toString().endsWith(".class")).toList()) {
+                    // A class file keeps its names and string constants in modified UTF-8, which matches ASCII byte for byte.
+                    if (new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1).contains(text)) {
+                        String name = root.relativize(file).toString().replace(file.getFileSystem().getSeparator(), ".");
+                        naming.add(name.substring(0, name.length() - ".class".length()));
+                    }
+                }
+            }
+        }
+        return naming;
+    }
+
+    @Test
+    @DisplayName("A fill of 26.4's shared empty template is refused with a message that names the cause, and the template stays empty")
+    void fillRefusesTheSharedEmptyTemplate(@TempDir Path dir) throws Throwable {
+        BridgeHarness.Run run = run(dir);
+        Class<?> template = run.loadClass(TEMPLATE.replace('/', '.'));
+        Object empty = template.getField("EMPTY").get(null);
+        Object level = run.loadClass("net.minecraft.world.level.Level").getConstructor().newInstance();
+        Object origin = run.loadClass("net.minecraft.core.BlockPos").getConstructor(int.class, int.class, int.class).newInstance(1, 2, 3);
+        Object size = run.loadClass("net.minecraft.core.Vec3i").getConstructor(int.class, int.class, int.class).newInstance(4, 5, 6);
+        IllegalStateException error = assertThrows(IllegalStateException.class,
+                () -> run.call(LegacyWorldgenMembers264.WORLDGEN, "fillFromWorld", empty, level, origin, size, true, List.of()));
+        assertTrue(error.getMessage().contains("shared empty structure template"), error.getMessage());
+        assertEquals("empty", template.getField("loaded").get(empty), "the template every missing id shares was not filled");
+    }
+
+    // Each redirect of 26.3's public fillFromWorld, as the target it calls.
+    private static List<String> fillRedirects(RetromodTransformer t) {
+        return t.getMethodRedirects().entrySet().stream()
+                .filter(e -> e.getKey().owner().equals(TEMPLATE) && e.getKey().name().equals("fillFromWorld") && e.getKey().desc().equals(FILL))
+                .map(e -> e.getValue().owner() + "." + e.getValue().name() + e.getValue().desc())
+                .toList();
     }
 
     @Test
@@ -113,6 +216,13 @@ class LegacyWorldgenMembers264Test {
                         net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate template =
                                 new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
                         template.load(null, new net.minecraft.nbt.CompoundTag("{size}"));
+                        return template.loaded;
+                    }
+                    public static String fill() {
+                        net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate template =
+                                new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
+                        template.fillFromWorld(new net.minecraft.world.level.Level(), new net.minecraft.core.BlockPos(1, 2, 3),
+                                new net.minecraft.core.Vec3i(4, 5, 6), true, java.util.List.of());
                         return template.loaded;
                     }
                     public static String createAndLoad(net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager manager, String id) {
@@ -220,12 +330,28 @@ class LegacyWorldgenMembers264Test {
                 import net.minecraft.nbt.CompoundTag;
                 public class StructureTemplate {
                     public String loaded = "empty";
+                    %s void fillFromWorld(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos origin,
+                            net.minecraft.core.Vec3i size, boolean entities, java.util.List<net.minecraft.world.level.block.Block> ignored) {
+                        loaded = "filled from " + origin + " size " + size + (entities ? " with entities" : "");
+                    }
                     %s
                 }
-                """.formatted(is264 ? "public static final StructureTemplate EMPTY = new StructureTemplate(); private StructureTemplate() {}"
+                """.formatted(is264 ? "private" : "public",
+                is264 ? "public static final StructureTemplate EMPTY = new StructureTemplate(); private StructureTemplate() {}"
                 + " private void loadFrom(HolderGetter<?> blocks, CompoundTag tag) { loaded = \"loaded \" + tag.text; }"
                 + " public static StructureTemplate load(HolderGetter<?> blocks, CompoundTag tag) { StructureTemplate t = new StructureTemplate(); t.loadFrom(blocks, tag); return t; }"
                 : "public void load(HolderGetter<?> blocks, CompoundTag tag) {}"));
+        sources.put("net/minecraft/world/level/Level.java", "package net.minecraft.world.level; public class Level {}");
+        sources.put("net/minecraft/core/Vec3i.java", """
+                package net.minecraft.core;
+                public class Vec3i {
+                    private final int x, y, z;
+                    public Vec3i(int x, int y, int z) { this.x = x; this.y = y; this.z = z; }
+                    public String toString() { return x + "," + y + "," + z; }
+                }
+                """);
+        sources.put("net/minecraft/core/BlockPos.java",
+                "package net.minecraft.core; public class BlockPos extends Vec3i { public BlockPos(int x, int y, int z) { super(x, y, z); } }");
         sources.put("net/minecraft/resources/Identifier.java", "package net.minecraft.resources; public record Identifier(String path) {}");
         sources.put("net/minecraft/world/level/levelgen/structure/templatesystem/StructureTemplateManager.java", """
                 package net.minecraft.world.level.levelgen.structure.templatesystem;

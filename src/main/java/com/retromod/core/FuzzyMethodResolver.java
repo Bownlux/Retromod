@@ -100,11 +100,11 @@ public class FuzzyMethodResolver {
     private final Map<String, Integer> classAccess = new HashMap<>();
 
     /**
-     * Indexed classes that declare a PermittedSubclasses attribute. A sealed class is not final, so
-     * its access flags look extendable, and extending it anyway fails with
-     * IncompatibleClassChangeError: "Failed listed permitted subclass check".
+     * Indexed classes that declare a PermittedSubclasses attribute, each with the subclasses it lists.
+     * A sealed class is not final, so its access flags look extendable, and extending it anyway fails
+     * with IncompatibleClassChangeError: "Failed listed permitted subclass check".
      */
-    private final Set<String> sealedClasses = new HashSet<>();
+    private final Map<String, List<String>> sealedClasses = new HashMap<>();
 
     /** Platform ancestors loaded lazily for exact inherited-member checks only. */
     private final Map<String, ExternalClassInfo> externalClassIndex = new ConcurrentHashMap<>();
@@ -272,7 +272,7 @@ public class FuzzyMethodResolver {
                     reader.accept(new ClassVisitor(Opcodes.ASM9) {
                         @Override
                         public void visitPermittedSubclass(String permittedSubclass) {
-                            sealedClasses.add(className);
+                            sealedClasses.computeIfAbsent(className, sealed -> new ArrayList<>()).add(permittedSubclass);
                         }
 
                         @Override
@@ -372,7 +372,14 @@ public class FuzzyMethodResolver {
      */
     /** Whether an indexed class is sealed, so only its listed subclasses may extend it. */
     public boolean isSealed(String internalName) {
-        return indexed && internalName != null && sealedClasses.contains(internalName);
+        return indexed && internalName != null && sealedClasses.containsKey(internalName);
+    }
+
+    /** The subclasses an indexed sealed class lists, or an empty list when it is not sealed or not indexed. */
+    public List<String> permittedSubclasses(String internalName) {
+        if (!indexed || internalName == null) return List.of();
+        List<String> permitted = sealedClasses.get(internalName);
+        return permitted == null ? List.of() : Collections.unmodifiableList(permitted);
     }
 
     /** Records a class's access flags and whether it is sealed, and nothing else about it. */
@@ -382,7 +389,7 @@ public class FuzzyMethodResolver {
         reader.accept(new ClassVisitor(Opcodes.ASM9) {
             @Override
             public void visitPermittedSubclass(String permittedSubclass) {
-                sealedClasses.add(className);
+                sealedClasses.computeIfAbsent(className, sealed -> new ArrayList<>()).add(permittedSubclass);
             }
         }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
     }

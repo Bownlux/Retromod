@@ -181,6 +181,9 @@ public final class LegacyWorldContent264 {
         // VerticalAnchor became a record, so its calls are virtual.
         String anchor = "net/minecraft/world/level/levelgen/VerticalAnchor";
         t.registerClassOwner(anchor);
+        // Its BOTTOM and TOP constants went private; bottom() and top() return the same instances.
+        t.registerStaticFieldBridge(anchor, "BOTTOM", anchor, "bottom", "()L" + anchor + ";", null, null);
+        t.registerStaticFieldBridge(anchor, "TOP", anchor, "top", "()L" + anchor + ";", null, null);
         String heightProvider = "net/minecraft/world/level/levelgen/heightproviders/HeightProvider";
         String sample = "(Lnet/minecraft/util/RandomSource;L%C;)I";
         String generator = "Lnet/minecraft/world/level/chunk/ChunkGenerator;";

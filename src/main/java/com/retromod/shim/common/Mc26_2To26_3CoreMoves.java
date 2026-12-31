@@ -14,6 +14,8 @@ public final class Mc26_2To26_3CoreMoves {
     /** Registers every move, through each loader's own shim since ShimRegistry searches per loader. */
     public static void register(RetromodTransformer t) {
         registerPushReactionRenames(t);
+        // Axis, VertexConsumer and NarrationElementOutput gained abstract methods; old classes and Axis lambdas get them.
+        LegacyAddedAbstractMethods.register(t, "26.3");
         LegacyResourceSelectorBridge.register(t);
         // Every biome now spawns creatures with the same fixed probability.
         LegacyCreatureProbabilityBridge.register(t);
@@ -88,6 +90,8 @@ public final class Mc26_2To26_3CoreMoves {
         LegacySwingBridge.register(t);
         LegacyArmorTrimBridge.register(t);
         Legacy263MemberBridge.register(t);
+        // Entity.invulnerableTime went private, calculateViewVector static, and the mineshaft piece generator took the builder.
+        LegacyClosedMembers263.register(t);
         LegacyCommandSourceBridge.register(t);
         // BlockPos lost its Vec3i constructor; the coordinates still go to the int one.
         LegacyBlockPosBridge.register(t);
