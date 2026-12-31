@@ -12,7 +12,7 @@ This page keeps the release history readable. The [full technical changelog](htt
 
 ### Snapshot 9, unreleased
 
-- Keeps more mods built for 26.1 working on 26.4 on every loader, by pointing their calls to removed members at rebuilt ones while a mod's own overrides of those members still run. Of 98 top Fabric mods built only for 26.1 that carry code of their own, 60 now link fully on 26.4.1, up from 26 in snapshot 8. Of 35 top NeoForge mods, 17 do, up from 7 (link surveys, December 31, 2026).
+- Keeps more mods built for 26.1 working on 26.4 on every loader, by pointing their calls to removed members at rebuilt ones while a mod's own overrides of those members still run. Of 98 top Fabric mods built only for 26.1 that carry code of their own, 60 now link fully on 26.4.1, up from 26 in snapshot 8. Of 35 top NeoForge mods, 18 do, up from 7 (link surveys, December 31, 2026).
 - Restores the old fuel table and fuel events for Fabric mods on 26.3 and newer.
 - Restores the old flat world preset, entity loading from saved data, font ids, per-axis block walk and command argument constructors on every loader.
 - Keeps old mods that ask for the bootstrap registration lookup working on 26.4 when the call comes after the registries froze.
@@ -27,8 +27,12 @@ This page keeps the release history readable. The [full technical changelog](htt
 - Gives old tabs, sprite sets, enum command arguments and advancement screens the methods 26.2 to 26.4 made required, and rebuilds 26.1's full-width tab bar on 26.4.
 - Repairs old calls to word-wrapped text, component patches, sign screens, item layer quads, quad material constructors, entity types and configured features that 26.2 and 26.3 reshaped.
 - Fixes mods that pass a Retromod helper to a library jar they bundle, which stopped with `NoSuchMethodError`.
+- Fixes Sound Physics Remastered failing on every sound on Fabric and NeoForge 26.4.1.
+- Keeps more mixins of 26.1 mods working: HUD, screen and slime hooks on 26.2 and newer, sleeping position, block breaking and vine hooks on 26.3 and newer, and level rendering and Fabric furnace hooks on 26.4 and newer.
+- Keeps an old keybind with no default key unbound on 26.3 and newer.
+- Bridges more moved calls, such as 26.3's chat listener and overlay pause check and NeoForge's HUD heights.
 
-Some rebuilt members are close substitutes rather than exact ones. A rebuilt fuel builder cannot list or remove vanilla fuels, and Forge and NeoForge mods that use the old fuel table are not covered yet. Mods built for 26.2 or 26.3 and old render calls are not covered yet. For a Forge or NeoForge target, the CLI needs the loader's patched client as `--mc-jar` for the rebuilt members. A Forge or NeoForge mod that implements `Holder` itself still fails on hosts that seal it. Other GLFW calls, such as input callbacks, cursors, joysticks, the clipboard and window calls, and tinyfd's other calls still fail on 26.3 and newer. A subclass's own drawing on 26.1's tab bar does not run on 26.4, and MoreCulling still does not link on 26.4.1.
+Some rebuilt members are close substitutes rather than exact ones. A rebuilt fuel builder cannot list or remove vanilla fuels, and Forge and NeoForge mods that use the old fuel table are not covered yet. Mods built for 26.2 or 26.3 and old render calls are not covered yet. For a Forge or NeoForge target, the CLI needs the loader's patched client as `--mc-jar` for the rebuilt members. A Forge or NeoForge mod that implements `Holder` itself still fails on hosts that seal it. Other GLFW calls, such as input callbacks, cursors, joysticks, the clipboard and window calls, and tinyfd's other calls still fail on 26.3 and newer. A subclass's own drawing on 26.1's tab bar does not run on 26.4, and MoreCulling still does not link on 26.4.1. Stonecutter, loom and creative tab mixins that read removed fields are still refused on 26.4. Krypton's own encryption and e4mc's login shortcuts stay off on 26.4, which replaced the login key exchange.
 
 ### Snapshot 8, December 21, 2026
 
