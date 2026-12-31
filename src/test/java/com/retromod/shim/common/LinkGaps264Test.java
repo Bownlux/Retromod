@@ -195,6 +195,8 @@ class LinkGaps264Test {
         byte[] mod = probe("probe/Particles", cw -> {
             staticCall(cw, "register", "(L" + resources + ";" + type + "L" + PARTICLE + "ParticleProvider;)V", Opcodes.INVOKEVIRTUAL,
                     resources, "register", false);
+            staticCall(cw, "registerSprites", "(L" + resources + ";" + type + "L" + resources + "$SpriteParticleRegistration;)V",
+                    Opcodes.INVOKEVIRTUAL, resources, "register", false);
             staticCall(cw, "providers", "(L" + resources + ";)Lit/unimi/dsi/fastutil/ints/Int2ObjectMap;", Opcodes.INVOKEVIRTUAL,
                     resources, "getProviders", false);
             MethodVisitor sets = cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "sets", "(L" + resources + ";)Ljava/util/Map;", null, null);
@@ -209,6 +211,8 @@ class LinkGaps264Test {
 
         String helper = LegacyLinkGaps264.PARTICLES;
         assertTrue(calls(method(out, "register"), helper, "register", null), "26.4 builds its lookup once, so the helper adds to it");
+        assertTrue(calls(method(out, "registerSprites"), helper, "register", "(L" + resources + ";" + type + "Ljava/lang/Object;)V"),
+                "the helper takes a sprite registration as an Object, since 26.4 keeps its interface package-private");
         assertTrue(calls(method(out, "providers"), helper, "getProviders", null), "the old lookup by id is a view of 26.4's by type");
         assertTrue(calls(method(out, "sets"), helper, "spriteSets", null), "26.4 keeps sprite sets in a static map by provider key");
         assertFalse(readsField(method(out, "sets"), resources, "spriteSets"), "the instance field is gone on 26.4");

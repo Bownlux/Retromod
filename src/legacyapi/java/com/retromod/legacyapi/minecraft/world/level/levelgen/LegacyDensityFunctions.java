@@ -21,6 +21,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.Interval;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.biome.Climate;
+import net.minecraft.world.level.levelgen.VerticalAnchor;
 import net.minecraft.world.level.levelgen.densityfunction.DensityBuffer;
 import net.minecraft.world.level.levelgen.densityfunction.DensityFunction;
 import net.minecraft.world.level.levelgen.densityfunction.DensityFunction.CompileContext;
@@ -31,6 +32,7 @@ import net.minecraft.world.level.levelgen.densityfunction.DfRewriteRule;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.levelgen.densityfunction.ScopedDensityBuffer;
 import net.minecraft.world.level.levelgen.densityfunction.op.CacheFunction;
+import net.minecraft.world.level.levelgen.densityfunction.op.upscale.Upscaler;
 import net.minecraft.world.level.levelgen.synth.Noise;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 
@@ -501,8 +503,16 @@ public final class LegacyDensityFunctions {
         }
     }
 
-    /** Compiles a function sampled outside world generation, where no world can seed a noise or random. */
-    private record DetachedContext(String function) implements CompileContext {
+    /** Compiles a function sampled outside world generation, where no world can seed a noise or random or give its height. */
+    private static final class DetachedContext implements CompileContext {
+        private final String function;
+        // 26.4's upscalers, shared by this context's functions as a world's are; made on first use, since 26.3 has no such class.
+        private Upscaler.Cache upscalers;
+
+        DetachedContext(String function) {
+            this.function = function;
+        }
+
         @Override
         public Noise createNoiseSampler(Holder<NormalNoise> noise) {
             throw outsideWorldGeneration(function);
@@ -517,11 +527,24 @@ public final class LegacyDensityFunctions {
         public RandomSource createEndIslandRandom() {
             throw outsideWorldGeneration(function);
         }
+
+        @Override
+        public Upscaler.Cache upscalerCache() {
+            if (upscalers == null) upscalers = new Upscaler.Cache();
+            return upscalers;
+        }
+
+        // 26.4 places an anchored gradient by the world's height and sea level, and there is no world here.
+        @Override
+        public VerticalAnchor.Context verticalAnchors() {
+            throw outsideWorldGeneration(function);
+        }
     }
 
     private static IllegalStateException outsideWorldGeneration(String function) {
         return new IllegalStateException("A mod computed the density function " + function + " through the old"
-                + " compute, outside world generation. It reads a noise or a random value, and Minecraft 26.3 creates"
-                + " those only while it builds a world's samplers, so Retromod has no seed to sample it with.");
+                + " compute, outside world generation. It reads a noise, a random value or the world's height, which"
+                + " Minecraft 26.3 and newer hand out only while they build a world's samplers, so Retromod has no world"
+                + " to sample it with.");
     }
 }

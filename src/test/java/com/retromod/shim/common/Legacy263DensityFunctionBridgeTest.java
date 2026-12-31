@@ -85,6 +85,25 @@ class Legacy263DensityFunctionBridgeTest {
     }
 
     @Test
+    @DisplayName("on 26.4 a mod's own compute hands a host function an upscaler cache, and an anchored one names the missing world")
+    void detachedComputeOn264() throws Throwable {
+        Map<String, String> oldSources = new HashMap<>(OLD_HOST);
+        oldSources.putAll(MOD);
+        Map<String, byte[]> translated = transform("26.4", Legacy263DensityFunctionBridgeTest::register,
+                only(compile(dir.resolve("old"), oldSources), "mod/"));
+        Run host = new Run(compile(dir.resolve("host-264"), NEW_HOST_264), translated);
+        String functions = "net/minecraft/world/level/levelgen/densityfunction/Functions264";
+        Object half = host.call("net/minecraft/world/level/levelgen/densityfunction/DensityFunctions", "constant", 0.5f);
+
+        // 26.4 made both context members abstract, so a context without them fails when a compile reaches them.
+        assertEquals(0.5, (Double) host.call("mod/Calls", "sample", host.call(functions, "upscaled", half), 1, 2, 3), 1e-6,
+                "an upscaled function compiles with one cache for the whole compile");
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> host.call("mod/Calls", "sample", host.call(functions, "anchored"), 1, 2, 3));
+        assertTrue(failure.getMessage().contains("outside world generation"), failure.getMessage());
+    }
+
+    @Test
     @DisplayName("TerraBlender's End lookup reads erosion from 26.3's bound climate sampler")
     void climateErosionReadsTheBoundSampler() throws Throwable {
         Hosts hosts = hosts();
@@ -893,6 +912,60 @@ class Legacy263DensityFunctionBridgeTest {
                             public MapCodec<HolderHolder> codec() { return null; }
                         }
                     }""")));
+
+    /** 26.4's shape: the compile context also hands out the world's upscaler cache and vertical anchors. */
+    private static final Map<String, String> NEW_HOST_264 = merge(NEW_HOST, Map.of(
+            "net/minecraft/world/level/levelgen/densityfunction/DensityFunction.java", replaced(NEW_HOST,
+                    "net/minecraft/world/level/levelgen/densityfunction/DensityFunction.java",
+                    "net.minecraft.util.RandomSource createEndIslandRandom();",
+                    " net.minecraft.world.level.levelgen.densityfunction.op.upscale.Upscaler.Cache upscalerCache();"
+                            + " net.minecraft.world.level.levelgen.VerticalAnchor.Context verticalAnchors();"),
+            "net/minecraft/world/level/levelgen/densityfunction/DensityFunctionCompiler.java", replaced(NEW_HOST,
+                    "net/minecraft/world/level/levelgen/densityfunction/DensityFunctionCompiler.java",
+                    "public net.minecraft.util.RandomSource createEndIslandRandom() { return null; }",
+                    " public net.minecraft.world.level.levelgen.densityfunction.op.upscale.Upscaler.Cache upscalerCache() { return null; }"
+                            + " public net.minecraft.world.level.levelgen.VerticalAnchor.Context verticalAnchors() { return null; }"),
+            "net/minecraft/world/level/levelgen/densityfunction/op/upscale/Upscaler.java", """
+                    package net.minecraft.world.level.levelgen.densityfunction.op.upscale;
+                    public interface Upscaler { class Cache {} }""",
+            "net/minecraft/world/level/levelgen/VerticalAnchor.java", """
+                    package net.minecraft.world.level.levelgen;
+                    public record VerticalAnchor(int offset) { public record Context(int minY, int height, int seaLevel) {} }""",
+            // Functions whose compile reads the two new members, as 26.4's upscale and anchored gradient do.
+            "net/minecraft/world/level/levelgen/densityfunction/Functions264.java", """
+                    package net.minecraft.world.level.levelgen.densityfunction;
+                    import com.mojang.serialization.MapCodec;
+                    import net.minecraft.util.Interval;
+                    public final class Functions264 {
+                        public static DensityFunction upscaled(DensityFunction input) { return new Upscaled(input); }
+                        public static DensityFunction anchored() { return new Anchored(); }
+                        public record Upscaled(DensityFunction input) implements DensityFunction {
+                            public DensitySampler compileSampler(CompileContext c) {
+                                if (c.upscalerCache() == null || c.upscalerCache() != c.upscalerCache()) throw new AssertionError("one cache per compile");
+                                return input.compileSampler(c);
+                            }
+                            public DensityFunction rewriteChildren(DfRewriteRule rule) { return new Upscaled(rule.rewrite(input)); }
+                            public Interval range() { return input.range(); }
+                            public int domainAxes() { return input.domainAxes(); }
+                            public MapCodec<Upscaled> codec() { return null; }
+                        }
+                        public record Anchored() implements DensityFunction {
+                            public DensitySampler compileSampler(CompileContext c) {
+                                return DensityFunctions.constant(c.verticalAnchors().minY()).compileSampler(c);
+                            }
+                            public DensityFunction rewriteChildren(DfRewriteRule rule) { return this; }
+                            public Interval range() { return Interval.INFINITE; }
+                            public int domainAxes() { return 2; }
+                            public MapCodec<Anchored> codec() { return null; }
+                        }
+                    }"""));
+
+    /** One fixture source with {@code added} written after {@code anchor}, which must be there. */
+    private static String replaced(Map<String, String> sources, String path, String anchor, String added) {
+        String source = sources.get(path);
+        if (!source.contains(anchor)) throw new IllegalStateException(path + " no longer contains " + anchor);
+        return source.replace(anchor, anchor + added);
+    }
 
     /** 26.2's shape: each function implements mapChildren, and mapAll carries a visitor through it. */
     private static final Map<String, String> OLD_HOST_262 = merge(COMMON, Map.of(

@@ -73,8 +73,9 @@ final class LegacyLinkGaps264 {
         String registration = "L" + resources + "$SpriteParticleRegistration;";
         t.registerMethodRedirect(resources, "register", "(" + type + provider + ")V", PARTICLES, "register",
                 "(" + lResources + type + provider + ")V", true);
+        // The helper takes the registration as an Object, since 26.4 keeps its interface package-private.
         t.registerMethodRedirect(resources, "register", "(" + type + registration + ")V", PARTICLES, "register",
-                "(" + lResources + type + registration + ")V", true);
+                "(" + lResources + type + "Ljava/lang/Object;)V", true);
         String providers = "Lit/unimi/dsi/fastutil/ints/Int2ObjectMap;";
         t.registerMethodRedirect(resources, "getProviders", "()" + providers, PARTICLES, "getProviders",
                 "(" + lResources + ")" + providers, true);

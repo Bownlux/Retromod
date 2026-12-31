@@ -57,7 +57,7 @@ class LinkGaps264RuntimeTest {
     };
 
     // 26.4-shaped stand-ins: a GL backend whose texture and device are package-private, and particle resources whose
-    // providers and sprite sets sit in private fields.
+    // providers and sprite sets sit in private fields and whose sprite registration interface is package-private.
     private static final Map<String, String> SOURCES = Map.ofEntries(
             Map.entry("com/mojang/renderpearl/util/UncheckedAutoCloseable.java", """
                     package com.mojang.renderpearl.util;
@@ -247,7 +247,7 @@ class LinkGaps264RuntimeTest {
                         private final Map<Object, ParticleProvider<?>> providers = new HashMap<>();
                         public ParticleProvider<?> getProvider(Object type) { return providers.get(type); }
                         public static Map<Object, ?> spriteSetsForTest() { return SPRITE_SETS; }
-                        public interface SpriteParticleRegistration<T extends net.minecraft.core.particles.ParticleOptions> {
+                        interface SpriteParticleRegistration<T extends net.minecraft.core.particles.ParticleOptions> {
                             ParticleProvider<T> create(SpriteSet sprites);
                         }
                         private static final class MutableSpriteSet implements SpriteSet { private MutableSpriteSet() {} }
@@ -393,7 +393,8 @@ class LinkGaps264RuntimeTest {
             Object factory = java.lang.reflect.Proxy.newProxyInstance(host.loader, new Class<?>[] {registration},
                     (proxy, method, args) -> host.newInstance("mod.Sparkle", args[0]));
 
-            host.particles("register", new Class<?>[] {resources.getClass(), type.getClass(), registration}, resources, type, factory);
+            // The helper takes the registration as an Object, since it may not name 26.4's package-private interface.
+            host.particles("register", new Class<?>[] {resources.getClass(), type.getClass(), Object.class}, resources, type, factory);
             Object provider = resources.getClass().getMethod("getProvider", Object.class).invoke(resources, type);
             assertNotNull(provider, "the provider is in the lookup the particle engine reads");
             Map<?, ?> byKey = (Map<?, ?>) host.call("net.minecraft.client.particle.ParticleResources", "spriteSetsForTest");

@@ -8,8 +8,11 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.retromod.legacyapi.minecraft.world.LegacyVanillaGaps;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Optional;
 import java.util.WeakHashMap;
 import net.minecraft.CrashReport;
 import net.minecraft.client.Minecraft;
@@ -45,6 +48,8 @@ public final class LegacyVanillaClientGaps {
     // Entities an old mod marked as never culled, which 26.x decides in the renderer instead.
     private static final Map<Entity, Boolean> NO_CULLING = Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile Field recipeBookField;
+    // The renderer's culling check once looked up; empty when the lookup failed, so it is not retried per entity each frame.
+    private static volatile Optional<Method> cullingCheck;
 
     private LegacyVanillaClientGaps() {}
 
@@ -74,10 +79,41 @@ public final class LegacyVanillaClientGaps {
         if (minecraft == null || minecraft.getEntityRenderDispatcher() == null) return false;
         try {
             EntityRenderer renderer = minecraft.getEntityRenderDispatcher().getRenderer(value);
-            return renderer != null && !renderer.affectedByCulling(value);
+            return renderer != null && !affectedByCulling(renderer, value);
         } catch (RuntimeException noRenderer) {
             // An entity type with no renderer yet is culled like any other.
             return false;
+        }
+    }
+
+    // affectedByCulling is protected, so this class, which is no renderer, calls the renderer's own override by reflection.
+    private static boolean affectedByCulling(EntityRenderer<?, ?> renderer, Entity entity) {
+        Optional<Method> check = cullingCheck;
+        if (check == null) {
+            check = findCullingCheck();
+            cullingCheck = check;
+        }
+        // A host without the check culls the entity like any other.
+        if (check.isEmpty()) return true;
+        try {
+            return (Boolean) check.get().invoke(renderer, entity);
+        } catch (InvocationTargetException failure) {
+            if (failure.getCause() instanceof RuntimeException runtime) throw runtime;
+            if (failure.getCause() instanceof Error error) throw error;
+            throw new IllegalStateException(failure.getCause());
+        } catch (IllegalAccessException denied) {
+            return true;
+        }
+    }
+
+    /** EntityRenderer's protected affectedByCulling, opened for this class, or empty when the host has none or refuses access. */
+    private static Optional<Method> findCullingCheck() {
+        try {
+            Method method = EntityRenderer.class.getDeclaredMethod("affectedByCulling", Entity.class);
+            method.setAccessible(true);
+            return Optional.of(method);
+        } catch (ReflectiveOperationException | RuntimeException missing) {
+            return Optional.empty();
         }
     }
 

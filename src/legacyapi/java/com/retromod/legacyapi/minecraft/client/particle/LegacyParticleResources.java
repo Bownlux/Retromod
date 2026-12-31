@@ -17,6 +17,8 @@ import net.minecraft.resources.ResourceKey;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.AbstractMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -28,6 +30,7 @@ public final class LegacyParticleResources {
     private static Field providersField;
     private static Field spriteSetsField;
     private static Constructor<?> spriteSetConstructor;
+    private static Method createMethod;
 
     private LegacyParticleResources() {}
 
@@ -37,12 +40,10 @@ public final class LegacyParticleResources {
     }
 
     /** 26.3's {@code resources.register(type, registration)}: a sprite set the next reload fills, and a provider made from it. */
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    public static void register(ParticleResources resources, ParticleType<?> type,
-            ParticleResources.SpriteParticleRegistration registration) {
-        Object sprites = newSpriteSet();
+    public static void register(ParticleResources resources, ParticleType<?> type, Object registration) {
+        SpriteSet sprites = (SpriteSet) newSpriteSet();
         spriteSets().put(providerKey(BuiltInRegistries.PARTICLE_TYPE.getKey(type)), sprites);
-        providers(resources).put(type, registration.create((SpriteSet) sprites));
+        providers(resources).put(type, create(registration, sprites));
     }
 
     /** 26.3's {@code spriteSets} field: the sprite sets by particle id, over 26.4's map by provider key. */
@@ -93,6 +94,27 @@ public final class LegacyParticleResources {
             return spriteSetConstructor.newInstance();
         } catch (ReflectiveOperationException | RuntimeException e) {
             throw new IllegalStateException("Retromod could not make a particle sprite set on this Minecraft version", e);
+        }
+    }
+
+    // SpriteParticleRegistration.create, by reflection: the interface is package-private, so this class cannot name it.
+    private static ParticleProvider<?> create(Object registration, SpriteSet sprites) {
+        try {
+            if (createMethod == null) {
+                Class<?> type = Class.forName(ParticleResources.class.getName() + "$SpriteParticleRegistration", false,
+                        ParticleResources.class.getClassLoader());
+                Method create = type.getMethod("create", SpriteSet.class);
+                create.setAccessible(true);
+                createMethod = create;
+            }
+            return (ParticleProvider<?>) createMethod.invoke(registration, sprites);
+        } catch (InvocationTargetException failure) {
+            // The mod's own factory failed; its error goes on unchanged.
+            if (failure.getCause() instanceof RuntimeException runtime) throw runtime;
+            if (failure.getCause() instanceof Error error) throw error;
+            throw new IllegalStateException(failure.getCause());
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            throw new IllegalStateException("Retromod could not make a particle provider on this Minecraft version", e);
         }
     }
 

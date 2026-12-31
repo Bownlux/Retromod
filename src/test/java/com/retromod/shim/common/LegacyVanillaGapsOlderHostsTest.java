@@ -229,6 +229,32 @@ class LegacyVanillaGapsOlderHostsTest {
     }
 
     @Test
+    @DisplayName("the culling flag reads through the helper where Entity lost it, as on 1.21.11, and stays a field where 1.21.1 still has it")
+    void cullingFlagOnlyWhereEntityLostIt(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        RetromodVersion.TARGET_MC_VERSION = "1.21.11";
+        Map<String, ClassNode> late = host12111();
+        // 1.21.11's renderer keeps the check protected, which only the helper's reflective read can reach.
+        late.get(ENTITY_RENDERER).methods.removeIf(m -> m.name.equals("affectedByCulling"));
+        late.get(ENTITY_RENDERER).methods.add(new MethodNode(Opcodes.ACC_PROTECTED, "affectedByCulling", "(" + L_ENTITY + ")Z", null, null));
+        LegacyVanillaGapsOlderHosts.register(transformer, late::get);
+
+        List<String> refs = refs(transformer.transformClass(cullingFlag(), "test/older/Culling"));
+        assertTrue(refs.contains(CLIENT + ".noCulling(Ljava/lang/Object;)Z"), refs.toString());
+        assertTrue(refs.contains(CLIENT + ".setNoCulling(Ljava/lang/Object;Z)V"), refs.toString());
+        // The helper that ships with the mod is the pruned one, and it answers from the renderer's own override.
+        LegacyVanillaClientGapsCullingTest.assertCullingFlagFollowsTheRenderer(dir, transformer.getSyntheticClasses().get(CLIENT));
+
+        RetromodVersion.TARGET_MC_VERSION = "1.21.1";
+        transformer.clearRedirectsForTesting();
+        transformer.setModSourceVersion("1.20.1");
+        Map<String, ClassNode> early = host1211();
+        early.get(ENTITY).fields.add(new FieldNode(Opcodes.ACC_PUBLIC, "noCulling", "Z", null, null));
+        LegacyVanillaGapsOlderHosts.register(transformer, early::get);
+        List<String> kept = fields(transformer.transformClass(cullingFlag(), "test/older/Culling"));
+        assertEquals(List.of(ENTITY + ".noCulling", ENTITY + ".noCulling"), kept, "1.21.1 still has the field, so the mod keeps it");
+    }
+
+    @Test
     @DisplayName("a 1.19.2 mod's block state read asks the registry's lookup on 1.21.1 and the registry itself on 1.21.11")
     void blockStateReadFollowsTheRegistryShape() {
         transformer.setModSourceVersion("1.19.2");
@@ -500,6 +526,24 @@ class LegacyVanillaGapsOlderHostsTest {
             if (result.getSize() > 0) mv.visitInsn(result.getSize() == 2 ? Opcodes.POP2 : Opcodes.POP);
         }
         mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** A read and a write of an entity's old culling flag. */
+    private static byte[] cullingFlag() {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "test/older/Culling", null, "java/lang/Object", null);
+        MethodVisitor mv = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "run", "(" + L_ENTITY + ")Z", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitInsn(Opcodes.ICONST_1);
+        mv.visitFieldInsn(Opcodes.PUTFIELD, ENTITY, "noCulling", "Z");
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitFieldInsn(Opcodes.GETFIELD, ENTITY, "noCulling", "Z");
+        mv.visitInsn(Opcodes.IRETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();
         writer.visitEnd();

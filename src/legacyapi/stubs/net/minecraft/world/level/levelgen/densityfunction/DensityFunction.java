@@ -1,4 +1,4 @@
-// Compile-only stub of a 26.3 host type for src/legacyapi; never packaged.
+// Compile-only stub of a 26.3 and 26.4 host type for src/legacyapi; never packaged.
 package net.minecraft.world.level.levelgen.densityfunction;
 
 import com.mojang.serialization.MapCodec;
@@ -32,5 +32,10 @@ public interface DensityFunction {
         RandomSource createRandom(Identifier id);
 
         RandomSource createEndIslandRandom();
+
+        // 26.4 added these two.
+        net.minecraft.world.level.levelgen.densityfunction.op.upscale.Upscaler.Cache upscalerCache();
+
+        net.minecraft.world.level.levelgen.VerticalAnchor.Context verticalAnchors();
     }
 }
