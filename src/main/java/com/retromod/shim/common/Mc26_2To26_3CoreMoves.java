@@ -583,6 +583,8 @@ public final class Mc26_2To26_3CoreMoves {
                 poly, "glfwGetMouseButtonUntranslated", "(JI)I");
         t.registerMethodRedirect(glfw, "glfwGetCursorPos", "(J[D[D)V",
                 poly, "glfwGetCursorPos", "(J[D[D)V");
+        // Key names, key scancodes, the current context and tinyfd's dialogs have no host form, so they are rebuilt on SDL.
+        LegacyGlfwBridge.register(t);
     }
 
     private static void registerAuthlibMoves(RetromodTransformer t) {

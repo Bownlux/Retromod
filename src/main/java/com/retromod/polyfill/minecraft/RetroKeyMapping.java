@@ -472,6 +472,15 @@ public final class RetroKeyMapping {
             "KEY_LSUPER", "KEY_LGUI",
             "KEY_RSUPER", "KEY_RGUI");
 
+    // GLFW keys 26.2 declared no constant for, by the SDL scancode that is the same key's code on an SDL host.
+    // The world and menu keys follow the numbers 26.3 and newer give key.keyboard.world.1, world.2 and menu.
+    private static final java.util.Map<Integer, Integer> UNDECLARED_KEYS = java.util.Map.of(
+            161, 100,  // GLFW_KEY_WORLD_1, SDL_SCANCODE_NONUSBACKSLASH
+            162, 50,   // GLFW_KEY_WORLD_2, SDL_SCANCODE_NONUSHASH
+            331, 84,   // GLFW_KEY_KP_DIVIDE, SDL_SCANCODE_KP_DIVIDE
+            333, 86,   // GLFW_KEY_KP_SUBTRACT, SDL_SCANCODE_KP_MINUS
+            348, 118); // GLFW_KEY_MENU, SDL_SCANCODE_MENU
+
     private static final java.util.Map<Integer, String> GLFW_KEYS = new java.util.HashMap<>();
     private static final java.util.Map<Integer, String> GLFW_MOUSE = new java.util.HashMap<>();
 
@@ -506,7 +515,7 @@ public final class RetroKeyMapping {
     static int translate(int code, boolean mouse, java.util.Map<String, Integer> host) {
         if (host == null || code < 0) return code;
         String name = (mouse ? GLFW_MOUSE : GLFW_KEYS).get(code);
-        if (name == null) return -1;
+        if (name == null) return mouse ? -1 : UNDECLARED_KEYS.getOrDefault(code, -1);
         Integer value = host.get(RENAMED.getOrDefault(name, name));
         return value != null ? value : -1;
     }

@@ -62,6 +62,25 @@ class RetroKeyMappingSdlTest {
     }
 
     @Test
+    @DisplayName("keypad divide and subtract, which 26.2 declared no constant for, reach SDL's keypad keys")
+    void undeclaredKeypadKeysTranslate() {
+        assertEquals(84, RetroKeyMapping.translate(331, false, SDL_HOST), "GLFW_KEY_KP_DIVIDE is SDL_SCANCODE_KP_DIVIDE");
+        assertEquals(86, RetroKeyMapping.translate(333, false, SDL_HOST), "GLFW_KEY_KP_SUBTRACT is SDL_SCANCODE_KP_MINUS");
+        assertEquals(-1, RetroKeyMapping.translate(331, true, SDL_HOST), "no mouse button has that number");
+        assertEquals(331, RetroKeyMapping.translate(331, false, null), "a GLFW host keeps GLFW's number");
+    }
+
+    @Test
+    @DisplayName("the world and menu keys, which 26.2 declared no constant for, reach the keys 26.3 names them by")
+    void undeclaredWorldAndMenuKeysTranslate() {
+        assertEquals(100, RetroKeyMapping.translate(161, false, SDL_HOST), "GLFW_KEY_WORLD_1 is key.keyboard.world.1");
+        assertEquals(50, RetroKeyMapping.translate(162, false, SDL_HOST), "GLFW_KEY_WORLD_2 is key.keyboard.world.2");
+        assertEquals(118, RetroKeyMapping.translate(348, false, SDL_HOST), "GLFW_KEY_MENU is key.keyboard.menu");
+        assertEquals(-1, RetroKeyMapping.translate(314, false, SDL_HOST), "GLFW_KEY_F25 has no key on 26.3");
+        assertEquals(161, RetroKeyMapping.translate(161, false, null), "a GLFW host keeps GLFW's number");
+    }
+
+    @Test
     @DisplayName("a GLFW host and the unbound code are left alone")
     void glfwHostIsUntouched() {
         assertEquals(82, RetroKeyMapping.translate(82, false, null));

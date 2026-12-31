@@ -12,6 +12,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.IntInsnNode;
 import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
@@ -29,6 +30,8 @@ public final class LegacyKeyCodeAdapter {
     private static final String KEY = "com/mojang/blaze3d/platform/InputConstants$Key";
     /** The window-handle poll {@code isKeyDown(long, int)} that 1.21.4-era mods call. */
     private static final String GUI_CALLS = "com/retromod/polyfill/minecraft/LegacyGuiCalls";
+    /** Retromod's rebuilt GLFW key calls, which take the host's key number. */
+    private static final String GLFW_KEYS = LegacyGlfwBridge.KEYS;
     /** Polyfill methods that take a host-numbered code last, and the form that translates a GLFW code. */
     private static final Map<String, String> TRANSLATING_FORMS = Map.of(
             "isKeyDownUntranslated", "isKeyDown",
@@ -62,9 +65,20 @@ public final class LegacyKeyCodeAdapter {
         for (MethodNode m : cn.methods) {
             if (m.instructions == null) continue;
             for (AbstractInsnNode insn : m.instructions.toArray()) {
-                if (!(insn instanceof MethodInsnNode call) || !isIntConstant(previousReal(insn))) {
+                if (!(insn instanceof MethodInsnNode call)) continue;
+                // glfwGetKeyName takes the key first, so its literal sits before the scancode's push.
+                if (isGlfwKeyCall(call, "glfwGetKeyName", "(II)Ljava/lang/String;")) {
+                    AbstractInsnNode literalKey = literalBeforeScancode(call);
+                    // A literal GLFW_KEY_UNKNOWN still asks for the scancode's name, so it keeps the plain call.
+                    if (literalKey != null && intValue(literalKey) >= 0) {
+                        m.instructions.insert(literalKey, hostKeyCode());
+                        // GLFW named a constant key by itself, so one the host cannot number gets no name, not the scancode's.
+                        call.name = LegacyGlfwBridge.KEY_NAME_OF_CONSTANT;
+                        changes++;
+                    }
                     continue;
                 }
+                if (!isIntConstant(previousReal(insn))) continue;
                 if (call.getOpcode() == Opcodes.INVOKESTATIC && POLY.equals(call.owner)
                         && TRANSLATING_FORMS.containsKey(call.name)) {
                     call.name = TRANSLATING_FORMS.get(call.name);
@@ -76,12 +90,12 @@ public final class LegacyKeyCodeAdapter {
                     m.instructions.set(call, bridge);
                     m.instructions.insert(bridge, new TypeInsnNode(Opcodes.CHECKCAST, KEY));
                     changes++;
-                } else if (call.getOpcode() == Opcodes.INVOKESTATIC && GUI_CALLS.equals(call.owner)
-                        && "isKeyDown".equals(call.name) && "(JI)Z".equals(call.desc)) {
+                } else if ((call.getOpcode() == Opcodes.INVOKESTATIC && GUI_CALLS.equals(call.owner)
+                        && "isKeyDown".equals(call.name) && "(JI)Z".equals(call.desc))
+                        || isGlfwKeyCall(call, "glfwGetKeyScancode", "(I)I")) {
                     // The code is on top of the stack. Once translated, the constant no longer
                     // precedes the call, so a second pass leaves it alone.
-                    m.instructions.insertBefore(call, new MethodInsnNode(Opcodes.INVOKESTATIC, POLY,
-                            "hostKeyCode", "(I)I", false));
+                    m.instructions.insertBefore(call, hostKeyCode());
                     changes++;
                 }
             }
@@ -98,10 +112,35 @@ public final class LegacyKeyCodeAdapter {
         }
     }
 
+    private static boolean isGlfwKeyCall(MethodInsnNode call, String name, String desc) {
+        return call.getOpcode() == Opcodes.INVOKESTATIC && GLFW_KEYS.equals(call.owner)
+                && name.equals(call.name) && desc.equals(call.desc);
+    }
+
+    /** The constant that pushed a two-argument call's key, when a single push of the scancode follows it; null otherwise. */
+    private static AbstractInsnNode literalBeforeScancode(MethodInsnNode call) {
+        AbstractInsnNode scancode = previousReal(call);
+        if (scancode == null || !(isIntConstant(scancode) || scancode.getOpcode() == Opcodes.ILOAD)) return null;
+        AbstractInsnNode key = previousReal(scancode);
+        return isIntConstant(key) ? key : null;
+    }
+
+    private static MethodInsnNode hostKeyCode() {
+        return new MethodInsnNode(Opcodes.INVOKESTATIC, POLY, "hostKeyCode", "(I)I", false);
+    }
+
     private static AbstractInsnNode previousReal(AbstractInsnNode insn) {
         AbstractInsnNode previous = insn.getPrevious();
         while (previous != null && previous.getOpcode() < 0) previous = previous.getPrevious();
         return previous;
+    }
+
+    /** The value an int constant pushes; call only when {@link #isIntConstant} holds. */
+    private static int intValue(AbstractInsnNode insn) {
+        int op = insn.getOpcode();
+        if (op >= Opcodes.ICONST_M1 && op <= Opcodes.ICONST_5) return op - Opcodes.ICONST_0;
+        if (insn instanceof IntInsnNode push) return push.operand;
+        return (Integer) ((LdcInsnNode) insn).cst;
     }
 
     private static boolean isIntConstant(AbstractInsnNode insn) {
