@@ -1645,6 +1645,252 @@ class MixinHostDriftRepairTest {
                 "not made static, and as Mixin refuses it as it is, removed instead");
     }
 
+    // ---- a superclass the host took out of the target's hierarchy ----------------------------
+
+    // 26.4's shape: the target moved from under OldSuper to NewSuper, and both share Block. Only the old chain has Mid and OldItf.
+    private static final String RV = "net/minecraft/rv/";
+    private static final String RV_BLOCK = RV + "Block";
+    private static final String MID = RV + "Mid";
+    private static final String OLD_ITF = RV + "OldItf";
+    private static final String OLD_SUPER = RV + "OldSuper";
+    private static final String NEW_SUPER = RV + "NewSuper";
+    private static final String CLUSTER = RV + "Cluster";
+    private static final String CLUSTER_MIXIN = "test/mixin/ClusterMixin";
+
+    @Test
+    void rebasesAMixinWhoseSuperCallReachesTheSameMethodFromTheNewSuperclass() throws IOException {
+        // Its own reads of an inherited field and of an Object method resolve alike from both superclasses.
+        byte[] mixin = clusterMixin(tick -> {
+            tick.visitVarInsn(Opcodes.ALOAD, 0);
+            tick.visitFieldInsn(Opcodes.GETFIELD, CLUSTER_MIXIN, "counter", "I");
+            tick.visitInsn(Opcodes.POP);
+            tick.visitVarInsn(Opcodes.ALOAD, 0);
+            tick.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CLUSTER_MIXIN, "hashCode", "()I", false);
+            tick.visitInsn(Opcodes.POP);
+        });
+
+        ClassNode repaired = read(rebaseHost().apply(mixin));
+
+        assertEquals(NEW_SUPER, repaired.superName, "Mixin wants a superclass that is an ancestor of the target");
+        MethodInsnNode superCall = first(method(repaired, "animateTick"), MethodInsnNode.class);
+        assertEquals(NEW_SUPER, superCall.owner, "super.animateTick still reaches Block's, now through the new superclass");
+    }
+
+    @Test
+    void keepsTheSuperclassWhenAnInheritedCallResolvesOnlyThroughTheOldOne() throws IOException {
+        // javac names the mixin itself as the owner of an inherited method reached through this.
+        byte[] mixin = clusterMixin(tick -> {
+            tick.visitVarInsn(Opcodes.ALOAD, 0);
+            tick.visitMethodInsn(Opcodes.INVOKEVIRTUAL, CLUSTER_MIXIN, "onlyOnOldSuper", "()V", false);
+        });
+
+        assertEquals(OLD_SUPER, read(rebaseHost().apply(mixin)).superName,
+                "onlyOnOldSuper would throw NoSuchMethodError once the target no longer inherits it");
+    }
+
+    @Test
+    void keepsTheSuperclassWhenTheMixinPassesItselfAsTheOldSuperclass() throws IOException {
+        byte[] mixin = clusterMixin(tick -> {
+            tick.visitVarInsn(Opcodes.ALOAD, 0);
+            tick.visitMethodInsn(Opcodes.INVOKESTATIC, RV + "Helper", "take", "(L" + OLD_SUPER + ";)V", false);
+        });
+
+        assertEquals(OLD_SUPER, read(rebaseHost().apply(mixin)).superName,
+                "the merged target is no OldSuper, so passing it as one fails verification");
+    }
+
+    @Test
+    void keepsTheSuperclassWhenTheMixinPassesItselfAsAClassBetweenTheOldSuperclassAndTheSharedOne() throws IOException {
+        byte[] mixin = clusterMixin(tick -> {
+            tick.visitVarInsn(Opcodes.ALOAD, 0);
+            tick.visitMethodInsn(Opcodes.INVOKESTATIC, RV + "Helper", "takeMid", "(L" + MID + ";)V", false);
+        });
+
+        assertEquals(OLD_SUPER, read(rebaseHost().apply(mixin)).superName,
+                "the merged target is no Mid, so passing it as one fails verification");
+    }
+
+    @Test
+    void keepsTheSuperclassWhenTheMixinPassesItselfAsAnInterfaceOnlyTheOldSuperclassImplements() throws IOException {
+        byte[] mixin = clusterMixin(tick -> {
+            tick.visitVarInsn(Opcodes.ALOAD, 0);
+            tick.visitMethodInsn(Opcodes.INVOKESTATIC, RV + "Helper", "takeItf", "(L" + OLD_ITF + ";)V", false);
+        });
+
+        assertEquals(OLD_SUPER, read(rebaseHost().apply(mixin)).superName,
+                "the merged target is no OldItf, so passing it as one fails verification");
+    }
+
+    @Test
+    void keepsTheSuperclassWhenAMergedMethodOverridesOneOnlyTheOldChainHas() throws IOException {
+        byte[] mixin = clusterMixin(tick -> {}, c -> mergedMethod(c, "onlyOnMid"));
+
+        assertEquals(OLD_SUPER, read(rebaseHost().apply(mixin)).superName,
+                "onlyOnMid would no longer override Mid's, so calls through Mid would stop reaching it");
+    }
+
+    @Test
+    void keepsTheSuperclassWhenAMergedMethodWouldOverrideOneOnlyTheNewChainHas() throws IOException {
+        byte[] mixin = clusterMixin(tick -> {}, c -> mergedMethod(c, "onlyOnNewSuper"));
+
+        assertEquals(OLD_SUPER, read(rebaseHost().apply(mixin)).superName,
+                "onlyOnNewSuper would start overriding NewSuper's, which the mod never meant to replace");
+    }
+
+    private MixinHostDriftRepair rebaseHost() throws IOException {
+        return hostOf("rebase.jar",
+                hostClass(RV_BLOCK, "java/lang/Object", c -> {
+                    method(c, 0, "animateTick", "(I)V");
+                    c.visitField(Opcodes.ACC_PROTECTED, "counter", "I", null, null).visitEnd();
+                }),
+                hostClass(MID, RV_BLOCK, c -> method(c, 0, "onlyOnMid", "()V")),
+                hostClass(OLD_ITF, Opcodes.ACC_INTERFACE, "java/lang/Object", null, c -> {}),
+                hostClass(OLD_SUPER, 0, MID, new String[] {OLD_ITF}, c -> method(c, 0, "onlyOnOldSuper", "()V")),
+                hostClass(NEW_SUPER, RV_BLOCK, c -> method(c, 0, "onlyOnNewSuper", "()V")),
+                hostClass(CLUSTER, NEW_SUPER, c -> {}),
+                hostClass(RV + "Helper", "java/lang/Object", c -> {
+                    method(c, Opcodes.ACC_STATIC, "take", "(L" + OLD_SUPER + ";)V");
+                    method(c, Opcodes.ACC_STATIC, "takeMid", "(L" + MID + ";)V");
+                    method(c, Opcodes.ACC_STATIC, "takeItf", "(L" + OLD_ITF + ";)V");
+                }));
+    }
+
+    private static byte[] clusterMixin(Consumer<MethodVisitor> more) {
+        return clusterMixin(more, c -> {});
+    }
+
+    /** A block mixin that extends the old superclass and calls super.animateTick, then {@code more}, with {@code members}. */
+    private static byte[] clusterMixin(Consumer<MethodVisitor> more, Consumer<ClassWriter> members) {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, CLUSTER_MIXIN, null, OLD_SUPER, null);
+        AnnotationVisitor annotation = writer.visitAnnotation(MIXIN, false);
+        AnnotationVisitor value = annotation.visitArray("value");
+        value.visit(null, Type.getObjectType(CLUSTER));
+        value.visitEnd();
+        annotation.visitEnd();
+        MethodVisitor init = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, OLD_SUPER, "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        MethodVisitor tick = writer.visitMethod(Opcodes.ACC_PUBLIC, "animateTick", "(I)V", null, null);
+        tick.visitCode();
+        tick.visitVarInsn(Opcodes.ALOAD, 0);
+        tick.visitVarInsn(Opcodes.ILOAD, 1);
+        tick.visitMethodInsn(Opcodes.INVOKESPECIAL, OLD_SUPER, "animateTick", "(I)V", false);
+        more.accept(tick);
+        tick.visitInsn(Opcodes.RETURN);
+        tick.visitMaxs(0, 0);
+        tick.visitEnd();
+        members.accept(writer);
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** A public no-argument method of the mixin, which Mixin merges into the target. */
+    private static void mergedMethod(ClassWriter writer, String name) {
+        MethodVisitor body = writer.visitMethod(Opcodes.ACC_PUBLIC, name, "()V", null, null);
+        body.visitCode();
+        body.visitInsn(Opcodes.RETURN);
+        body.visitMaxs(0, 1);
+        body.visitEnd();
+    }
+
+    // ---- shadow fields the target now inherits --------------------------------------------
+
+    // 26.2's shape: the target and a class of another package inherit fields from Base.
+    private static final String RV2_BASE = "net/minecraft/rv2/Base";
+    private static final String RV2_TARGET = "net/minecraft/rv2/Target";
+    private static final String OTHER_LEAF = "net/minecraft/other/Leaf";
+    private static final String ACCESSOR = "Lnet/minecraft/network/syncher/EntityDataAccessor;";
+
+    @Test
+    void dropsAnInheritedStaticShadowAndReadsItFromTheDeclaringClass() throws IOException {
+        byte[] mixin = fieldShadowMixin("SizeMixin", RV2_TARGET, Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
+                "ID_SIZE", ACCESSOR, false);
+
+        ClassNode repaired = read(inheritedFieldHost().apply(mixin));
+
+        assertTrue(repaired.fields.isEmpty(), "Mixin finds shadows in the target alone, and Base declares ID_SIZE");
+        FieldInsnNode read = first(method(repaired, "use"), FieldInsnNode.class);
+        assertEquals(RV2_BASE, read.owner, "the read names the class that declares the field");
+    }
+
+    @Test
+    void keepsAnInheritedShadowOfAPrivateField() throws IOException {
+        byte[] mixin = fieldShadowMixin("SecretMixin", RV2_TARGET, Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "SECRET", "I", false);
+
+        assertArrayEquals(mixin, inheritedFieldHost().apply(mixin), "Base's SECRET is private, so the target cannot read it");
+    }
+
+    @Test
+    void keepsAnInheritedShadowOfAnotherKind() throws IOException {
+        byte[] mixin = fieldShadowMixin("CountMixin", RV2_TARGET, Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "count", "I", false);
+
+        assertArrayEquals(mixin, inheritedFieldHost().apply(mixin), "Base's count is an instance field, and the shadow is static");
+    }
+
+    @Test
+    void keepsAnInheritedFinalShadowTheMixinWrites() throws IOException {
+        // A @Mutable shadow: only Base itself may write its final size.
+        byte[] mixin = fieldShadowMixin("GrowMixin", RV2_TARGET, Opcodes.ACC_PROTECTED, "size", "I", true);
+
+        assertArrayEquals(mixin, inheritedFieldHost().apply(mixin));
+    }
+
+    @Test
+    void keepsAnInheritedPackagePrivateShadowOnlyForATargetOfAnotherPackage() throws IOException {
+        MixinHostDriftRepair repair = inheritedFieldHost();
+        byte[] leaf = fieldShadowMixin("LeafMixin", OTHER_LEAF, 0, "packageOnly", "I", false);
+        byte[] sibling = fieldShadowMixin("SiblingMixin", RV2_TARGET, 0, "packageOnly", "I", false);
+
+        assertArrayEquals(leaf, repair.apply(leaf), "Leaf's package cannot see Base's package-private field");
+        assertTrue(read(repair.apply(sibling)).fields.isEmpty(), "Target shares Base's package");
+    }
+
+    private MixinHostDriftRepair inheritedFieldHost() throws IOException {
+        return hostOf("inherited-fields.jar",
+                hostClass(RV2_BASE, "java/lang/Object", c -> {
+                    c.visitField(Opcodes.ACC_PROTECTED | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL, "ID_SIZE", ACCESSOR, null, null)
+                            .visitEnd();
+                    c.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, "SECRET", "I", null, null).visitEnd();
+                    c.visitField(Opcodes.ACC_PROTECTED, "count", "I", null, null).visitEnd();
+                    c.visitField(Opcodes.ACC_PROTECTED | Opcodes.ACC_FINAL, "size", "I", null, null).visitEnd();
+                    c.visitField(0, "packageOnly", "I", null, null).visitEnd();
+                }),
+                hostClass(RV2_TARGET, RV2_BASE, c -> {}),
+                hostClass(OTHER_LEAF, RV2_BASE, c -> {}));
+    }
+
+    /** A mixin with one {@code @Shadow} field and a {@code use} method that reads it, and writes it back when {@code writes}. */
+    private static byte[] fieldShadowMixin(String simpleName, String target, int access, String name, String desc, boolean writes) {
+        String owner = "test/mixin/" + simpleName;
+        boolean isStatic = (access & Opcodes.ACC_STATIC) != 0;
+        return mixin(simpleName, target, c -> {
+            FieldVisitor shadow = c.visitField(access, name, desc, null, null);
+            shadow.visitAnnotation(SHADOW, true).visitEnd();
+            if (writes) shadow.visitAnnotation("Lorg/spongepowered/asm/mixin/Mutable;", true).visitEnd();
+            shadow.visitEnd();
+            MethodVisitor use = c.visitMethod(Opcodes.ACC_PRIVATE | (isStatic ? Opcodes.ACC_STATIC : 0), "use", "()V", null, null);
+            use.visitCode();
+            if (!isStatic) use.visitVarInsn(Opcodes.ALOAD, 0);
+            if (writes) use.visitInsn(Opcodes.DUP);
+            use.visitFieldInsn(isStatic ? Opcodes.GETSTATIC : Opcodes.GETFIELD, owner, name, desc);
+            if (writes) {
+                use.visitInsn(Opcodes.ICONST_1);
+                use.visitInsn(Opcodes.IADD);
+                use.visitFieldInsn(Opcodes.PUTFIELD, owner, name, desc);
+            } else {
+                use.visitInsn(Type.getType(desc).getSize() == 2 ? Opcodes.POP2 : Opcodes.POP);
+            }
+            use.visitInsn(Opcodes.RETURN);
+            use.visitMaxs(3, 1);
+            use.visitEnd();
+        }, true);
+    }
+
     // ---- fixtures ------------------------------------------------------------------------
 
     /** {@link #localCaptureMixin} with a handler Signature, the sugar annotation, and a {@code @Local} index. */
@@ -1764,8 +2010,14 @@ class MixinHostDriftRepairTest {
     }
 
     private static byte[] hostClass(String name, String superName, Consumer<ClassWriter> members) {
+        return hostClass(name, 0, superName, null, members);
+    }
+
+    /** A host class with these extra access flags, such as {@code ACC_INTERFACE}, and interfaces. */
+    private static byte[] hostClass(String name, int access, String superName, String[] interfaces,
+            Consumer<ClassWriter> members) {
         ClassWriter writer = new ClassWriter(0);
-        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, name, null, superName, null);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT | access, name, null, superName, interfaces);
         members.accept(writer);
         writer.visitEnd();
         return writer.toByteArray();

@@ -89,6 +89,12 @@ final class MixinRelocatedHandlers {
     /** As above, reading each selector through the mod's refmap, as Mixin would, with {@code mapped}. */
     static Relocated relocate(byte[] bytes, MixinRelocations.Lookup lookup, FuzzyMethodResolver host, MixinLinkCheck links,
             String newName, java.util.function.UnaryOperator<String> mapped) {
+        return relocate(bytes, lookup, host, links, newName, mapped, null);
+    }
+
+    /** As above; a handler that is not private moves only from a mixin outside {@code extended}, or none when it is null. */
+    static Relocated relocate(byte[] bytes, MixinRelocations.Lookup lookup, FuzzyMethodResolver host, MixinLinkCheck links,
+            String newName, java.util.function.UnaryOperator<String> mapped, Set<String> extended) {
         ClassNode mixin = new ClassNode();
         try {
             new ClassReader(bytes).accept(mixin, 0);
@@ -106,8 +112,10 @@ final class MixinRelocatedHandlers {
             if (hook == null) continue;
             String owner = hook.move().newOwner();
             Usage trial = usage.copy();
+            // extended names every class of the jar that a listed mixin extends, directly or not; null when they are unknown.
+            boolean overridable = extended == null || extended.contains(mixin.name) || addsInterface(mixin, target, host);
             String reason = newOwner != null && !newOwner.equals(owner) ? "another hook of this mixin already moves to " + newOwner
-                    : check(hook, mixin, target, host, trial);
+                    : check(hook, mixin, target, host, trial, overridable);
             if (reason != null) {
                 LOGGER.debug(RetromodLog.DETAIL, "Left the Mixin hook {}.{} as it was: its method moved to {}, but {}",
                         mixin.name, method.name, owner, reason);
@@ -138,6 +146,12 @@ final class MixinRelocatedHandlers {
         }
         byte[] oldClass = write(mixin, null);
         return oldClass == null ? null : new Relocated(oldClass, newName, newClass, names);
+    }
+
+    /** Whether the mixin lists an interface its target does not already implement on the host, which Mixin then adds. */
+    private static boolean addsInterface(ClassNode mixin, String target, FuzzyMethodResolver host) {
+        for (String itf : mixin.interfaces) if (!host.isSubtypeOf(target, itf)) return true;
+        return false;
     }
 
     /** What the moved code needs besides itself: shadows to copy, helpers to carry, and references that change owner. */
@@ -203,23 +217,28 @@ final class MixinRelocatedHandlers {
     }
 
     /** Why the hook cannot move, or null; a hook that can move records what it needs in {@code usage}. */
-    private static String check(Hook hook, ClassNode mixin, String target, FuzzyMethodResolver host, Usage usage) {
+    private static String check(Hook hook, ClassNode mixin, String target, FuzzyMethodResolver host, Usage usage,
+            boolean overridable) {
         MethodNode handler = hook.handler();
         AnnotationNode injector = hook.injector();
         MixinRelocations.Kind kind = hook.move().kind();
         boolean isStatic = (handler.access & Opcodes.ACC_STATIC) != 0;
         if (isStatic != (kind != MixinRelocations.Kind.SUPERCLASS)) return "its handler is not the kind its method needs";
-        // A handler another mixin can override does its job there; the override stays on the old class's mixin.
-        if ((handler.access & Opcodes.ACC_PRIVATE) == 0) return "its handler is not private, so a mixin that extends this one may override it";
+        // A handler another mixin can override does its job there; the override stays on the old class's mixin. One that
+        // adds an interface may implement it with the handler, which must then stay too.
+        if ((handler.access & Opcodes.ACC_PRIVATE) == 0 && overridable) {
+            return "its handler is not private, and a mixin may extend this one or reach it through an interface it adds";
+        }
         // A slice, captured locals and MixinExtras sugar name places in the old body, which the new owner's body does not share.
         if (value(injector, "slice") != null || value(injector, "locals") != null) return "it slices or captures locals";
         if (hasSugar(handler)) return "a parameter carries MixinExtras' sugar, which names the old body's locals";
         String reason = checkInjector(handler, injector, hook.move());
+        if (reason == null && REDIRECT.equals(injector.desc)) reason = checkRedirectedCall(handler, injector, host);
         if (reason != null) return reason;
         return checkCode(mixin, handler, target, hook.move().newOwner(), host, usage, new LinkedHashSet<>());
     }
 
-    /** Which injectors and points move: at the head or end of the method, where every call of it on the old class still passes. */
+    /** Why the injector or its points cannot move, or null: a head or end hook, or a redirect in a body that moved up whole. */
     private static String checkInjector(MethodNode handler, AnnotationNode injector, MixinRelocations.Move move) {
         List<String> points = points(injector);
         if (points == null) return "an injection point is not a plain one";
@@ -253,6 +272,13 @@ final class MixinRelocatedHandlers {
                 Type[] args = Type.getArgumentTypes(handler.desc);
                 return args.length >= 1 && args[0].equals(Type.getReturnType(handler.desc)) ? null : "its handler does not modify a value";
             }
+            // Only a row marked whole proves the superclass makes the redirected call; another instance's call is made as written.
+            case REDIRECT -> {
+                if (move.kind() != MixinRelocations.Kind.SUPERCLASS || !move.wholeBody() || !points.equals(List.of("INVOKE"))) {
+                    return "only a redirect of a call in a body that moved up whole moves";
+                }
+                return null;
+            }
             case WRAP_METHOD -> {
                 Type[] args = Type.getArgumentTypes(handler.desc);
                 Type[] wrapped = Type.getArgumentTypes(move.desc());
@@ -265,6 +291,46 @@ final class MixinRelocatedHandlers {
                 return "its injector is not one that moves";
             }
         }
+    }
+
+    /** Why a redirect's handler cannot make its call itself for another instance, or null. */
+    private static String checkRedirectedCall(MethodNode handler, AnnotationNode injector, FuzzyMethodResolver host) {
+        String call = redirectedCall(injector);
+        if (call == null) return "its point does not name a call";
+        // The guard calls the method with the handler's own parameters, so they must be exactly the receiver and arguments.
+        String owner = call.substring(1, call.indexOf(';'));
+        String member = call.substring(call.indexOf(';') + 1);
+        String name = member.substring(0, member.indexOf('('));
+        String desc = member.substring(member.indexOf('('));
+        Type[] args = Type.getArgumentTypes(handler.desc);
+        Type[] callArgs = Type.getArgumentTypes(desc);
+        if (args.length != callArgs.length + 1 || !args[0].equals(Type.getObjectType(owner))
+                || !Arrays.equals(Arrays.copyOfRange(args, 1, args.length), callArgs)
+                || !Type.getReturnType(handler.desc).equals(Type.getReturnType(desc))) {
+            return "its handler does not take exactly the call's receiver and arguments";
+        }
+        // The guard makes the call with invokevirtual, so it must be an instance method of a class on the host.
+        if (host.classAccess(owner) < 0 || (host.classAccess(owner) & Opcodes.ACC_INTERFACE) != 0) {
+            return "the call's owner is not a class the host has";
+        }
+        for (FuzzyMethodResolver.MethodInfo method : host.getMethodsInHierarchy(owner)) {
+            if (method.name().equals(name) && method.descriptor().equals(desc) && method.access() >= 0
+                    && (method.access() & Opcodes.ACC_STATIC) == 0) {
+                return null;
+            }
+        }
+        return "the call is not an instance method the host has";
+    }
+
+    /** The {@code Lowner;name(desc)} call a redirect's single point names, or null. */
+    private static String redirectedCall(AnnotationNode injector) {
+        Object at = value(injector, "at");
+        if (at instanceof List<?> list) at = list.size() == 1 ? list.get(0) : null;
+        if (!(at instanceof AnnotationNode point) || !(value(point, "target") instanceof String target)) return null;
+        int semicolon = target.indexOf(';');
+        int paren = target.indexOf('(');
+        boolean call = target.startsWith("L") && semicolon > 1 && paren > semicolon + 1;
+        return call ? target : null;
     }
 
     /** Why the code cannot run on the new owner, or null; the shadows and helpers it needs go into {@code usage}. */
@@ -568,6 +634,19 @@ final class MixinRelocatedHandlers {
             // A modified return value goes back as it came.
             case MODIFY_RETURN -> {
                 guard.add(new VarInsnNode(args[0].getOpcode(Opcodes.ILOAD), 1));
+                guard.add(new InsnNode(returns.getOpcode(Opcodes.IRETURN)));
+            }
+            // A redirected call is made as the old body wrote it: on the receiver, with the same arguments.
+            case REDIRECT -> {
+                String call = redirectedCall(annotation(handler, REDIRECT));
+                int slot = 1;
+                for (Type arg : args) {
+                    guard.add(new VarInsnNode(arg.getOpcode(Opcodes.ILOAD), slot));
+                    slot += arg.getSize();
+                }
+                String member = call.substring(call.indexOf(';') + 1);
+                guard.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, call.substring(1, call.indexOf(';')),
+                        member.substring(0, member.indexOf('(')), member.substring(member.indexOf('(')), false));
                 guard.add(new InsnNode(returns.getOpcode(Opcodes.IRETURN)));
             }
             // A wrapped method runs as it would have without the wrapper.

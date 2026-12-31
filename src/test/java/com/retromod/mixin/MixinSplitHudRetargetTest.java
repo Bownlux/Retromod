@@ -15,9 +15,13 @@ import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldInsnNode;
+import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -257,7 +261,154 @@ class MixinSplitHudRetargetTest {
                 "the render-to-extract rule is proven for Gui only");
     }
 
+    @Test
+    void movesARedirectOnAMovedCallAndRetypesItsUnreadReceiverToHud() throws IOException {
+        MixinHostDriftRepair repair = repairOn(vehicleHost());
+
+        ClassNode repaired = read(repair.apply(vehicleMixin(false)));
+
+        assertEquals(HUD, target(repaired), "26.2 moved the vehicle hearts and their call to Hud");
+        MethodNode hearts = method(repaired, "hearts");
+        assertEquals("(L" + HUD + ";" + LIVING + ")I", hearts.desc, "Mixin refuses a redirect whose receiver is Gui on Hud");
+        assertEquals("L" + HUD + ";getVehicleMaxHearts(" + LIVING + ")I", redirectTarget(hearts));
+    }
+
+    @Test
+    void leavesARedirectOnGuiWhenItsHandlerReadsTheReceiver() throws IOException {
+        MixinHostDriftRepair repair = repairOn(vehicleHost());
+
+        ClassNode repaired = read(repair.apply(vehicleMixin(true)));
+
+        assertEquals(GUI, target(repaired), "the handler uses the receiver as a Gui, which a Hud is not");
+        assertEquals("(L" + GUI + ";" + LIVING + ")I", method(repaired, "hearts").desc);
+    }
+
+    @Test
+    void turnsThisCastToGuiIntoTheGuiThatHoldsTheHud() throws IOException {
+        MixinHostDriftRepair repair = repairOn(holderHost());
+
+        ClassNode repaired = read(repair.apply(chatMixin(Opcodes.ALOAD, 0)));
+
+        assertEquals(HUD, target(repaired));
+        List<String> calls = new java.util.ArrayList<>();
+        for (AbstractInsnNode insn : method(repaired, "crosshair").instructions) {
+            if (insn instanceof TypeInsnNode cast) calls.add(cast.desc);
+            if (insn instanceof MethodInsnNode call) calls.add(call.owner + "." + call.name);
+            if (insn instanceof FieldInsnNode field) calls.add(field.owner + "." + field.name);
+        }
+        assertEquals(List.of(MINECRAFT + ".getInstance", MINECRAFT + ".gui", GUI + ".getChat"), calls,
+                "a Hud is no Gui, so the cast becomes Minecraft.getInstance().gui, the Gui that holds it");
+    }
+
+    @Test
+    void leavesAMixinThatCastsAnotherValueToGuiOnGui() throws IOException {
+        MixinHostDriftRepair repair = repairOn(holderHost());
+
+        assertEquals(GUI, target(read(repair.apply(chatMixin(Opcodes.ALOAD, 1)))),
+                "only the mixin's own instance has a known Gui");
+    }
+
     // ---- fixtures ----------------------------------------------------------------------------
+
+    private static final String MINECRAFT = "net/minecraft/client/Minecraft";
+    private static final String LIVING = "Lnet/minecraft/world/entity/LivingEntity;";
+    private static final String REDIRECT = "Lorg/spongepowered/asm/mixin/injection/Redirect;";
+
+    /** 26.2's Gui keeps its own extractRenderState, and Hud took the vehicle hearts step and the call in it. */
+    private static List<byte[]> vehicleHost() {
+        return List.of(
+                hostClass(GUI, c -> method(c, "extractRenderState", "(" + DELTA + "ZZ)V")),
+                hostClass(HUD, c -> {
+                    method(c, "extractVehicleHealth", "(" + GRAPHICS + ")V");
+                    method(c, "getVehicleMaxHearts", "(" + LIVING + ")I");
+                }));
+    }
+
+    /** A HUD mixin's redirect of the vehicle hearts call; {@code readsReceiver} when its handler uses the Gui it gets. */
+    private static byte[] vehicleMixin(boolean readsReceiver) {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "test/mixin/MountHudMixin", null, "java/lang/Object", null);
+        targetAnnotation(writer, GUI);
+        MethodVisitor handler = writer.visitMethod(Opcodes.ACC_PRIVATE, "hearts", "(L" + GUI + ";" + LIVING + ")I", null, null);
+        AnnotationVisitor redirect = handler.visitAnnotation(REDIRECT, true);
+        AnnotationVisitor methods = redirect.visitArray("method");
+        methods.visit(null, "extractVehicleHealth");
+        methods.visitEnd();
+        AnnotationVisitor at = redirect.visitAnnotation("at", AT);
+        at.visit("value", "INVOKE");
+        at.visit("target", "L" + GUI + ";getVehicleMaxHearts(" + LIVING + ")I");
+        at.visitEnd();
+        redirect.visitEnd();
+        handler.visitCode();
+        if (readsReceiver) {
+            handler.visitVarInsn(Opcodes.ALOAD, 1);
+            handler.visitInsn(Opcodes.POP);
+        }
+        handler.visitIntInsn(Opcodes.BIPUSH, 20);
+        handler.visitInsn(Opcodes.IRETURN);
+        handler.visitMaxs(0, 0);
+        handler.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    /** 26.2's Minecraft keeps its one Gui in a public field, and that Gui holds the Hud. */
+    private static List<byte[]> holderHost() {
+        return List.of(
+                hostClass(GUI, c -> {
+                    method(c, "extractRenderState", "(" + DELTA + "ZZ)V");
+                    method(c, "getChat", "()Ljava/lang/Object;");
+                    c.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, "hud", "L" + HUD + ";", null, null).visitEnd();
+                }),
+                hostClass(HUD, c -> method(c, "extractCrosshair", HUD_DESC)),
+                hostClass(MINECRAFT, c -> {
+                    c.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "getInstance", "()L" + MINECRAFT + ";", null, null).visitEnd();
+                    c.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, "gui", "L" + GUI + ";", null, null).visitEnd();
+                }));
+    }
+
+    /** A crosshair hook that casts the value in {@code slot} to Gui and asks it for the chat. */
+    private static byte[] chatMixin(int load, int slot) {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "test/mixin/CrosshairMixin", null, "java/lang/Object", null);
+        targetAnnotation(writer, GUI);
+        MethodVisitor handler = writer.visitMethod(Opcodes.ACC_PRIVATE, "crosshair", HANDLER_DESC, null, null);
+        AnnotationVisitor inject = handler.visitAnnotation(INJECT, true);
+        AnnotationVisitor methods = inject.visitArray("method");
+        methods.visit(null, "extractCrosshair");
+        methods.visitEnd();
+        AnnotationVisitor ats = inject.visitArray("at");
+        AnnotationVisitor at = ats.visitAnnotation(null, AT);
+        at.visit("value", "HEAD");
+        at.visitEnd();
+        ats.visitEnd();
+        inject.visitEnd();
+        handler.visitCode();
+        handler.visitVarInsn(load, slot);
+        handler.visitTypeInsn(Opcodes.CHECKCAST, GUI);
+        handler.visitMethodInsn(Opcodes.INVOKEVIRTUAL, GUI, "getChat", "()Ljava/lang/Object;", false);
+        handler.visitInsn(Opcodes.POP);
+        handler.visitInsn(Opcodes.RETURN);
+        handler.visitMaxs(0, 0);
+        handler.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    private static void targetAnnotation(ClassWriter writer, String target) {
+        AnnotationVisitor mixin = writer.visitAnnotation(MIXIN, false);
+        AnnotationVisitor value = mixin.visitArray("value");
+        value.visit(null, Type.getObjectType(target));
+        value.visitEnd();
+        mixin.visitEnd();
+    }
+
+    private static String redirectTarget(MethodNode method) {
+        for (AnnotationNode annotation : method.visibleAnnotations) {
+            if (REDIRECT.equals(annotation.desc)) return (String) value((AnnotationNode) value(annotation, "at"), "target");
+        }
+        throw new AssertionError("no @Redirect on " + method.name);
+    }
 
     private MixinHostDriftRepair repairOn(List<byte[]> hostClasses) throws IOException {
         Path jar = Files.createTempFile(tempDir, "host", ".jar");

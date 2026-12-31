@@ -511,6 +511,8 @@ public final class Mc26_1To26_2CoreMoves {
                 "net/minecraft/world/entity/monster/cubemob/AbstractCubeMob$CubeMobMoveControl");
         t.registerClassRedirect("net/minecraft/world/entity/monster/Slime$SlimeRandomDirectionGoal",
                 "net/minecraft/world/entity/monster/cubemob/AbstractCubeMob$CubeMobRandomDirectionGoal");
+        // Slime's own tick, save data and the rest now live on AbstractCubeMob, so an old hook on one follows it there.
+        com.retromod.mixin.MixinRelocations.registerSuperclassMoves(t, "/retromod/mixin/moved-overrides-26.2.tsv");
 
         // 26.2 moved the registry constants from EntityType/BlockEntityType into new
         // EntityTypes/BlockEntityTypes holders (same field names and descriptors, new owner).

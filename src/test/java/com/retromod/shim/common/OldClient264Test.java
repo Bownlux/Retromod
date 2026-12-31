@@ -4,12 +4,15 @@
  */
 package com.retromod.shim.common;
 
+import com.retromod.core.ClassResourceInspector;
 import com.retromod.core.RetromodTransformer;
 import com.retromod.core.RetromodVersion;
 import com.retromod.shim.fabric.Fabric_26_2_to_26_3;
 import com.retromod.shim.fabric.Fabric_26_3_to_26_4;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
@@ -26,11 +29,18 @@ import org.objectweb.asm.tree.analysis.BasicVerifier;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -252,6 +262,80 @@ class OldClient264Test {
         assertTrue(calls(method(node, "hasClickedOutside", "(DD)Z"), "test/StorageScreen", "hasClickedOutside", "(DDII)Z"),
                 "26.4 calls the new form, which runs the mod's override with the screen's position");
         assertVerifies(node);
+    }
+
+    @Test
+    void aContainerMixinsOldOutsideShadowBecomesTheScreensOwnTest(@TempDir Path temp) throws Exception {
+        // 26.4's container screen has only hasClickedOutside(DD)Z.
+        byte[] adapted = adaptOnHost(temp, outsideShadowMixin(), "(DD)Z");
+
+        ClassNode node = read(adapted);
+        MethodNode shadow = method(node, "hasClickedOutside", "(DD)Z");
+        assertNotNull(shadow.invisibleAnnotations, "the shadow keeps its @Shadow and now names the screen's own test");
+        MethodNode click = method(node, "click", "(DD)Z");
+        assertTrue(calls(click, "test/mixin/ContainerClickMixin", "hasClickedOutside", "(DD)Z"));
+        List<Integer> ops = insns(click).stream().map(AbstractInsnNode::getOpcode).filter(op -> op >= 0).toList();
+        assertEquals(List.of(Opcodes.ALOAD, Opcodes.DLOAD, Opcodes.DLOAD, Opcodes.ICONST_0, Opcodes.ICONST_0, Opcodes.POP,
+                Opcodes.POP, Opcodes.INVOKEVIRTUAL, Opcodes.IRETURN), ops, "the call drops the corner it passed");
+        assertVerifies(node);
+    }
+
+    @Test
+    void aContainerMixinKeepsItsOutsideShadowWhileTheScreenHasTheOldTest(@TempDir Path temp) throws Exception {
+        // 26.3's container screen still has hasClickedOutside(DDII)Z.
+        byte[] mixin = outsideShadowMixin();
+
+        assertArrayEquals(mixin, adaptOnHost(temp, mixin, "(DDII)Z"));
+    }
+
+    /** The adapter's output for {@code mixin} while the host's container screen declares only {@code outsideDesc}. */
+    private static byte[] adaptOnHost(Path temp, byte[] mixin, String outsideDesc) throws Exception {
+        ClassWriter screen = new ClassWriter(0);
+        screen.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, CONTAINER, null, "java/lang/Object", null);
+        screen.visitMethod(Opcodes.ACC_PROTECTED | Opcodes.ACC_ABSTRACT, "hasClickedOutside", outsideDesc, null, null).visitEnd();
+        screen.visitEnd();
+        Path jar = temp.resolve("screen.jar");
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+            out.putNextEntry(new JarEntry(CONTAINER + ".class"));
+            out.write(screen.toByteArray());
+            out.closeEntry();
+        }
+        ClassLoader previous = ClassResourceInspector.offlineHost();
+        try (URLClassLoader host = new URLClassLoader(new URL[] {jar.toUri().toURL()}, null)) {
+            ClassResourceInspector.setOfflineHost(host);
+            return LegacyOldClient264Adapter.apply(mixin);
+        } finally {
+            ClassResourceInspector.setOfflineHost(previous);
+        }
+    }
+
+    /** A container screen mixin: a shadow of the old outside test and a call to it with the screen's corner. */
+    private static byte[] outsideShadowMixin() {
+        ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V21, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "test/mixin/ContainerClickMixin", null,
+                "java/lang/Object", null);
+        AnnotationVisitor mixin = cw.visitAnnotation("Lorg/spongepowered/asm/mixin/Mixin;", false);
+        AnnotationVisitor targets = mixin.visitArray("value");
+        targets.visit(null, org.objectweb.asm.Type.getObjectType(CONTAINER));
+        targets.visitEnd();
+        mixin.visitEnd();
+        MethodVisitor shadow = cw.visitMethod(Opcodes.ACC_PROTECTED | Opcodes.ACC_ABSTRACT, "hasClickedOutside", "(DDII)Z",
+                null, null);
+        shadow.visitAnnotation("Lorg/spongepowered/asm/mixin/Shadow;", false).visitEnd();
+        shadow.visitEnd();
+        MethodVisitor click = cw.visitMethod(Opcodes.ACC_PRIVATE, "click", "(DD)Z", null, null);
+        click.visitCode();
+        click.visitVarInsn(Opcodes.ALOAD, 0);
+        click.visitVarInsn(Opcodes.DLOAD, 1);
+        click.visitVarInsn(Opcodes.DLOAD, 3);
+        click.visitInsn(Opcodes.ICONST_0);
+        click.visitInsn(Opcodes.ICONST_0);
+        click.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "test/mixin/ContainerClickMixin", "hasClickedOutside", "(DDII)Z", false);
+        click.visitInsn(Opcodes.IRETURN);
+        click.visitMaxs(0, 0);
+        click.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
     }
 
     @Test

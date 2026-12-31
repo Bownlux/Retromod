@@ -4,6 +4,7 @@
  */
 package com.retromod.legacyapi.minecraft.client.gui.screens.inventory;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Collections;
@@ -27,6 +28,7 @@ public final class LegacyContainerSlots {
     private static volatile Method quickCrafting;
     private static volatile Method setQuickCrafting;
     private static volatile Method hotbarSwap;
+    private static volatile Field slotAction;
     // 26.4 keeps the last clicked slot's widget privately, so an old screen's own double-click slot is kept here.
     private static final Map<AbstractContainerScreen<?>, Slot> LAST_CLICKED = Collections.synchronizedMap(new WeakHashMap<>());
 
@@ -50,6 +52,24 @@ public final class LegacyContainerSlots {
         // 26.3 sent the slot's own index whenever there was a slot, as 26.4 does for a slot it finds a widget for.
         int id = slot == null ? slotId : slot.index;
         invoke(method, screen, widgetFor(screen, slot), id, button, input);
+    }
+
+    /** {@code screen.itemSlotMouseActions}: 26.4 gives each slot widget its own action, so the hovered widget's stands for the list. */
+    public static List<Object> itemSlotMouseActions(AbstractContainerScreen<?> screen) {
+        SlotWidget widget = widgetFor(screen, LegacyHoveredSlot.hoveredSlot(screen));
+        if (widget == null) return List.of();
+        Field field = slotAction;
+        try {
+            if (field == null) {
+                field = SlotWidget.class.getDeclaredField("itemSlotMouseAction");
+                field.setAccessible(true);
+                slotAction = field;
+            }
+            Object action = field.get(widget);
+            return action == null ? List.of() : List.of(action);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Retromod could not read the item action of a slot widget on this Minecraft version", e);
+        }
     }
 
     /** {@code screen.onStopHovering(slot)}: the slot's widget tells its item action the mouse left. */

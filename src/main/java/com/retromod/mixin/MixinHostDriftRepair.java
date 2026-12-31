@@ -38,9 +38,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Deque;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -87,6 +90,14 @@ import java.util.function.Function;
  *   <li>An instance {@code @Inject} handler that reads {@code this} is removed when its target became
  *       static, because Mixin refuses it and with it the whole mixin: Gravity Changer's view vector
  *       handler on 26.3's static {@code Entity.calculateViewVector}.</li>
+ *   <li>A class mixin whose superclass is no longer an ancestor of its target moves onto the
+ *       target's superclass when every member it reaches through the old one, by either name,
+ *       resolves the same way, it never uses the old one or a supertype only that one has as a
+ *       type, and none of its methods would override a method only one of the two hierarchies
+ *       declares: 26.4's amethyst clusters left {@code AmethystBlock}.</li>
+ *   <li>A {@code @Shadow} field the target now inherits from a superclass is dropped, and the
+ *       mixin's accesses name that superclass, unless the field is private, final and written, or
+ *       package-private in another package: 26.2's slimes inherit {@code ID_SIZE}.</li>
  *   <li>A {@code @Shadow} field the mixin never reads or writes is dropped when the host has no
  *       field of that name and type. Such a declaration does nothing but fail validation, which
  *       took Palladium's whole entity selector mixin down when 1.20.5 turned
@@ -102,7 +113,9 @@ import java.util.function.Function;
  *       that name and descriptor, unless the mixin adds interfaces or has nested classes.</li>
  *   <li>A {@code Gui} selector or shadow follows the 26.1 {@code render...} to {@code extract...}
  *       HUD rename, and a {@code Gui} mixin moves to {@code Hud} on 26.2 when every member it
- *       uses moved there.</li>
+ *       uses moved there. A redirect's unread receiver becomes a {@code Hud}, a bare selector both
+ *       classes declare follows the handler's own arguments, and {@code this} cast to {@code Gui}
+ *       becomes {@code Minecraft.getInstance().gui}, the {@code Gui} that holds the {@code Hud}.</li>
  *   <li>A selector or shadow follows the renames {@link MixinSelectorRenames} proves: the rows of
  *       its table and the same 26.1 {@code extract...} rename across the GUI package.</li>
  *   <li>A handler on an overloaded name is retyped to the one overload its captured arguments
@@ -127,7 +140,8 @@ import java.util.function.Function;
  * sliced injection points, parameter annotations other than sugar after the callback, a
  * {@code @Local} whose type a changed parameter has, a generic {@code LocalRef} sugar parameter
  * (its type argument lives in the Signature a retype drops), a {@code @Local} index the new
- * parameters may move, and {@code remap = false} scopes.
+ * parameters may move, and {@code remap = false} scopes, except a {@code Hud} move whose selectors
+ * name the successor's own methods as written.
  */
 public final class MixinHostDriftRepair {
 
@@ -201,7 +215,7 @@ public final class MixinHostDriftRepair {
         int split = retargetSplitSuccessor(classNode, target);
         if (split > 0) target = soleRemappedTarget(classNode);
 
-        int repairs = retargeted + split + renameShadowMethods(classNode, target)
+        int repairs = retargeted + split + rebaseDetachedSuperclass(classNode, target) + renameShadowMethods(classNode, target)
                 + bridgeAdaptedShadowMethods(classNode, target)
                 + bridgeGrownShadowMethods(classNode, target)
                 + renameInjectorSelectors(classNode, target)
@@ -212,6 +226,7 @@ public final class MixinHostDriftRepair {
                 + widenReadOnlyShadowFields(classNode, target)
                 + widenPrimitiveShadowFields(classNode, target)
                 + dropInheritedShadowMethods(classNode, target)
+                + dropInheritedShadowFields(classNode, target)
                 + dropUnreferencedShadowFields(classNode, target)
                 + bridgeSwingDuration(classNode, target)
                 + bridgeLifecycleRegisterSimple(classNode, target)
@@ -276,6 +291,213 @@ public final class MixinHostDriftRepair {
             }
         }
         return redirected;
+    }
+
+    // ---- superclass ----------------------------------------------------------------------------
+
+    /** Rebases a class mixin onto its target's superclass when the host took the mixin's superclass out of the target's hierarchy. */
+    private int rebaseDetachedSuperclass(ClassNode classNode, String target) {
+        String oldSuper = classNode.superName;
+        if ((classNode.access & Opcodes.ACC_INTERFACE) != 0 || oldSuper == null || "java/lang/Object".equals(oldSuper)
+                || !host.hasClass(oldSuper) || host.isSubtypeOf(target, oldSuper)) {
+            return 0;
+        }
+        // Mixin refuses a mixin whose superclass is not an ancestor of its target, as with 26.4's amethyst clusters,
+        // which stopped extending AmethystBlock.
+        List<String> parents = host.directSupertypes(target);
+        String newSuper = parents.isEmpty() ? null : parents.get(0);
+        if (newSuper == null || (host.classAccess(newSuper) & Opcodes.ACC_INTERFACE) != 0) return 0;
+        // The superclasses and interfaces only one of the two superclasses brings; null when the index cannot list them.
+        Set<String> oldOnly = supertypesOutside(oldSuper, newSuper);
+        Set<String> newOnly = supertypesOutside(newSuper, oldSuper);
+        if (oldOnly == null || newOnly == null) return 0;
+        // The class signature may name the old superclass only as the superclass this replaces, and no other old-only type.
+        if (classNode.signature != null && oldOnly.stream()
+                .anyMatch(type -> timesNamed(classNode.signature, type) > (type.equals(oldSuper) ? 1 : 0))) {
+            return 0;
+        }
+        // A value typed as an old-only type, such as this passed as one, would not be one once merged into the target.
+        if (namesTypeOutsideSuperConstructor(classNode, oldSuper, oldOnly)) return 0;
+        // A merged method declared by an old-only or new-only type would lose or gain an override, so each must resolve
+        // to the same declaring class, or to none, from both superclasses.
+        if (declaresAnyMergedMethod(classNode, oldOnly) || declaresAnyMergedMethod(classNode, newOnly)) return 0;
+        // Every member the mixin reaches through the old superclass, by its name or by the mixin's own (javac's owner for an
+        // inherited member reached through this), must resolve to the same declaring class from the new superclass.
+        for (MethodNode method : classNode.methods) {
+            for (AbstractInsnNode insn : method.instructions) {
+                if (!resolvesAlike(classNode, insn, oldSuper, newSuper)) return 0;
+            }
+        }
+        classNode.superName = newSuper;
+        if (classNode.signature != null) {
+            classNode.signature = classNode.signature.replace("L" + oldSuper + "<", "L" + newSuper + "<")
+                    .replace("L" + oldSuper + ";", "L" + newSuper + ";");
+        }
+        for (MethodNode method : classNode.methods) {
+            for (AbstractInsnNode insn : method.instructions) {
+                if (insn instanceof MethodInsnNode call && call.owner.equals(oldSuper)) call.owner = newSuper;
+                if (insn instanceof FieldInsnNode access && access.owner.equals(oldSuper)) access.owner = newSuper;
+            }
+        }
+        LOGGER.debug(RetromodLog.DETAIL, "Rebased the Mixin {} from {} onto {}, the superclass of its target {} on this host",
+                classNode.name, oldSuper, newSuper, target);
+        return 1;
+    }
+
+    /** Whether an instruction's member, when reached through the old superclass, resolves the same way through the new one. */
+    private boolean resolvesAlike(ClassNode classNode, AbstractInsnNode insn, String oldSuper, String newSuper) {
+        if (insn instanceof MethodInsnNode call) {
+            // Mixin drops the mixin constructor's super(...) call, which it finds by its owner.
+            if (call.owner.equals(oldSuper) && call.name.equals("<init>")) return true;
+            return resolvesAlike(classNode, call.owner, call.name, call.desc, false, oldSuper, newSuper);
+        }
+        if (insn instanceof FieldInsnNode access) {
+            return resolvesAlike(classNode, access.owner, access.name, access.desc, true, oldSuper, newSuper);
+        }
+        // A method handle keeps its owner, so one on the old superclass would still name it after the rebase.
+        List<Object> constants = insn instanceof InvokeDynamicInsnNode indy ? Arrays.asList(indy.bsmArgs)
+                : insn instanceof LdcInsnNode ldc ? List.of(ldc.cst) : List.of();
+        for (Object constant : constants) {
+            if (!(constant instanceof Handle handle)) continue;
+            boolean field = handle.getTag() <= Opcodes.H_PUTSTATIC;
+            if (handle.getOwner().equals(oldSuper)
+                    || !resolvesAlike(classNode, handle.getOwner(), handle.getName(), handle.getDesc(), field, oldSuper, newSuper)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean resolvesAlike(ClassNode classNode, String owner, String name, String desc, boolean field, String oldSuper,
+            String newSuper) {
+        boolean inherited = owner.equals(classNode.name) && (field
+                ? classNode.fields.stream().noneMatch(f -> f.name.equals(name) && f.desc.equals(desc))
+                : classNode.methods.stream().noneMatch(m -> m.name.equals(name) && m.desc.equals(desc)));
+        if (!inherited && !owner.equals(oldSuper)) return true;
+        String before = declaringClass(oldSuper, name, desc, field);
+        return before != null && before.equals(declaringClass(newSuper, name, desc, field));
+    }
+
+    /** {@code type} and each of its superclasses and interfaces that {@code other} is not a subtype of, or null when one is not indexed. */
+    private Set<String> supertypesOutside(String type, String other) {
+        Set<String> outside = new LinkedHashSet<>();
+        Deque<String> pending = new ArrayDeque<>(List.of(type));
+        while (!pending.isEmpty()) {
+            String current = pending.pop();
+            // A supertype of other has only supertypes of other above it.
+            if (outside.contains(current) || host.isSubtypeOf(other, current)) continue;
+            // The index lists no supertypes of a class it does not hold, so the set would be incomplete.
+            if (!host.hasClass(current)) return null;
+            outside.add(current);
+            pending.addAll(host.directSupertypes(current));
+        }
+        return outside;
+    }
+
+    /** How many times a generic signature names the class {@code type}. */
+    private static int timesNamed(String signature, String type) {
+        return signature.split(java.util.regex.Pattern.quote("L" + type) + "[<;]", -1).length - 1;
+    }
+
+    /** Whether one of {@code types} declares a method the mixin merges into its target with the same name and descriptor. */
+    private boolean declaresAnyMergedMethod(ClassNode classNode, Set<String> types) {
+        for (MethodNode method : classNode.methods) {
+            // Shadows are not merged, and private and static methods and constructors override nothing.
+            if ((method.access & (Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC)) != 0 || method.name.startsWith("<")
+                    || hasAnnotation(method.visibleAnnotations, method.invisibleAnnotations, SHADOW_DESC)) {
+                continue;
+            }
+            for (String type : types) {
+                if (host.getDeclaredMethods(type).stream()
+                        .anyMatch(m -> m.name().equals(method.name) && m.descriptor().equals(method.desc))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Whether the mixin names one of {@code types} anywhere but in the super constructor call Mixin drops. */
+    private static boolean namesTypeOutsideSuperConstructor(ClassNode classNode, String oldSuper, Set<String> types) {
+        java.util.function.Predicate<String> names = text -> text != null && types.stream().anyMatch(type ->
+                text.equals(type) || text.contains("L" + type + ";") || text.contains("L" + type + "<"));
+        // An interface the mixin lists is added to the target, which no longer inherits what the old superclass gave it.
+        if (classNode.interfaces.stream().anyMatch(names)) return true;
+        for (FieldNode field : classNode.fields) {
+            if (names.test(field.desc) || names.test(field.signature)) return true;
+        }
+        for (MethodNode method : classNode.methods) {
+            if (names.test(method.desc) || names.test(method.signature)) return true;
+            if (method.localVariables != null) {
+                for (LocalVariableNode local : method.localVariables) {
+                    if (names.test(local.desc) || names.test(local.signature)) return true;
+                }
+            }
+            if (method.tryCatchBlocks != null) {
+                for (org.objectweb.asm.tree.TryCatchBlockNode handler : method.tryCatchBlocks) {
+                    if (names.test(handler.type)) return true;
+                }
+            }
+            for (AbstractInsnNode insn : method.instructions) {
+                if (namesType(insn, oldSuper, names)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether one instruction names the type in a descriptor, a type operand, a constant or a frame. */
+    private static boolean namesType(AbstractInsnNode insn, String oldSuper, java.util.function.Predicate<String> names) {
+        // A member owned by the old superclass is checked and moved by the rebase; one owned by another old-only type is not.
+        if (insn instanceof MethodInsnNode call) {
+            boolean superConstructor = call.owner.equals(oldSuper) && call.name.equals("<init>");
+            return !superConstructor && (names.test(call.desc) || !call.owner.equals(oldSuper) && names.test(call.owner));
+        }
+        if (insn instanceof FieldInsnNode access) {
+            return names.test(access.desc) || !access.owner.equals(oldSuper) && names.test(access.owner);
+        }
+        if (insn instanceof TypeInsnNode type) return names.test(type.desc);
+        if (insn instanceof org.objectweb.asm.tree.MultiANewArrayInsnNode array) return names.test(array.desc);
+        List<Object> values = new ArrayList<>();
+        if (insn instanceof LdcInsnNode ldc) values.add(ldc.cst);
+        if (insn instanceof InvokeDynamicInsnNode indy) {
+            if (names.test(indy.desc)) return true;
+            values.add(indy.bsm);
+            values.addAll(Arrays.asList(indy.bsmArgs));
+        }
+        if (insn instanceof org.objectweb.asm.tree.FrameNode frame) {
+            if (frame.local != null) values.addAll(frame.local);
+            if (frame.stack != null) values.addAll(frame.stack);
+        }
+        for (Object value : values) {
+            if (value instanceof Type type && names.test(type.getDescriptor())) return true;
+            if (value instanceof Handle handle && (names.test(handle.getDesc()) || names.test("L" + handle.getOwner() + ";"))) {
+                return true;
+            }
+            if (value instanceof String text && names.test(text)) return true;
+        }
+        return false;
+    }
+
+    /** The class on {@code owner}'s superclass chain that declares the member, or null when none on the chain does. */
+    private String declaringClass(String owner, String name, String desc, boolean field) {
+        String current = owner;
+        for (int hop = 0; current != null && hop < 32; hop++) {
+            boolean declares = field
+                    ? host.getDeclaredFields(current).stream().anyMatch(f -> f.name().equals(name) && f.descriptor().equals(desc))
+                    : host.getDeclaredMethods(current).stream().anyMatch(m -> m.name().equals(name) && m.descriptor().equals(desc));
+            // The index holds only the host jar, so Object's own methods, which every chain ends in, are checked here.
+            if (declares || !field && current.equals("java/lang/Object") && objectDeclares(name, desc)) return current;
+            List<String> up = host.directSupertypes(current);
+            current = up.isEmpty() ? null : up.get(0);
+        }
+        return null;
+    }
+
+    private static boolean objectDeclares(String name, String desc) {
+        for (java.lang.reflect.Method method : Object.class.getDeclaredMethods()) {
+            if (method.getName().equals(name) && Type.getMethodDescriptor(method).equals(desc)) return true;
+        }
+        return false;
     }
 
     // ---- selector and shadow renames -------------------------------------------------------
@@ -708,10 +930,11 @@ public final class MixinHostDriftRepair {
     /**
      * Retargets a mixin onto the successor of a split class when every shadow and selector it
      * uses resolves on the successor and at least one of them left the old class. A shadow both
-     * classes declare may stay. A mixin that injects into a method the old class still declares,
-     * needs a shadow only the old class has, casts {@code this} to it, implements an interface,
-     * or carries an accessor, invoker, overwrite or injector type this repair does not read is
-     * left alone, so a split can never move a mixin halfway.
+     * classes declare may stay, and {@code this} cast to the old class becomes the old class's
+     * instance that holds the successor. A mixin that injects into a method the old class still
+     * declares, needs a shadow only the old class has, casts anything else to it, implements an
+     * interface, or carries an accessor, invoker, overwrite or injector type this repair does not
+     * read is left alone, so a split can never move a mixin halfway.
      */
     private int retargetSplitSuccessor(ClassNode classNode, String target) {
         String successor = SPLIT_SUCCESSORS.get(target);
@@ -724,6 +947,8 @@ public final class MixinHostDriftRepair {
         Map<MethodNode, String> shadowRenames = new LinkedHashMap<>();
         Map<AnnotationNode, List<Object>> selectorRewrites = new LinkedHashMap<>();
         Map<AnnotationNode, String> pointRewrites = new LinkedHashMap<>();
+        List<MethodNode> receiverRetypes = new ArrayList<>();
+        List<AbstractInsnNode> ownerCasts = new ArrayList<>();
         int moved = 0;
         for (FieldNode field : classNode.fields) {
             if (!hasAnnotation(field.visibleAnnotations, field.invisibleAnnotations, SHADOW_DESC)) continue;
@@ -732,7 +957,10 @@ public final class MixinHostDriftRepair {
             if (!host.hasField(target, field.name, field.desc)) moved++;
         }
         for (MethodNode method : classNode.methods) {
-            if (castsTo(method, target)) return 0;
+            // The mixin's this, cast to the old class, becomes the old class's instance that holds the successor.
+            List<AbstractInsnNode> casts = thisCastsTo(method, target);
+            if (casts == null || (!casts.isEmpty() && !holdsSuccessor(target, successor))) return 0;
+            ownerCasts.addAll(casts);
             List<AnnotationNode> injectors = injectors(method);
             for (List<AnnotationNode> list : Arrays.asList(method.visibleAnnotations,
                     method.invisibleAnnotations)) {
@@ -757,27 +985,33 @@ public final class MixinHostDriftRepair {
                 }
             }
             for (AnnotationNode injector : injectors) {
-                if (Boolean.FALSE.equals(value(injector, "remap"))
-                        || !(value(injector, "method") instanceof List<?> selectors)
-                        || selectors.isEmpty()) {
-                    return 0;
-                }
+                if (!(value(injector, "method") instanceof List<?> selectors) || selectors.isEmpty()) return 0;
+                // A remap = false selector is used as written, so only a name the successor itself declares moves.
+                boolean literal = Boolean.FALSE.equals(value(injector, "remap"));
                 List<Object> rewritten = new ArrayList<>();
                 for (Object selector : selectors) {
                     String relocated = selector instanceof String text
                             ? selectorOnSuccessor(target, successor, text) : null;
-                    if (relocated == null) return 0;
+                    // A bare name both classes declare moves when the handler's own parameters show it was the HUD's.
+                    if (relocated == null && selector instanceof String text && text.indexOf('(') < 0) {
+                        relocated = selectorByHandlerShape(method, injector, target, successor, text);
+                    }
+                    if (relocated == null || (literal && !sameName((String) selector, relocated))) return 0;
                     rewritten.add(relocated);
                 }
                 selectorRewrites.put(injector, rewritten);
                 for (AnnotationNode point : atPoints(injector)) {
-                    if (!(value(point, "target") instanceof String reference)
-                            || !reference.startsWith("L" + target + ";")) {
-                        continue;
-                    }
+                    // Mixin also reads owner.name(desc), the form remap = false points are often written in.
+                    String reference = value(point, "target") instanceof String text ? qualifiedReference(text, target) : null;
+                    if (reference == null) continue;
                     String relocated = referenceOnSuccessor(target, successor, reference);
                     if (relocated == null) return 0;
-                    if (!relocated.equals(reference)) pointRewrites.put(point, relocated);
+                    if (relocated.equals(reference)) continue;
+                    pointRewrites.put(point, relocated);
+                    // A handler that receives the moved call's receiver names the old class, which Mixin refuses.
+                    Boolean retype = receiverRetype(method, injector, point, target, reference);
+                    if (retype == null) return 0;
+                    if (retype && !receiverRetypes.contains(method)) receiverRetypes.add(method);
                 }
                 // selectorOnSuccessor declines any selector the old class still declares.
                 moved++;
@@ -788,6 +1022,8 @@ public final class MixinHostDriftRepair {
         retargetMixinValue(classNode, target, successor);
         selectorRewrites.forEach((injector, selectors) -> put(injector, "method", selectors));
         pointRewrites.forEach((point, reference) -> put(point, "target", reference));
+        for (MethodNode handler : receiverRetypes) retypeReceiver(handler, target, successor);
+        for (AbstractInsnNode cast : ownerCasts) replaceWithHolder(classNode, cast, target);
         shadowRenames.forEach((shadow, newName) -> {
             String oldName = shadow.name;
             shadow.name = newName;
@@ -801,6 +1037,74 @@ public final class MixinHostDriftRepair {
             }
         });
         return 1;
+    }
+
+    /** The class a split's successor is held by, and the host call and field that reach that holder from anywhere. */
+    private static final Map<String, String[]> SUCCESSOR_HOLDERS = Map.of(
+            // 26.2's Minecraft builds one Hud and hands it to the Gui it keeps in its public gui field.
+            "net/minecraft/client/gui/Hud", new String[] {"net/minecraft/client/Minecraft", "getInstance",
+                    "()Lnet/minecraft/client/Minecraft;", "gui", "hud"});
+
+    /** Each {@code checkcast} of {@code this} to {@code type} in the method, or null when it casts anything else to it. */
+    private static List<AbstractInsnNode> thisCastsTo(MethodNode method, String type) {
+        List<AbstractInsnNode> casts = new ArrayList<>();
+        for (AbstractInsnNode insn : method.instructions) {
+            if (!(insn instanceof TypeInsnNode cast) || insn.getOpcode() != Opcodes.CHECKCAST || !cast.desc.equals(type)) continue;
+            // Only the mixin's own instance has a known holder, so the cast must follow aload_0 in an instance method.
+            AbstractInsnNode loaded = insn.getPrevious();
+            while (loaded != null && loaded.getOpcode() < 0) loaded = loaded.getPrevious();
+            if ((method.access & Opcodes.ACC_STATIC) != 0 || !(loaded instanceof VarInsnNode load)
+                    || load.getOpcode() != Opcodes.ALOAD || load.var != 0) {
+                return null;
+            }
+            casts.add(insn);
+        }
+        return casts;
+    }
+
+    /** Whether the host shows the holder the successor's table entry names: a static getter, its field of the old class, and that class's field of the successor. */
+    private boolean holdsSuccessor(String target, String successor) {
+        String[] holder = SUCCESSOR_HOLDERS.get(successor);
+        return holder != null && host.hasMethod(holder[0], holder[1], holder[2])
+                && host.hasField(holder[0], holder[3], "L" + target + ";")
+                && host.hasField(target, holder[4], "L" + successor + ";");
+    }
+
+    /** Replaces {@code aload_0; checkcast target} with the holder of the successor, which is the old class's instance. */
+    private static void replaceWithHolder(ClassNode classNode, AbstractInsnNode cast, String target) {
+        String successor = SPLIT_SUCCESSORS.get(target);
+        String[] holder = SUCCESSOR_HOLDERS.get(successor);
+        MethodNode method = null;
+        for (MethodNode candidate : classNode.methods) if (candidate.instructions.contains(cast)) method = candidate;
+        AbstractInsnNode loaded = cast.getPrevious();
+        while (loaded.getOpcode() < 0) loaded = loaded.getPrevious();
+        InsnList holderLoad = new InsnList();
+        holderLoad.add(new MethodInsnNode(Opcodes.INVOKESTATIC, holder[0], holder[1], holder[2], false));
+        holderLoad.add(new FieldInsnNode(Opcodes.GETFIELD, holder[0], holder[3], "L" + target + ";"));
+        method.instructions.insert(cast, holderLoad);
+        method.instructions.remove(cast);
+        method.instructions.remove(loaded);
+    }
+
+    /** Whether a relocated selector keeps the original's method name, so a remap = false selector still means what it says. */
+    private static boolean sameName(String selector, String relocated) {
+        int paren = selector.indexOf('(');
+        int relocatedParen = relocated.indexOf('(');
+        String name = paren < 0 ? selector : selector.substring(0, paren);
+        return name.equals(relocatedParen < 0 ? relocated : relocated.substring(0, relocatedParen));
+    }
+
+    /** A point target on {@code target} in the {@code Lowner;member} form, or null for a point on any other class. */
+    private static String qualifiedReference(String reference, String target) {
+        if (reference.startsWith("L" + target + ";")) return reference;
+        // owner.name(desc) or owner.name:desc, with the owner written with slashes or dots.
+        String dotted = target.replace('/', '.');
+        for (String owner : List.of(target, dotted)) {
+            if (reference.startsWith(owner + ".") && reference.length() > owner.length() + 1) {
+                return "L" + target + ";" + reference.substring(owner.length() + 1);
+            }
+        }
+        return null;
     }
 
     /** The selector as the successor spells it, or {@code null} when it does not move cleanly. */
@@ -818,6 +1122,70 @@ public final class MixinHostDriftRepair {
         if (host.hasMethod(successor, name, desc)) return selector;
         String renamed = renamedName(target, successor, name, desc);
         return renamed == null ? null : renamed + desc;
+    }
+
+    private static final String WRAP_METHOD_DESC = "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;";
+
+    /** The successor's method a bare selector meant, judged by the target arguments its handler takes, or null. */
+    private String selectorByHandlerShape(MethodNode handler, AnnotationNode injector, String target, String successor,
+            String name) {
+        Type[] captures = handlerCaptures(handler, injector);
+        if (captures == null) return null;
+        // 26.2 left Gui an extractRenderState of other parameters, so the name alone cannot say which class a hook was
+        // written for; a method of the old class that fits the handler keeps the hook there.
+        for (FuzzyMethodResolver.MethodInfo method : host.getDeclaredMethods(target)) {
+            if (method.name().equals(name) && Arrays.equals(Type.getArgumentTypes(method.descriptor()), captures)) return null;
+        }
+        // Only one successor method may fit: the handler's arguments exactly, or those less ones MixinSuppliedArguments fills.
+        FuzzyMethodResolver.MethodInfo fit = null;
+        int named = 0;
+        for (FuzzyMethodResolver.MethodInfo method : host.getDeclaredMethods(successor)) {
+            if (!method.name().equals(name)) continue;
+            named++;
+            Type[] args = Type.getArgumentTypes(method.descriptor());
+            if (!Arrays.equals(args, captures) && !lessSuppliable(captures, args, successor)) continue;
+            if (fit != null) return null;
+            fit = method;
+        }
+        // The later passes that fill or drop arguments read a lone name as the one method it names.
+        return fit == null ? null : named == 1 ? name : name + fit.descriptor();
+    }
+
+    /** The target arguments a handler captures: before the callback of an {@code @Inject}, before the operation of a {@code @WrapMethod}. */
+    private static Type[] handlerCaptures(MethodNode handler, AnnotationNode injector) {
+        Type[] args = Type.getArgumentTypes(handler.desc);
+        int end = -1;
+        if (injector.desc.equals(INJECT_DESC) && value(injector, "locals") == null) {
+            end = callbackIndex(args);
+        } else if (injector.desc.equals(WRAP_METHOD_DESC) && args.length > 0
+                && args[args.length - 1].getDescriptor().equals("L" + OPERATION + ";")) {
+            end = args.length - 1;
+        }
+        // A handler that captures no argument says nothing about which method it was written for.
+        return end > 0 ? Arrays.copyOf(args, end) : null;
+    }
+
+    /** Whether {@code live} is {@code captures} in order with only types {@link MixinSuppliedArguments} fills on {@code owner} removed. */
+    private boolean lessSuppliable(Type[] captures, Type[] live, String owner) {
+        int next = 0;
+        for (Type capture : captures) {
+            if (next < live.length && capture.equals(live[next])) {
+                next++;
+            } else if (!suppliable(capture, owner) || Arrays.asList(live).contains(capture)) {
+                return false;
+            }
+        }
+        return next == live.length && captures.length > live.length;
+    }
+
+    private boolean suppliable(Type type, String owner) {
+        for (MixinSuppliedArguments.Supply supply : MixinSuppliedArguments.SUPPLIES) {
+            boolean owned = supply.owners().stream()
+                    .anyMatch(o -> o.endsWith("/") ? owner.startsWith(o) : owner.equals(o));
+            boolean callable = Arrays.stream(supply.calls()).allMatch(call -> host.hasMethod(call[0], call[1], call[2]));
+            if (owned && callable && supply.type().equals(type.getDescriptor())) return true;
+        }
+        return false;
     }
 
     /**
@@ -844,14 +1212,49 @@ public final class MixinHostDriftRepair {
         return moved == null ? null : "L" + successor + ";" + moved + desc;
     }
 
-    private static boolean castsTo(MethodNode method, String type) {
-        for (AbstractInsnNode insn : method.instructions) {
-            if (insn instanceof TypeInsnNode cast && insn.getOpcode() == Opcodes.CHECKCAST
-                    && cast.desc.equals(type)) {
-                return true;
-            }
+    /** Whether a moved call's receiver, the handler's first parameter, is retyped: true, false when absent, null when read. */
+    private static Boolean receiverRetype(MethodNode handler, AnnotationNode injector, AnnotationNode point,
+            String target, String reference) {
+        Type[] args = Type.getArgumentTypes(handler.desc);
+        String oldType = "L" + target + ";";
+        // A handler that does not take the old class's instance first has no receiver to follow the call.
+        if (!takesReceiverFirst(injector.desc) || args.length == 0
+                || !args[0].getDescriptor().equals(oldType)) {
+            return false;
         }
-        return false;
+        int paren = reference.indexOf('(');
+        // Only a method call has a receiver here; a field reference or a call that also takes the old class is not proven.
+        if (!"INVOKE".equals(value(point, "value")) || paren < 0
+                || reference.substring(paren).startsWith("(" + oldType)) {
+            return null;
+        }
+        // A handler that reads the receiver would get the successor where it used an instance of the old class.
+        int slot = (handler.access & Opcodes.ACC_STATIC) != 0 ? 0 : 1;
+        return readsSlot(handler, slot) ? null : true;
+    }
+
+    /** Whether the injector's handler takes the redirected call's receiver as its first parameter. */
+    private static boolean takesReceiverFirst(String injector) {
+        return injector.equals(REDIRECT_DESC) || injector.equals(WRAP_OPERATION_DESC)
+                || injector.equals(MIXINEXTRAS_INJECTOR_PREFIX + "ModifyReceiver;")
+                || injector.equals(MIXINEXTRAS_INJECTOR_PREFIX + "WrapWithCondition;")
+                || injector.equals(MIXINEXTRAS_INJECTOR_PREFIX + "v2/WrapWithCondition;");
+    }
+
+    /** Retypes a handler's unread first parameter from the split class to its successor. */
+    private static void retypeReceiver(MethodNode handler, String target, String successor) {
+        String oldType = "L" + target + ";";
+        String newType = "L" + successor + ";";
+        handler.desc = "(" + newType + handler.desc.substring(1 + oldType.length());
+        if (handler.signature != null) {
+            handler.signature = handler.signature.startsWith("(" + oldType)
+                    ? "(" + newType + handler.signature.substring(1 + oldType.length()) : null;
+        }
+        int slot = (handler.access & Opcodes.ACC_STATIC) != 0 ? 0 : 1;
+        if (handler.localVariables == null) return;
+        for (LocalVariableNode local : handler.localVariables) {
+            if (local.index == slot && local.desc.equals(oldType)) local.desc = newType;
+        }
     }
 
     private static void retargetMixinValue(ClassNode classNode, String from, String to) {
@@ -1064,6 +1467,64 @@ public final class MixinHostDriftRepair {
                         && !declaresMethod(target, method.name, method.desc)
                         && inheritsReachable(target, method));
         return before - classNode.methods.size();
+    }
+
+    /** Drops a {@code @Shadow} field the target now inherits and points the mixin's accesses at the superclass that declares it. */
+    private int dropInheritedShadowFields(ClassNode classNode, String target) {
+        // A copied nested class could read the shadow through a path Mixin does not rewrite.
+        if ((classNode.access & Opcodes.ACC_INTERFACE) != 0 || hasNestedClasses(classNode)) return 0;
+        int dropped = 0;
+        for (FieldNode field : new ArrayList<>(classNode.fields)) {
+            if (!hasAnnotation(field.visibleAnnotations, field.invisibleAnnotations, SHADOW_DESC)
+                    || field.name.startsWith("shadow$") || host.fieldAccess(target, field.name) >= 0) {
+                continue;
+            }
+            // Mixin finds a shadowed field only in the target itself, while the JVM resolves an access through the superclass,
+            // as 26.2's slimes inherit ID_SIZE from AbstractCubeMob.
+            String declaring = inheritedFieldOwner(target, field, writesField(classNode, field));
+            if (declaring == null) continue;
+            for (MethodNode method : classNode.methods) {
+                for (AbstractInsnNode insn : method.instructions) {
+                    if (insn instanceof FieldInsnNode access && access.owner.equals(classNode.name)
+                            && access.name.equals(field.name) && access.desc.equals(field.desc)) {
+                        access.owner = declaring;
+                    }
+                }
+            }
+            classNode.fields.remove(field);
+            dropped++;
+        }
+        return dropped;
+    }
+
+    /** The nearest superclass of the target that declares the field, when the target may use it as the mixin does. */
+    private String inheritedFieldOwner(String target, FieldNode shadow, boolean written) {
+        boolean shadowStatic = (shadow.access & Opcodes.ACC_STATIC) != 0;
+        List<String> parents = host.directSupertypes(target);
+        String current = parents.isEmpty() ? null : parents.get(0);
+        for (int hop = 0; current != null && hop < 32; hop++) {
+            int access = host.fieldAccess(current, shadow.name);
+            if (access >= 0) {
+                // The nearest field of that name is the one the JVM resolves, so any mismatch there ends the search.
+                boolean fits = host.getDeclaredFields(current).stream()
+                        .anyMatch(f -> f.name().equals(shadow.name) && f.descriptor().equals(shadow.desc));
+                boolean sameKind = ((access & Opcodes.ACC_STATIC) != 0) == shadowStatic;
+                // Only the declaring class may write a final field, so a shadow the mixin writes (a @Mutable one) stays.
+                boolean writable = !written || (access & Opcodes.ACC_FINAL) == 0;
+                // A package-private field is visible only to classes in its own package.
+                boolean shared = (access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED)) != 0;
+                boolean visible = (access & Opcodes.ACC_PRIVATE) == 0 && (shared || packageOf(current).equals(packageOf(target)));
+                return fits && sameKind && writable && visible ? current : null;
+            }
+            List<String> up = host.directSupertypes(current);
+            current = up.isEmpty() ? null : up.get(0);
+        }
+        return null;
+    }
+
+    private static String packageOf(String internalName) {
+        int slash = internalName.lastIndexOf('/');
+        return slash < 0 ? "" : internalName.substring(0, slash);
     }
 
     private boolean declaresMethod(String owner, String name, String desc) {

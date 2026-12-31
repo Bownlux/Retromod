@@ -400,8 +400,8 @@ public final class MixinCompatibilityTransformer {
         bridged = MixinSuppliedArguments.apply(bridged, host, links);
         bridged = retargetLambdaInjections(bridged);
         bridged = bridgeShadowFields(bridged, links);
-        return fallBackMissingAccessors(
-                gateMissingShadows(softenMissingNewSites(deferStaticItemStacks(adaptValueIoHandlers(bridged)))));
+        return fallBackMissingAccessors(gateMissingShadows(
+                softenMissingTargetMethods(softenMissingNewSites(deferStaticItemStacks(adaptValueIoHandlers(bridged))))));
     }
 
     /** Sends a class mixin's shadow of a removed field through the bridge the mod's own code uses, before the shadow gate judges it. */
@@ -508,6 +508,26 @@ public final class MixinCompatibilityTransformer {
         ClassNode outline = new ClassNode();
         new ClassReader(classBytes).accept(outline, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         if (!isMixinClass(outline) || !MixinMissingNewSite.apply(outline, com.retromod.core.ClassResourceInspector::readWithCode)) {
+            return classBytes;
+        }
+        // Only handler annotations changed, so the full class is read again and given them.
+        ClassNode classNode = new ClassNode();
+        new ClassReader(classBytes).accept(classNode, 0);
+        for (int i = 0; i < classNode.methods.size(); i++) {
+            classNode.methods.get(i).visibleAnnotations = outline.methods.get(i).visibleAnnotations;
+        }
+        ClassWriter cw = new ClassWriter(0);
+        classNode.accept(cw);
+        return cw.toByteArray();
+    }
+
+    /** Lets a MixinExtras injector fail softly where no target on the host still declares the method it selects. */
+    public byte[] softenMissingTargetMethods(byte[] classBytes) {
+        if (classBytes == null) return null;
+        ClassNode outline = new ClassNode();
+        new ClassReader(classBytes).accept(outline, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        if (!isMixinClass(outline)
+                || !MixinMissingTargetMethods.apply(outline, com.retromod.core.ClassResourceInspector::readWithCode)) {
             return classBytes;
         }
         // Only handler annotations changed, so the full class is read again and given them.

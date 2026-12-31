@@ -97,6 +97,7 @@ public final class LegacyOldScreens264 {
         }
         registerRecipeBook(t);
         registerContainerScreens(t);
+        registerPauseScreen(t);
         registerInventoryScreen(t);
         registerPrivateDraws(t);
         registerCycleButtonConstructor(t);
@@ -151,7 +152,19 @@ public final class LegacyOldScreens264 {
         String input = "Lnet/minecraft/world/inventory/ContainerInput;";
         t.registerInheritedMethodRedirect(CONTAINER_SCREEN, "slotClicked", "(" + SLOT + "II" + input + ")V", CONTAINER_SLOTS,
                 "slotClicked", screen + SLOT + "II" + input + ")V");
+        // Each slot widget holds its own item action now, where the screen kept a list of them.
+        t.registerTypedFieldStaticBridge(CONTAINER_SCREEN, "itemSlotMouseActions", "Ljava/util/List;", CONTAINER_SLOTS,
+                "itemSlotMouseActions", screen + ")Ljava/util/List;", null, null);
         registerOwnSlotHandling(t, screen);
+    }
+
+    // 26.4 adds the pause menu's disconnect button to the screen without keeping it in a field.
+    private static void registerPauseScreen(RetromodTransformer t) {
+        String pause = RebuiltApiClasses.ROOT + "minecraft/client/gui/screens/LegacyPauseScreen";
+        RebuiltApiClasses.registerTree(t, pause);
+        String button = "L" + COMPONENTS + "Button;";
+        t.registerTypedFieldStaticBridge(SCREENS + "PauseScreen", "disconnectButton", button, pause, "disconnectButton",
+                "(L" + SCREENS + "Screen;)" + button, null, null);
     }
 
     // A screen that handles its own slots, as Sophisticated Core's storage screens do, opened these 26.3 internals.

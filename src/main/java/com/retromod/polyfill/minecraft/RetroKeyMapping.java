@@ -507,17 +507,29 @@ public final class RetroKeyMapping {
         return translate(code, mouse, hostValues());
     }
 
+    /** The host map's entry for the code of {@code InputConstants.UNKNOWN}, the key a key mapping counts as unbound. */
+    static final String UNKNOWN_KEY = "UNKNOWN";
+
     /**
      * Translate one code. {@code host} maps constant names to host values, or is null on a GLFW
      * host, where nothing changes. A code with no 26.3 counterpart, such as F25, is left unbound
      * instead of landing on whatever key now shares its number.
      */
     static int translate(int code, boolean mouse, java.util.Map<String, Integer> host) {
-        if (host == null || code < 0) return code;
-        String name = (mouse ? GLFW_MOUSE : GLFW_KEYS).get(code);
-        if (name == null) return mouse ? -1 : UNDECLARED_KEYS.getOrDefault(code, -1);
+        if (host == null) return code;
+        if (mouse) {
+            if (code < 0) return code;
+            String button = GLFW_MOUSE.get(code);
+            Integer value = button == null ? null : host.get(button);
+            return value != null ? value : -1;
+        }
+        // GLFW_KEY_UNKNOWN is -1, but an SDL host's unknown key is 0, and only that key reads as unbound.
+        int unbound = host.getOrDefault(UNKNOWN_KEY, -1);
+        if (code < 0) return unbound;
+        String name = GLFW_KEYS.get(code);
+        if (name == null) return UNDECLARED_KEYS.getOrDefault(code, unbound);
         Integer value = host.get(RENAMED.getOrDefault(name, name));
-        return value != null ? value : -1;
+        return value != null ? value : unbound;
     }
 
     /** Reads the host's constants once; null on a GLFW host or when they cannot be read. */
@@ -536,6 +548,7 @@ public final class RetroKeyMapping {
                         values.put(name, field.getInt(null));
                     }
                 }
+                putUnknownKey(constants, values);
             }
         } catch (Throwable ignored) {
             values = null;
@@ -543,5 +556,15 @@ public final class RetroKeyMapping {
         hostValues = values;
         hostChecked = true;
         return values;
+    }
+
+    /** Adds the code of the host's {@code InputConstants.UNKNOWN}; without it, unbound keys keep -1 as before. */
+    private static void putUnknownKey(Class<?> constants, java.util.Map<String, Integer> values) {
+        try {
+            Object unknown = constants.getField(UNKNOWN_KEY).get(null);
+            values.put(UNKNOWN_KEY, (Integer) unknown.getClass().getMethod("getValue").invoke(unknown));
+        } catch (Throwable ignored) {
+            // The key translation still works; only the unbound code falls back.
+        }
     }
 }

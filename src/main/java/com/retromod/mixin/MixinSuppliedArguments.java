@@ -14,9 +14,12 @@ import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.IincInsnNode;
 import org.objectweb.asm.tree.InsnList;
+import org.objectweb.asm.tree.InsnNode;
+import org.objectweb.asm.tree.IntInsnNode;
 import org.objectweb.asm.tree.LocalVariableNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
+import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
 import java.util.ArrayList;
@@ -33,6 +36,9 @@ public final class MixinSuppliedArguments {
     private static final String MODIFY_VARIABLE = "Lorg/spongepowered/asm/mixin/injection/ModifyVariable;";
     private static final String WRAP_WITH_CONDITION = "Lcom/llamalad7/mixinextras/injector/WrapWithCondition;";
     private static final String WRAP_WITH_CONDITION_V2 = "Lcom/llamalad7/mixinextras/injector/v2/WrapWithCondition;";
+    private static final String WRAP_METHOD = "Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;";
+    private static final String OPERATION = "com/llamalad7/mixinextras/injector/wrapoperation/Operation";
+    private static final String OPERATION_CALL = "([Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String CALLBACK = "org/spongepowered/asm/mixin/injection/callback/CallbackInfo";
     private static final String CALLBACK_RETURNABLE = "org/spongepowered/asm/mixin/injection/callback/CallbackInfoReturnable";
     private static final String LOCAL = "Lcom/llamalad7/mixinextras/sugar/Local;";
@@ -144,6 +150,8 @@ public final class MixinSuppliedArguments {
     static boolean retype(MethodNode handler, String target, FuzzyMethodResolver host) {
         AnnotationNode modify = annotation(handler, MODIFY_VARIABLE);
         if (modify != null) return retypeModifyVariable(handler, modify, target, host);
+        AnnotationNode wrap = annotation(handler, WRAP_METHOD);
+        if (wrap != null) return retypeWrapMethod(handler, wrap, target, host);
         AnnotationNode inject = annotation(handler, INJECT);
         if (inject == null || value(inject, "locals") != null) return false;
         FuzzyMethodResolver.MethodInfo live = soleLive(inject, target, host);
@@ -188,6 +196,150 @@ public final class MixinSuppliedArguments {
         }
         put(modify, "method", new ArrayList<>(List.of(live.name() + live.descriptor())));
         return true;
+    }
+
+    /** Retypes a {@code @WrapMethod} handler whose target dropped suppliable parameters. */
+    private static boolean retypeWrapMethod(MethodNode handler, AnnotationNode wrap, String target, FuzzyMethodResolver host) {
+        FuzzyMethodResolver.MethodInfo live = wrappedMethod(wrap, target, host);
+        if (live == null || (live.access() & Opcodes.ACC_STATIC) != (handler.access & Opcodes.ACC_STATIC)
+                || MixinHandlerResignature.hasUnsafeParamAnnotations(handler)) {
+            return false;
+        }
+        Type[] args = Type.getArgumentTypes(handler.desc);
+        int captures = args.length - 1;
+        if (captures < 1 || !args[captures].getInternalName().equals(OPERATION)
+                || !Type.getReturnType(handler.desc).equals(Type.getReturnType(live.descriptor()))) {
+            return false;
+        }
+        int[] argSlots = slots(args, (handler.access & Opcodes.ACC_STATIC) != 0 ? 0 : 1);
+        Map<Integer, Drop> dropped = drops(args, 0, captures, Type.getArgumentTypes(live.descriptor()), target, live.name(), host,
+                i -> readsSlot(handler, argSlots[i]));
+        if (dropped == null) return false;
+        for (Map.Entry<Integer, Drop> drop : dropped.entrySet()) {
+            // A converted argument, or one the handler replaced before passing it on, is not the value the host now uses.
+            if (drop.getValue().keptAs() != null || storesSlot(handler, argSlots[drop.getKey()])) return false;
+        }
+        // The handler passes its arguments on to the original in an array, so each dropped one also leaves that array.
+        List<List<List<AbstractInsnNode>>> forwarded = forwardedArrays(handler, argSlots, captures);
+        if (forwarded == null) return false;
+        for (List<List<AbstractInsnNode>> elements : forwarded) leaveOut(handler, elements, dropped.keySet());
+        // A dropped argument the handler still reads elsewhere gets its supplied copy from the prologue.
+        applyDrops(handler, dropped);
+        put(wrap, "method", new ArrayList<>(List.of(live.name() + live.descriptor())));
+        return true;
+    }
+
+    /** The one target method a lone selector names, by name and descriptor or by a name only one method has; null otherwise. */
+    private static FuzzyMethodResolver.MethodInfo wrappedMethod(AnnotationNode wrap, String target, FuzzyMethodResolver host) {
+        if (!(value(wrap, "method") instanceof List<?> selectors) || selectors.size() != 1
+                || !(selectors.get(0) instanceof String selector)) {
+            return null;
+        }
+        int paren = selector.indexOf('(');
+        String name = paren < 0 ? selector : selector.substring(0, paren);
+        String desc = paren < 0 ? null : selector.substring(paren);
+        if (name.isEmpty() || name.startsWith("<") || name.contains(";") || name.contains("*")) return null;
+        FuzzyMethodResolver.MethodInfo found = null;
+        for (FuzzyMethodResolver.MethodInfo method : host.getDeclaredMethods(target)) {
+            if (!method.name().equals(name) || (desc != null && !method.descriptor().equals(desc))) continue;
+            if (found != null) return null;
+            found = method;
+        }
+        return found;
+    }
+
+    /** The size and per-argument store instructions of each array the handler passes to {@code Operation.call}, or null. */
+    private static List<List<List<AbstractInsnNode>>> forwardedArrays(MethodNode handler, int[] argSlots, int captures) {
+        List<List<List<AbstractInsnNode>>> arrays = new ArrayList<>();
+        for (AbstractInsnNode insn : handler.instructions) {
+            if (!(insn instanceof MethodInsnNode call) || !call.owner.equals(OPERATION) || !call.name.equals("call")
+                    || !call.desc.equals(OPERATION_CALL)) {
+                continue;
+            }
+            // One call whose array is built any other way leaves the whole handler as it was.
+            List<List<AbstractInsnNode>> elements = arrayBefore(call, argSlots, captures);
+            if (elements == null) return null;
+            arrays.add(elements);
+        }
+        return arrays;
+    }
+
+    /** The array built right before {@code call}, as javac writes {@code original.call(a, b)}, or null for any other shape. */
+    private static List<List<AbstractInsnNode>> arrayBefore(MethodInsnNode call, int[] argSlots, int captures) {
+        // Back from the call to its anewarray: one dup, index, load, optional boxing and aastore per argument.
+        AbstractInsnNode insn = previousReal(call);
+        List<List<AbstractInsnNode>> elements = new ArrayList<>();
+        for (int k = captures - 1; k >= 0; k--) {
+            List<AbstractInsnNode> element = new ArrayList<>();
+            if (insn == null || insn.getOpcode() != Opcodes.AASTORE) return null;
+            element.add(0, insn);
+            insn = previousReal(insn);
+            if (insn instanceof MethodInsnNode box && box.getOpcode() == Opcodes.INVOKESTATIC && box.name.equals("valueOf")) {
+                element.add(0, insn);
+                insn = previousReal(insn);
+            }
+            if (!(insn instanceof VarInsnNode load) || load.var != argSlots[k]) return null;
+            element.add(0, insn);
+            insn = previousReal(insn);
+            if (intConstant(insn) != k) return null;
+            element.add(0, insn);
+            insn = previousReal(insn);
+            if (insn == null || insn.getOpcode() != Opcodes.DUP) return null;
+            element.add(0, insn);
+            elements.add(0, element);
+            insn = previousReal(insn);
+        }
+        if (!(insn instanceof TypeInsnNode array) || array.getOpcode() != Opcodes.ANEWARRAY || !array.desc.equals("java/lang/Object")) {
+            return null;
+        }
+        AbstractInsnNode size = previousReal(insn);
+        if (intConstant(size) != captures) return null;
+        elements.add(0, List.of(size));
+        return elements;
+    }
+
+    /** Removes the dropped arguments' elements from one forwarded array and numbers the rest and the size again. */
+    private static void leaveOut(MethodNode handler, List<List<AbstractInsnNode>> elements, java.util.Set<Integer> dropped) {
+        int index = 0;
+        for (int k = 0; k + 1 < elements.size(); k++) {
+            List<AbstractInsnNode> element = elements.get(k + 1);
+            if (dropped.contains(k)) {
+                for (AbstractInsnNode insn : element) handler.instructions.remove(insn);
+            } else {
+                handler.instructions.set(element.get(1), pushInt(index++));
+            }
+        }
+        handler.instructions.set(elements.get(0).get(0), pushInt(index));
+    }
+
+    private static boolean storesSlot(MethodNode method, int slot) {
+        for (AbstractInsnNode insn : method.instructions) {
+            if (insn instanceof VarInsnNode var && var.var == slot && var.getOpcode() >= Opcodes.ISTORE
+                    && var.getOpcode() <= Opcodes.ASTORE) {
+                return true;
+            }
+            if (insn instanceof IincInsnNode inc && inc.var == slot) return true;
+        }
+        return false;
+    }
+
+    private static AbstractInsnNode previousReal(AbstractInsnNode insn) {
+        AbstractInsnNode previous = insn.getPrevious();
+        while (previous != null && previous.getOpcode() < 0) previous = previous.getPrevious();
+        return previous;
+    }
+
+    /** The value an int constant instruction pushes, or -1 for any other instruction. */
+    private static int intConstant(AbstractInsnNode insn) {
+        if (insn == null) return -1;
+        int op = insn.getOpcode();
+        if (op >= Opcodes.ICONST_0 && op <= Opcodes.ICONST_5) return op - Opcodes.ICONST_0;
+        if ((op == Opcodes.BIPUSH || op == Opcodes.SIPUSH) && insn instanceof IntInsnNode push) return push.operand;
+        return -1;
+    }
+
+    private static AbstractInsnNode pushInt(int value) {
+        return value <= 5 ? new InsnNode(Opcodes.ICONST_0 + value) : new IntInsnNode(Opcodes.BIPUSH, value);
     }
 
     /** Whether the old and live argument lists differ at a parameter whose old or new type is {@code type}. */

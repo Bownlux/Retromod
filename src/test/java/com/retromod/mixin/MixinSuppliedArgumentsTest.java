@@ -42,6 +42,7 @@ class MixinSuppliedArgumentsTest {
     private static final String STACK = "Lnet/minecraft/world/item/ItemStack;";
     private static final String CALLBACK = "Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;";
     private static final String INJECT = "Lorg/spongepowered/asm/mixin/injection/Inject;";
+    private static final String OPERATION = "com/llamalad7/mixinextras/injector/wrapoperation/Operation";
     private static final String HUD_MIXIN = "com/example/mixin/HudMixin";
     private static final String SCREEN = "net/minecraft/client/gui/screens/Screen";
     private static final String GUI_OWNER = "net/minecraft/client/gui/Gui";
@@ -166,6 +167,61 @@ class MixinSuppliedArgumentsTest {
         assertSame(bytes, MixinSuppliedArguments.apply(bytes, transformer(true).getFuzzyResolver()));
     }
 
+    @Test
+    @DisplayName("A wrap of the whole HUD on 26.4 drops the timer from its parameters and from what it passes to the original")
+    void wrappedHudLeavesTheTimerOut() throws Exception {
+        byte[] bytes = hudWrap();
+
+        ClassNode out = read(MixinSuppliedArguments.apply(bytes, transformer(true).getFuzzyResolver()));
+
+        MethodNode wrap = method(out, "mod$wrap");
+        assertEquals("(" + GUI + "L" + OPERATION + ";)V", wrap.desc, "26.4's Hud.extractRenderState takes the extractor alone");
+        List<AbstractInsnNode> code = new java.util.ArrayList<>();
+        for (AbstractInsnNode insn : wrap.instructions) if (insn.getOpcode() >= 0) code.add(insn);
+        // original.call(new Object[] {graphics}): the operation, size 1, the array, then the extractor at index 0.
+        assertEquals(List.of(Opcodes.ALOAD, Opcodes.ICONST_1, Opcodes.ANEWARRAY, Opcodes.DUP, Opcodes.ICONST_0, Opcodes.ALOAD,
+                Opcodes.AASTORE, Opcodes.INVOKEINTERFACE, Opcodes.POP, Opcodes.RETURN),
+                code.stream().map(AbstractInsnNode::getOpcode).toList(), "only the extractor is passed on");
+        assertEquals(1, ((VarInsnNode) code.get(5)).var, "and it is the handler's first parameter");
+        verify(out);
+    }
+
+    @Test
+    @DisplayName("On 26.3, where the HUD still takes the timer, a wrap of it stays exactly as written")
+    void wrappedHudOn263IsLeftAlone() throws Exception {
+        byte[] bytes = hudWrap();
+        assertSame(bytes, MixinSuppliedArguments.apply(bytes, transformer(false).getFuzzyResolver()));
+    }
+
+    /** A 26.3 HUD mixin that wraps extractRenderState and passes the extractor and the timer on to the original. */
+    private static byte[] hudWrap() {
+        ClassWriter cw = mixinWriter();
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PRIVATE, "mod$wrap", "(" + GUI + DELTA + "L" + OPERATION + ";)V", null, null);
+        AnnotationVisitor wrap = mv.visitAnnotation("Lcom/llamalad7/mixinextras/injector/wrapmethod/WrapMethod;", true);
+        AnnotationVisitor method = wrap.visitArray("method");
+        method.visit(null, "extractRenderState");
+        method.visitEnd();
+        wrap.visitEnd();
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 3);
+        mv.visitInsn(Opcodes.ICONST_2);
+        mv.visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Object");
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitInsn(Opcodes.ICONST_0);
+        mv.visitVarInsn(Opcodes.ALOAD, 1);
+        mv.visitInsn(Opcodes.AASTORE);
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitInsn(Opcodes.ICONST_1);
+        mv.visitVarInsn(Opcodes.ALOAD, 2);
+        mv.visitInsn(Opcodes.AASTORE);
+        mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, OPERATION, "call", "([Ljava/lang/Object;)Ljava/lang/Object;", true);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        return finish(cw);
+    }
+
     private static void assertTimerFromMinecraft(MethodNode handler) {
         AbstractInsnNode first = handler.instructions.getFirst();
         while (first != null && first.getOpcode() < 0) first = first.getNext();
@@ -192,6 +248,7 @@ class MixinSuppliedArgumentsTest {
         String timer = host264 ? "" : DELTA;
         hud.visitMethod(Opcodes.ACC_PRIVATE, "extractCrosshair", "(" + GUI + timer + ")V", null, null).visitEnd();
         hud.visitMethod(Opcodes.ACC_PRIVATE, "extractSlot", "(" + GUI + "II" + timer + PLAYER + STACK + "I)V", null, null).visitEnd();
+        hud.visitMethod(Opcodes.ACC_PUBLIC, "extractRenderState", "(" + GUI + timer + ")V", null, null).visitEnd();
         ClassWriter screen = new ClassWriter(0);
         screen.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, SCREEN, null, "java/lang/Object", null);
         screen.visitMethod(Opcodes.ACC_PUBLIC, "extractRenderState", "(" + GUI + (host264 ? "" : "IIF") + ")V", null, null).visitEnd();

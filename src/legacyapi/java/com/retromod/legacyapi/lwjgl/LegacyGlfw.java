@@ -41,7 +41,7 @@ public final class LegacyGlfw {
 
     /** {@code glfwGetKeyName} for a key the mod wrote as a GLFW constant, already translated: named by the key alone, or null. */
     public static String glfwGetKeyNameOfConstant(int key, int scancode) {
-        // A constant the host has no number for translates to -1, which must not fall back to naming the scancode.
+        // A constant the host has no number for translates to the unknown key, 0 or -1, which must not fall back to naming the scancode.
         return key >= 0 ? nameOfScancode(key) : null;
     }
 

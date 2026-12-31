@@ -61,6 +61,7 @@ class OldClient264RuntimeTest {
                     import net.minecraft.world.inventory.Slot;
                     public class SlotWidget {
                         private final Slot slot;
+                        private final Object itemSlotMouseAction = new Object();
                         public boolean stoppedHovering;
                         public SlotWidget(Slot slot) { this.slot = slot; }
                         public Slot slot() { return slot; }
@@ -153,6 +154,23 @@ class OldClient264RuntimeTest {
             screen.call(SLOTS, "onStopHovering", shown);
             assertEquals(Boolean.TRUE, widget.getClass().getField("stoppedHovering").get(widget),
                     "the slot's widget tells its item action the mouse left");
+        }
+    }
+
+    @Test
+    void oldSlotMouseActionsAreTheHoveredWidgetsAction(@TempDir Path dir) throws Exception {
+        try (URLClassLoader loader = load(dir, Map.of())) {
+            Screen screen = new Screen(loader);
+            Object first = screen.widget(screen.slot(0));
+            Object second = screen.widget(screen.slot(1));
+            screen.open(List.of(screen.group(List.of(first, second))));
+
+            assertEquals(List.of(), screen.call(SLOTS, "itemSlotMouseActions"), "nothing hovered, no action to ask");
+            screen.setField("hovered", second);
+            Field action = second.getClass().getDeclaredField("itemSlotMouseAction");
+            action.setAccessible(true);
+            assertEquals(List.of(action.get(second)), screen.call(SLOTS, "itemSlotMouseActions"),
+                    "26.4 gives each slot widget its own action, and the hovered slot's is the one that acts on it");
         }
     }
 

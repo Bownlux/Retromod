@@ -260,7 +260,70 @@ public final class LegacyOldClient264Adapter {
                 changes++;
             }
         }
-        return changes + addOutsideBridge(node);
+        return changes + addOutsideBridge(node) + adaptOutsideShadow(node);
+    }
+
+    // A mixin on a container screen that shadows the old test gets the same rule: the shadow becomes the screen's own new
+    // test, and each of the mixin's calls to it drops the position it passed. Mixin finds a shadow only in the target itself.
+    private static int adaptOutsideShadow(ClassNode node) {
+        if (!StaticFieldIdStamper.isMixin(node)) return 0;
+        MethodNode shadow = declared(node, OUTSIDE, OLD_OUTSIDE);
+        String target = soleMixinTarget(node);
+        if (shadow == null || !isShadow(shadow) || declared(node, OUTSIDE, NEW_OUTSIDE) != null
+                || target == null || !target.startsWith(CONTAINER_SCREENS)) {
+            return 0;
+        }
+        ClassNode host = com.retromod.core.ClassResourceInspector.read(target);
+        if (host == null || declared(host, OUTSIDE, NEW_OUTSIDE) == null || declared(host, OUTSIDE, OLD_OUTSIDE) != null) return 0;
+        shadow.desc = NEW_OUTSIDE;
+        shadow.signature = null;
+        shadow.parameters = null;
+        shadow.visibleParameterAnnotations = null;
+        shadow.invisibleParameterAnnotations = null;
+        int changes = 1;
+        for (MethodNode method : node.methods) {
+            for (AbstractInsnNode insn : method.instructions.toArray()) {
+                if (insn instanceof MethodInsnNode call && call.owner.equals(node.name) && call.name.equals(OUTSIDE)
+                        && call.desc.equals(OLD_OUTSIDE)) {
+                    method.instructions.insertBefore(call, new InsnNode(Opcodes.POP));
+                    method.instructions.insertBefore(call, new InsnNode(Opcodes.POP));
+                    call.desc = NEW_OUTSIDE;
+                    changes++;
+                }
+            }
+        }
+        return changes;
+    }
+
+    private static boolean isShadow(MethodNode method) {
+        for (List<org.objectweb.asm.tree.AnnotationNode> annotations : java.util.Arrays.asList(method.visibleAnnotations,
+                method.invisibleAnnotations)) {
+            if (annotations == null) continue;
+            for (org.objectweb.asm.tree.AnnotationNode annotation : annotations) {
+                if (annotation.desc.equals("Lorg/spongepowered/asm/mixin/Shadow;")) return true;
+            }
+        }
+        return false;
+    }
+
+    /** The one class the mixin's {@code @Mixin} names, or null. */
+    private static String soleMixinTarget(ClassNode node) {
+        List<String> targets = new ArrayList<>();
+        for (List<org.objectweb.asm.tree.AnnotationNode> annotations : java.util.Arrays.asList(node.visibleAnnotations,
+                node.invisibleAnnotations)) {
+            if (annotations == null) continue;
+            for (org.objectweb.asm.tree.AnnotationNode annotation : annotations) {
+                if (!annotation.desc.equals("Lorg/spongepowered/asm/mixin/Mixin;") || annotation.values == null) continue;
+                for (int i = 0; i + 1 < annotation.values.size(); i += 2) {
+                    if (!(annotation.values.get(i + 1) instanceof List<?> values)) continue;
+                    for (Object value : values) {
+                        if (value instanceof org.objectweb.asm.Type type) targets.add(type.getInternalName());
+                        if (value instanceof String name) targets.add(name.replace('.', '/'));
+                    }
+                }
+            }
+        }
+        return targets.size() == 1 ? targets.get(0) : null;
     }
 
     private static int addOutsideBridge(ClassNode node) {

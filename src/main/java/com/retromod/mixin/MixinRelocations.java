@@ -69,9 +69,10 @@ public final class MixinRelocations {
      * A method a host moved. {@code newOwner} holds it now; a caller move names the call site instead, as
      * {@code newOwner.newName newDesc}, the callee's new descriptor, and where each old argument comes from:
      * {@code i} for the callee's argument {@code i}, {@code CALLER_ARGUMENT + k} for the caller's argument {@code k}.
+     * {@code wholeBody} marks a superclass move whose new body makes the old body's calls, so a redirect of one may follow it.
      */
     public record Move(Kind kind, String oldOwner, String name, String desc, String newOwner, String newName, String newDesc,
-            String calleeDesc, List<Integer> oldArguments) {}
+            String calleeDesc, List<Integer> oldArguments, boolean wholeBody) {}
 
     /** Added to a caller's argument index in {@link Move#oldArguments()}. */
     public static final int CALLER_ARGUMENT = 100;
@@ -90,22 +91,28 @@ public final class MixinRelocations {
 
     /** Registers a method {@code oldOwner} declared that the host left only to its superclass {@code newOwner}. */
     public static void registerSuperclassMove(RetromodTransformer t, String oldOwner, String name, String desc, String newOwner) {
-        register(t, new Move(Kind.SUPERCLASS, oldOwner, name, desc, newOwner, name, desc, null, List.of()));
+        registerSuperclassMove(t, oldOwner, name, desc, newOwner, false);
+    }
+
+    /** As above; {@code wholeBody} when the superclass's method makes every call the old method made. */
+    public static void registerSuperclassMove(RetromodTransformer t, String oldOwner, String name, String desc, String newOwner,
+            boolean wholeBody) {
+        register(t, new Move(Kind.SUPERCLASS, oldOwner, name, desc, newOwner, name, desc, null, List.of(), wholeBody));
     }
 
     /** Registers a static method the host moved, unchanged, from {@code oldOwner} to {@code newOwner}. */
     public static void registerStaticMove(RetromodTransformer t, String oldOwner, String name, String desc, String newOwner) {
-        register(t, new Move(Kind.STATIC, oldOwner, name, desc, newOwner, name, desc, null, List.of()));
+        register(t, new Move(Kind.STATIC, oldOwner, name, desc, newOwner, name, desc, null, List.of(), false));
     }
 
     /** Registers a static method whose old arguments only its caller still holds, and the one call site that does. */
     public static void registerCallerMove(RetromodTransformer t, String calleeOwner, String name, String oldDesc, String newCalleeDesc,
             String caller, String callerName, String callerDesc, Integer... oldArguments) {
         register(t, new Move(Kind.CALLER, calleeOwner, name, oldDesc, caller, callerName, callerDesc, newCalleeDesc,
-                List.of(oldArguments)));
+                List.of(oldArguments), false));
     }
 
-    /** Registers each superclass move in a table resource of {@code old owner, name descriptor, new owner} rows. */
+    /** Registers each superclass move in a table resource of {@code old owner, name descriptor, new owner[, whole]} rows. */
     public static void registerSuperclassMoves(RetromodTransformer t, String resource) {
         try (InputStream in = MixinRelocations.class.getResourceAsStream(resource)) {
             if (in == null) {
@@ -116,9 +123,11 @@ public final class MixinRelocations {
             for (String line; (line = reader.readLine()) != null; ) {
                 if (line.isBlank() || line.startsWith("#")) continue;
                 String[] cells = line.split("\t");
-                int paren = cells.length == 3 ? cells[1].indexOf('(') : -1;
+                int paren = cells.length == 3 || cells.length == 4 ? cells[1].indexOf('(') : -1;
                 if (paren <= 0) continue;
-                registerSuperclassMove(t, cells[0], cells[1].substring(0, paren), cells[1].substring(paren), cells[2]);
+                // A row is a whole body only when its fourth column says so.
+                boolean wholeBody = cells.length == 4 && cells[3].equals("whole");
+                registerSuperclassMove(t, cells[0], cells[1].substring(0, paren), cells[1].substring(paren), cells[2], wholeBody);
             }
         } catch (IOException e) {
             LOGGER.warn("Retromod could not read its table {}: {}", resource, e.toString());
@@ -352,6 +361,22 @@ public final class MixinRelocations {
             }
         };
         MixinLinkCheck links = new MixinLinkCheck(host, classRedirects, classBytes);
+        // A listed mixin can extend another, directly or through classes of the jar, and override the handlers of each.
+        Set<String> extended = new LinkedHashSet<>();
+        for (String mixin : listings.keySet()) {
+            byte[] bytes = classBytes.apply(mixin);
+            try {
+                for (int hop = 0; bytes != null && hop < 32; hop++) {
+                    String superName = new ClassReader(bytes).getSuperName();
+                    if (superName == null || !extended.add(superName)) break;
+                    bytes = classBytes.apply(superName);
+                }
+            } catch (RuntimeException unreadable) {
+                // An unreadable class may extend any of them, so none counts as unextended.
+                extended = null;
+                break;
+            }
+        }
         Map<String, byte[]> writes = new LinkedHashMap<>();
         Set<String> taken = new LinkedHashSet<>(files.names());
         Set<String> changedConfigs = new LinkedHashSet<>();
@@ -368,7 +393,8 @@ public final class MixinRelocations {
                 LOGGER.debug(RetromodLog.DETAIL, "Left the Mixin {} as it was: {}", mixin.replace('/', '.'), plugin);
                 continue;
             }
-            MixinRelocatedHandlers.Relocated relocated = MixinRelocatedHandlers.relocate(bytes, lookup, host, links, newName, mapped);
+            MixinRelocatedHandlers.Relocated relocated =
+                    MixinRelocatedHandlers.relocate(bytes, lookup, host, links, newName, mapped, extended);
             if (relocated == null) continue;
             taken.add(newName + ".class");
             writes.put(mixin + ".class", relocated.oldClass());

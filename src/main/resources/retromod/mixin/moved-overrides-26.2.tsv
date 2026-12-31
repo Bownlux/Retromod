@@ -1,0 +1,29 @@
+# Methods Minecraft 26.1's Slime declared that 26.2 left only to AbstractCubeMob, as "old owner, name descriptor, superclass".
+# The old owner is Slime's 26.2 name, which an old mixin's target takes first. Checked with javap against the 26.1.2, 26.2, 26.3, 26.4 and 26.4.1 client jars.
+# A fourth column "whole" marks a row whose AbstractCubeMob body makes every call 26.1.2's Slime body made, on each of those hosts, so an old
+# redirect of one of its calls may follow the method. tick also checks its particle type for null first, which a slime's never is,
+# and its super call names AgeableMob, which leaves tick to Mob.
+net/minecraft/world/entity/monster/cubemob/Slime	addAdditionalSaveData(Lnet/minecraft/world/level/storage/ValueOutput;)V	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob
+net/minecraft/world/entity/monster/cubemob/Slime	dealDamage(Lnet/minecraft/world/entity/LivingEntity;)V	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob
+net/minecraft/world/entity/monster/cubemob/Slime	decreaseSquish()V	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob	whole
+net/minecraft/world/entity/monster/cubemob/Slime	defineSynchedData(Lnet/minecraft/network/syncher/SynchedEntityData$Builder;)V	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob
+net/minecraft/world/entity/monster/cubemob/Slime	doPlayJumpSound()Z	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob	whole
+net/minecraft/world/entity/monster/cubemob/Slime	getAttackDamage()F	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob	whole
+net/minecraft/world/entity/monster/cubemob/Slime	getDefaultDimensions(Lnet/minecraft/world/entity/Pose;)Lnet/minecraft/world/entity/EntityDimensions;	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob
+net/minecraft/world/entity/monster/cubemob/Slime	getJumpDelay()I	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob	whole
+net/minecraft/world/entity/monster/cubemob/Slime	getMaxHeadXRot()I	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob	whole
+net/minecraft/world/entity/monster/cubemob/Slime	getPassengerAttachmentPoint(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/entity/EntityDimensions;F)Lnet/minecraft/world/phys/Vec3;	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob	whole
+net/minecraft/world/entity/monster/cubemob/Slime	getSize()I	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob	whole
+net/minecraft/world/entity/monster/cubemob/Slime	getSoundSource()Lnet/minecraft/sounds/SoundSource;	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob	whole
+net/minecraft/world/entity/monster/cubemob/Slime	getSoundVolume()F	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob	whole
+net/minecraft/world/entity/monster/cubemob/Slime	getType()Lnet/minecraft/world/entity/EntityType;	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob
+net/minecraft/world/entity/monster/cubemob/Slime	isTiny()Z	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob	whole
+net/minecraft/world/entity/monster/cubemob/Slime	jumpFromGround()V	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob	whole
+net/minecraft/world/entity/monster/cubemob/Slime	onSyncedDataUpdated(Lnet/minecraft/network/syncher/EntityDataAccessor;)V	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob
+net/minecraft/world/entity/monster/cubemob/Slime	playerTouch(Lnet/minecraft/world/entity/player/Player;)V	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob
+net/minecraft/world/entity/monster/cubemob/Slime	push(Lnet/minecraft/world/entity/Entity;)V	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob
+net/minecraft/world/entity/monster/cubemob/Slime	readAdditionalSaveData(Lnet/minecraft/world/level/storage/ValueInput;)V	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob
+net/minecraft/world/entity/monster/cubemob/Slime	refreshDimensions()V	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob
+net/minecraft/world/entity/monster/cubemob/Slime	registerGoals()V	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob
+net/minecraft/world/entity/monster/cubemob/Slime	remove(Lnet/minecraft/world/entity/Entity$RemovalReason;)V	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob
+net/minecraft/world/entity/monster/cubemob/Slime	tick()V	net/minecraft/world/entity/monster/cubemob/AbstractCubeMob	whole

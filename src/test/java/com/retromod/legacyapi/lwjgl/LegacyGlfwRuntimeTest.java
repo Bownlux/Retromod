@@ -77,7 +77,8 @@ class LegacyGlfwRuntimeTest {
         assertEquals("/", keyNameOfConstant(SDL_KEYPAD_DIVIDE, 0), "GLFW_KEY_KP_DIVIDE, translated to SDL's keypad divide");
         assertEquals("-", keyNameOfConstant(SDL_KEYPAD_MINUS, 0), "GLFW_KEY_KP_SUBTRACT, translated to SDL's keypad minus");
         assertEquals(".", keyNameOfConstant(SDL_KEYPAD_DECIMAL, 'a'), "GLFW_KEY_KP_DECIMAL, which 26.3 numbers as SDL's KP_DECIMAL");
-        assertNull(keyNameOfConstant(-1, 'a'), "GLFW_KEY_F25 translates to -1 and must not take the name of the scancode's key");
+        assertNull(keyNameOfConstant(0, 'a'), "GLFW_KEY_F25 translates to the unknown key 0 and must not take the name of the scancode's key");
+        assertNull(keyNameOfConstant(-1, 'a'), "nor to -1 when the host's unknown key could not be read");
         assertEquals("a", keyName(-1, 'a'), "the plain call still names GLFW_KEY_UNKNOWN by its scancode");
     }
 

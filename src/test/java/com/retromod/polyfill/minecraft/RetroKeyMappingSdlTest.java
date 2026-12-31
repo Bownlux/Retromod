@@ -31,7 +31,8 @@ class RetroKeyMappingSdlTest {
             "KEY_ESCAPE", 41,
             "KEY_LGUI", 227,
             "MOUSE_BUTTON_LEFT", 1,
-            "MOUSE_BUTTON_RIGHT", 3);
+            "MOUSE_BUTTON_RIGHT", 3,
+            "UNKNOWN", 0);
 
     @Test
     @DisplayName("a GLFW key code becomes the host's code for the same key")
@@ -57,8 +58,8 @@ class RetroKeyMappingSdlTest {
     @Test
     @DisplayName("a key 26.3 dropped is left unbound instead of landing on another key")
     void droppedKeysAreUnbound() {
-        assertEquals(-1, RetroKeyMapping.translate(314, false, SDL_HOST), "KEY_F25 is gone");
-        assertEquals(-1, RetroKeyMapping.translate(9999, false, SDL_HOST), "not a GLFW constant");
+        assertEquals(0, RetroKeyMapping.translate(314, false, SDL_HOST), "KEY_F25 is gone");
+        assertEquals(0, RetroKeyMapping.translate(9999, false, SDL_HOST), "not a GLFW constant");
     }
 
     @Test
@@ -76,15 +77,36 @@ class RetroKeyMappingSdlTest {
         assertEquals(100, RetroKeyMapping.translate(161, false, SDL_HOST), "GLFW_KEY_WORLD_1 is key.keyboard.world.1");
         assertEquals(50, RetroKeyMapping.translate(162, false, SDL_HOST), "GLFW_KEY_WORLD_2 is key.keyboard.world.2");
         assertEquals(118, RetroKeyMapping.translate(348, false, SDL_HOST), "GLFW_KEY_MENU is key.keyboard.menu");
-        assertEquals(-1, RetroKeyMapping.translate(314, false, SDL_HOST), "GLFW_KEY_F25 has no key on 26.3");
+        assertEquals(0, RetroKeyMapping.translate(314, false, SDL_HOST), "GLFW_KEY_F25 has no key on 26.3");
         assertEquals(161, RetroKeyMapping.translate(161, false, null), "a GLFW host keeps GLFW's number");
     }
 
     @Test
-    @DisplayName("a GLFW host and the unbound code are left alone")
+    @DisplayName("a GLFW host is left alone, its unknown key included")
     void glfwHostIsUntouched() {
         assertEquals(82, RetroKeyMapping.translate(82, false, null));
-        assertEquals(-1, RetroKeyMapping.translate(-1, false, SDL_HOST));
+        assertEquals(-1, RetroKeyMapping.translate(-1, false, null), "GLFW_KEY_UNKNOWN is a GLFW host's unbound key");
+    }
+
+    @Test
+    @DisplayName("GLFW_KEY_UNKNOWN becomes the SDL host's unknown key, the only one a key mapping reads as unbound")
+    void unknownKeyBecomesTheHostsUnknownKey() {
+        assertEquals(0, RetroKeyMapping.translate(-1, false, SDL_HOST), "26.3 and newer build InputConstants.UNKNOWN from 0");
+        assertEquals(-1, RetroKeyMapping.translate(-1, true, SDL_HOST), "a mouse code keeps its value");
+        Map<String, Integer> withoutUnknown = new HashMap<>(SDL_HOST);
+        withoutUnknown.remove("UNKNOWN");
+        assertEquals(-1, RetroKeyMapping.translate(-1, false, withoutUnknown), "an unreadable unknown key keeps GLFW's -1");
+        assertEquals(21, RetroKeyMapping.translate(82, false, withoutUnknown), "and every other key still translates");
+    }
+
+    @Test
+    @DisplayName("an old keybind on GLFW_KEY_UNKNOWN reads the SDL host's InputConstants.UNKNOWN")
+    void keybindOnTheUnknownKeyReadsTheHost() throws Exception {
+        Method hostKeyCode = new SdlInputHost().loadClass(RetroKeyMapping.class.getName())
+                .getMethod("hostKeyCode", int.class);
+        assertEquals(0, hostKeyCode.invoke(null, -1), "GLFW_KEY_UNKNOWN");
+        assertEquals(0, hostKeyCode.invoke(null, 314), "GLFW_KEY_F25, which the host has no key for");
+        assertEquals(21, hostKeyCode.invoke(null, 82), "GLFW_KEY_R");
     }
 
     @Test
@@ -350,6 +372,83 @@ class RetroKeyMappingSdlTest {
         private static byte[] emptyClass(String name) {
             ClassWriter cw = new ClassWriter(0);
             cw.visit(V17, ACC_PUBLIC | ACC_ABSTRACT, name, null, "java/lang/Object", null);
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+    }
+
+    /** A loader with its own {@code RetroKeyMapping} and an SDL-numbered {@code InputConstants} with 26.4.1's KEY_A, KEY_R and UNKNOWN. */
+    private static final class SdlInputHost extends ClassLoader {
+        private static final String CONSTANTS = "com/mojang/blaze3d/platform/InputConstants";
+        private static final String KEY = CONSTANTS + "$Key";
+        private final Map<String, byte[]> classes = new HashMap<>();
+        private final Map<String, Class<?>> defined = new HashMap<>();
+
+        SdlInputHost() throws Exception {
+            super(RetroKeyMappingSdlTest.class.getClassLoader());
+            String keys = RetroKeyMapping.class.getName();
+            try (InputStream in = getParent().getResourceAsStream(keys.replace('.', '/') + ".class")) {
+                classes.put(keys, in.readAllBytes());
+            }
+            classes.put(CONSTANTS.replace('/', '.'), constants());
+            classes.put(KEY.replace('/', '.'), key());
+        }
+
+        @Override
+        protected synchronized Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            byte[] bytes = classes.get(name);
+            if (bytes == null) return super.loadClass(name, resolve);
+            Class<?> type = defined.get(name);
+            if (type == null) {
+                type = defineClass(name, bytes, 0, bytes.length);
+                defined.put(name, type);
+            }
+            return type;
+        }
+
+        /** {@code InputConstants} with SDL's {@code KEY_A = 4} and {@code KEY_R = 21}, and {@code UNKNOWN} built from 0. */
+        private static byte[] constants() {
+            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(V17, ACC_PUBLIC, CONSTANTS, null, "java/lang/Object", null);
+            cw.visitField(ACC_PUBLIC | ACC_STATIC | ACC_FINAL, "KEY_A", "I", null, 4).visitEnd();
+            cw.visitField(ACC_PUBLIC | ACC_STATIC | ACC_FINAL, "KEY_R", "I", null, 21).visitEnd();
+            cw.visitField(ACC_PUBLIC | ACC_STATIC | ACC_FINAL, "UNKNOWN", "L" + KEY + ";", null, null).visitEnd();
+            MethodVisitor clinit = cw.visitMethod(ACC_STATIC, "<clinit>", "()V", null, null);
+            clinit.visitCode();
+            clinit.visitTypeInsn(NEW, KEY);
+            clinit.visitInsn(DUP);
+            clinit.visitInsn(ICONST_0);
+            clinit.visitMethodInsn(INVOKESPECIAL, KEY, "<init>", "(I)V", false);
+            clinit.visitFieldInsn(PUTSTATIC, CONSTANTS, "UNKNOWN", "L" + KEY + ";");
+            clinit.visitInsn(RETURN);
+            clinit.visitMaxs(0, 0);
+            clinit.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        /** {@code InputConstants.Key} holding a value that {@code getValue()} returns. */
+        private static byte[] key() {
+            ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(V17, ACC_PUBLIC | ACC_FINAL, KEY, null, "java/lang/Object", null);
+            cw.visitField(ACC_PRIVATE | ACC_FINAL, "value", "I", null, null).visitEnd();
+            MethodVisitor init = cw.visitMethod(ACC_PUBLIC, "<init>", "(I)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(ALOAD, 0);
+            init.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(ALOAD, 0);
+            init.visitVarInsn(ILOAD, 1);
+            init.visitFieldInsn(PUTFIELD, KEY, "value", "I");
+            init.visitInsn(RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+            MethodVisitor value = cw.visitMethod(ACC_PUBLIC, "getValue", "()I", null, null);
+            value.visitCode();
+            value.visitVarInsn(ALOAD, 0);
+            value.visitFieldInsn(GETFIELD, KEY, "value", "I");
+            value.visitInsn(IRETURN);
+            value.visitMaxs(0, 0);
+            value.visitEnd();
             cw.visitEnd();
             return cw.toByteArray();
         }

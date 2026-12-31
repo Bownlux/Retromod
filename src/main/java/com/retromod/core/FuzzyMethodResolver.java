@@ -400,6 +400,13 @@ public class FuzzyMethodResolver {
         return access == null ? -1 : access;
     }
 
+    /** The access flags of a field the index holds, or -1 when it holds no field of that name on {@code owner}. */
+    public int fieldAccess(String owner, String name) {
+        if (!indexed || owner == null) return -1;
+        Integer access = fieldAccess.get(owner + "." + name);
+        return access == null ? -1 : access;
+    }
+
     /** The indexed superclass and interfaces of a class, or an empty list when it is not indexed. */
     public List<String> directSupertypes(String internalName) {
         if (!indexed || internalName == null) return List.of();
