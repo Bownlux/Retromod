@@ -2032,8 +2032,7 @@ public final class MixinHostDriftRepair {
 
         Type[] liveArgs = Type.getArgumentTypes(live.descriptor());
         Type liveReturn = Type.getReturnType(live.descriptor());
-        Type liveCallback = Type.getObjectType(liveReturn.getSort() == Type.VOID
-                ? CALLBACK_INFO : CALLBACK_INFO_RETURNABLE);
+        Type liveCallback = callbackFor(liveReturn);
         Type[] captures = Arrays.copyOf(handlerArgs, callback);
 
         int base = handlerStatic ? 0 : 1;
@@ -2585,7 +2584,13 @@ public final class MixinHostDriftRepair {
         return slots;
     }
 
-    private static boolean readsSlot(MethodNode method, int slot) {
+    /** The callback type Mixin requires of an {@code @Inject} handler on a target that returns {@code returnType}. */
+    static Type callbackFor(Type returnType) {
+        return Type.getObjectType(returnType.getSort() == Type.VOID ? CALLBACK_INFO : CALLBACK_INFO_RETURNABLE);
+    }
+
+    /** Whether any instruction loads, stores or increments {@code slot}. */
+    static boolean readsSlot(MethodNode method, int slot) {
         for (AbstractInsnNode insn : method.instructions) {
             if (insn instanceof VarInsnNode var && var.var == slot) return true;
             if (insn instanceof IincInsnNode inc && inc.var == slot) return true;

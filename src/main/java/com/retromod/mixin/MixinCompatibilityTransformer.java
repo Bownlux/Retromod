@@ -387,6 +387,9 @@ public final class MixinCompatibilityTransformer {
         bridged = MixinMovedCallPoints.apply(bridged, host, links);
         // 26.4 draws the transparency stages' clouds once in a cloud pass; a condition on 26.3's per-stage draw moves there.
         bridged = MixinCloudPassRetarget.apply(bridged, host, links);
+        // 26.4 swapped two locals of SoundEngine.play and NeoForge 26.4.1 moved its body; a capture follows both,
+        // and an unread callback is matched to what the method returns.
+        bridged = MixinCapturedLocalOrder.apply(bridged, host);
         // The jar's own classes let a repair check what the mixin's code would load with it.
         bridged = new MixinHostDriftRepair(transformer.getFuzzyResolver(),
                 transformer.getMethodRedirects(), transformer.getClassRedirectsForCurrentMod(),
