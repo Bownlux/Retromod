@@ -215,6 +215,12 @@ public final class SyntheticEmbedder {
      */
     public static int embed(Path modDir, String uniqueKey, RetromodTransformer transformer,
             SyntheticLibraries libraries) {
+        return embed(modDir, Map.of(), uniqueKey, transformer, libraries);
+    }
+
+    /** Like the above, also for the classes among {@code heldEntries}; their rewritten bytes go back into the map. */
+    public static int embed(Path modDir, Map<String, byte[]> heldEntries, String uniqueKey,
+            RetromodTransformer transformer, SyntheticLibraries libraries) {
         Map<String, byte[]> synthetics = transformer.getSyntheticClassesForHost();
         try {
             final List<Path> classFiles;
@@ -240,6 +246,13 @@ public final class SyntheticEmbedder {
                     referenced.addAll(referencedClasses(bytes));
                 } catch (IOException ignored) {
                 }
+            }
+            for (Map.Entry<String, byte[]> held : heldEntries.entrySet()) {
+                String className = com.retromod.util.CaseSafeExtraction.className(held.getKey());
+                if (className == null) continue;
+                ownClassNames.add(className);
+                if (linking) ownClasses.put(className, held.getValue());
+                referenced.addAll(referencedClasses(held.getValue()));
             }
             // Retromod's compiled helpers the mod calls travel with it too, so it runs without Retromod.
             synthetics = CompiledHelpers.withHelpers(synthetics, referenced);
@@ -267,6 +280,15 @@ public final class SyntheticEmbedder {
                 String className = relative.substring(0, relative.length() - ".class".length());
                 byte[] out = remap(source, forgeBranch.contains(className) ? branchRemapper : remapper);
                 if (!Arrays.equals(in, out)) rewrittenClasses.put(cf, out);
+            }
+            Map<String, byte[]> rewrittenHeld = new HashMap<>();
+            for (Map.Entry<String, byte[]> held : heldEntries.entrySet()) {
+                String className = com.retromod.util.CaseSafeExtraction.className(held.getKey());
+                if (className == null) continue;
+                byte[] in = held.getValue();
+                byte[] source = adapters == null ? in : adapters.rewrite(in, ownClasses);
+                byte[] out = remap(source, forgeBranch.contains(className) ? branchRemapper : remapper);
+                if (!Arrays.equals(in, out)) rewrittenHeld.put(held.getKey(), out);
             }
             // The adapters are known once every class is rewritten, since only the ones in use are added.
             Map<Path, byte[]> embeddedOutputs = new HashMap<>();
@@ -300,6 +322,7 @@ public final class SyntheticEmbedder {
             for (Map.Entry<Path, byte[]> output : rewrittenClasses.entrySet()) {
                 Files.write(output.getKey(), output.getValue());
             }
+            rewrittenHeld.forEach(heldEntries::put);
             if (!relocation.borrowed().isEmpty() || adapters != null) {
                 Path links = ZipSecurity.safeResolve(modDir, SyntheticLibraries.LINKS_ENTRY);
                 Files.createDirectories(links.getParent());
@@ -317,8 +340,21 @@ public final class SyntheticEmbedder {
     /** Whether extracted classes still point at any unrelocated registered synthetic. */
     static boolean hasRegisteredSyntheticReferences(
             Path modDir, RetromodTransformer transformer) throws IOException {
+        return hasRegisteredSyntheticReferences(modDir, Map.of(), transformer);
+    }
+
+    /** The same check, also over the classes among {@code heldEntries}, kept in memory beside {@code modDir}. */
+    static boolean hasRegisteredSyntheticReferences(Path modDir, Map<String, byte[]> heldEntries,
+            RetromodTransformer transformer) throws IOException {
         Set<String> registered = transformer.getSyntheticClasses().keySet();
         if (registered.isEmpty()) return false;
+        for (Map.Entry<String, byte[]> held : heldEntries.entrySet()) {
+            if (com.retromod.util.CaseSafeExtraction.className(held.getKey()) == null) continue;
+            Set<String> references = referencedClasses(held.getValue());
+            for (String internalName : registered) {
+                if (references.contains(internalName)) return true;
+            }
+        }
         try (var files = Files.walk(modDir)) {
             for (Path classFile : files.filter(path -> path.toString().endsWith(".class"))
                     .filter(path -> !path.toString().contains("META-INF"))

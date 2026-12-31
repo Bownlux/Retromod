@@ -190,7 +190,7 @@ public class ForgeModTransformer {
             // A jar over 1 GB passes the archive check first; one over 25 GB waits for approval.
             admitted = ArchiveAdmission.admit(sourceJar);
             streamedResources = com.retromod.resources.StreamedJarResources.open(sourceJar);
-            extractJar(sourceJar, tempDir);
+            Map<String, byte[]> heldEntries = extractJar(sourceJar, tempDir);
             // Read from the original classes: on 1.21+ hosts the class pass turns Forge's @Mod
             // into NeoForge's, and a leftover neoforge.mods.toml would then look current.
             boolean staleNeoForgeToml = ForgeTomlChoice.hasStaleNeoForgeToml(tempDir);
@@ -201,7 +201,7 @@ public class ForgeModTransformer {
             java.util.List<com.retromod.shim.forge.LegacyRarityBridge.Extension> rarities =
                     com.retromod.shim.forge.LegacyRarityBridge.hostNeedsDeclarations()
                             ? com.retromod.shim.forge.LegacyRarityBridge.scan(tempDir) : java.util.List.of();
-            int classesTransformed = transformClasses(tempDir, refmapRepairs);
+            int classesTransformed = transformClasses(tempDir, refmapRepairs, heldEntries);
             LOGGER.debug(RetromodLog.DETAIL, "Transformed {} class files", classesTransformed);
 
             int refmapsTransformed = transformRefmaps(tempDir);
@@ -240,11 +240,11 @@ public class ForgeModTransformer {
             // Embed registered synthetic classes this mod references under a
             // unique-per-mod Retromod package (split-package-safe) and redirect
             // the mod's references there.
-            int synthetics = SyntheticEmbedder.embed(tempDir, sourceJar.getFileName().toString(),
+            int synthetics = SyntheticEmbedder.embed(tempDir, heldEntries, sourceJar.getFileName().toString(),
                     bytecodeTransformer, syntheticLibraries);
             // A failed embed leaves classes naming stand-ins no jar holds, so refuse the jar as
             // Fabric does instead of publishing one that stops with NoClassDefFoundError.
-            if (SyntheticEmbedder.hasRegisteredSyntheticReferences(tempDir, bytecodeTransformer)) {
+            if (SyntheticEmbedder.hasRegisteredSyntheticReferences(tempDir, heldEntries, bytecodeTransformer)) {
                 throw new IOException("Could not place every generated compatibility class inside "
                         + originalName + ". The 'Synthetic embedding skipped' warning in the log "
                         + "names the cause; please report it with the log.");
@@ -281,7 +281,7 @@ public class ForgeModTransformer {
             // native one (#14/#46). The Fabric path already stamps Retromod-Transformed.
             stampTransformedManifest(tempDir, originalName);
 
-            repackageJar(tempDir, outputJar, streamedResources);
+            repackageJar(tempDir, heldEntries, outputJar, streamedResources);
             LOGGER.debug(RetromodLog.DETAIL, "Created transformed mod: {}", outputJar.getFileName());
 
             // Record the cache sidecar for this exact source + version + loader so a later
@@ -413,9 +413,10 @@ public class ForgeModTransformer {
      * Extract JAR with zip-bomb protection based on bytes read, not the declared
      * entry size. See {@link FabricModTransformer#extractJar}.
      */
-    private void extractJar(Path jarPath, Path outputDir) throws IOException {
+    Map<String, byte[]> extractJar(Path jarPath, Path outputDir) throws IOException {
         long maxTotal = com.retromod.util.ArchiveLimits.maxTotalBytes();
         Set<String> entryNames = new HashSet<>();
+        var caseSafe = new com.retromod.util.CaseSafeExtraction(String.valueOf(jarPath.getFileName()));
         var classBytes = new com.retromod.util.ArchiveLimits.ClassBytes(String.valueOf(jarPath.getFileName()));
         try (JarFile jar = new JarFile(jarPath.toFile())) {
             var entries = jar.entries();
@@ -437,7 +438,8 @@ public class ForgeModTransformer {
                 Path outputPath = ZipSecurity.safeResolve(outputDir, name);
 
                 if (entry.isDirectory()) {
-                    Files.createDirectories(outputPath);
+                    // A folder that differs only in case from an earlier one gets its entry back from the files under it.
+                    if (caseSafe.claim(canonicalName)) Files.createDirectories(outputPath);
                 } else if (streamedResources != null && name.equals(canonicalName)
                         && com.retromod.resources.StreamedJarResources.leftInSourceJar(canonicalName, entry.getSize())) {
                     // Left in the source jar and copied at repackaging; its declared size counts now.
@@ -447,12 +449,16 @@ public class ForgeModTransformer {
                         throw FabricModTransformer.totalExceeded(jarPath, maxTotal, totalSize);
                     }
                 } else {
-                    Files.createDirectories(outputPath.getParent());
+                    // On macOS and Windows a path that differs only in case from an earlier one is the
+                    // same file, so such an entry stays in memory instead (M.class beside m.class).
+                    boolean onDisk = caseSafe.claim(canonicalName);
+                    if (onDisk) Files.createDirectories(outputPath.getParent());
                     long writtenBytes;
                     // No file in the folder passes 128 MiB, or 32 MiB for a class, since steps read them whole.
+                    long readLimit = com.retromod.util.ArchiveLimits.entryLimit(name, maxTotal - totalSize);
                     try (InputStream is = jar.getInputStream(entry)) {
-                        writtenBytes = copyBounded(is, outputPath,
-                                com.retromod.util.ArchiveLimits.entryLimit(name, maxTotal - totalSize), name);
+                        writtenBytes = onDisk ? copyBounded(is, outputPath, readLimit, name)
+                                : caseSafe.hold(canonicalName, is, readLimit);
                     }
                     totalSize += writtenBytes;
                     if (totalSize > maxTotal) {
@@ -462,14 +468,16 @@ public class ForgeModTransformer {
                 }
             }
         }
+        return caseSafe.held();
     }
 
-    /** Extract one nested archive while charging the complete sibling and recursion tree. */
-    private void extractNestedJar(Path jarPath, Path outputDir,
+    /** Extract one nested archive, charging the whole sibling and recursion tree; returns the entries kept in memory. */
+    Map<String, byte[]> extractNestedJar(Path jarPath, Path outputDir,
             RetromodTransformer.NestedArchiveBudget budget, String archiveKey)
             throws IOException {
         validateArchiveInput(jarPath);
         Set<String> entryNames = new HashSet<>();
+        var caseSafe = new com.retromod.util.CaseSafeExtraction(archiveKey);
         var classBytes = new com.retromod.util.ArchiveLimits.ClassBytes(archiveKey);
         try (JarFile jar = new JarFile(jarPath.toFile())) {
             var entries = jar.entries();
@@ -488,15 +496,17 @@ public class ForgeModTransformer {
 
                 if (entry.isDirectory()) {
                     budget.reserve(0, qualifiedName);
-                    Files.createDirectories(outputPath);
+                    if (caseSafe.claim(canonicalName)) Files.createDirectories(outputPath);
                 } else {
-                    Files.createDirectories(outputPath.getParent());
+                    // As in the outer jar, a path that differs only in case from an earlier one stays in memory.
+                    boolean onDisk = caseSafe.claim(canonicalName);
+                    if (onDisk) Files.createDirectories(outputPath.getParent());
                     long allowance = budget.beginRead(
                             com.retromod.util.ArchiveLimits.entryLimit(name, MAX_ENTRY_SIZE), qualifiedName);
                     long writtenBytes;
                     try (InputStream input = jar.getInputStream(entry)) {
-                        writtenBytes = copyBounded(
-                                input, outputPath, allowance, qualifiedName);
+                        writtenBytes = onDisk ? copyBounded(input, outputPath, allowance, qualifiedName)
+                                : caseSafe.hold(canonicalName, input, allowance);
                     }
                     budget.completeRead(allowance, writtenBytes);
                     totalSize += writtenBytes;
@@ -509,6 +519,7 @@ public class ForgeModTransformer {
                 }
             }
         }
+        return caseSafe.held();
     }
 
     /** @see FabricModTransformer#copyBounded */
@@ -519,11 +530,11 @@ public class ForgeModTransformer {
 
     // Package-private for ForgeFrameMergeTest, which pins the frames this rebuilds.
     int transformClasses(Path dir) throws IOException {
-        return transformClasses(dir, com.retromod.mixin.MixinRefmapRepairIndex.empty());
+        return transformClasses(dir, com.retromod.mixin.MixinRefmapRepairIndex.empty(), Map.of());
     }
 
-    private int transformClasses(Path dir,
-            com.retromod.mixin.MixinRefmapRepairIndex refmapRepairs) throws IOException {
+    private int transformClasses(Path dir, com.retromod.mixin.MixinRefmapRepairIndex refmapRepairs,
+            Map<String, byte[]> heldEntries) throws IOException {
         // Before the snapshot, so the class pass and its hierarchy see the renamed interface.
         com.retromod.shim.fabric.Pre1_20_5MojangArmorMaterialBridge.renameInLegacyJar(bytecodeTransformer, dir);
         com.retromod.shim.common.LegacyEquipmentBridge.renameInLegacyJar(bytecodeTransformer, dir);
@@ -546,6 +557,11 @@ public class ForgeModTransformer {
                     .replace(File.separator, "/");
             classSnapshot.put(className, Files.readAllBytes(classFile));
         }
+        // Classes kept in memory join the snapshot under their own names.
+        heldEntries.forEach((entryName, bytes) -> {
+            String className = com.retromod.util.CaseSafeExtraction.className(entryName);
+            if (className != null) classSnapshot.put(className, bytes);
+        });
         final Map<String, byte[]> originalClasses = Map.copyOf(classSnapshot);
         // Handlers another class of the mod calls or references, which the subscriber guard keeps.
         final java.util.Set<String> handlerReferences = com.retromod.shim.forge.NeoForgeAutoSubscriberGuard
@@ -578,70 +594,91 @@ public class ForgeModTransformer {
         // Calls that bridges add to the @Mod constructors are decided from the whole jar first.
         final com.retromod.shim.forge.ModConstructorHooks.JarHooks constructorHooks =
                 com.retromod.shim.forge.ModConstructorHooks.forJar(bytecodeTransformer, originalClasses.values());
+        // One class's pass, shared by the files on disk and the classes kept in memory; true when it changed.
+        final ClassPass pass = (className, out, companions) -> {
+            byte[] original = originalClasses.get(className);
+
+            // Mixin selectors are annotation text. Repair them before the ordinary class
+            // remap, then apply descriptor-sensitive repairs after Mojang names exist.
+            byte[] cleaned = com.retromod.shim.forge.ForgeDistCleaner.stripClientOnly(original, clientOnlyMarkers);
+            if (cleaned != original) strippedForServer.set(true);
+            byte[] preMixin = mixinTransformer.transformMixinClass(cleaned);
+            byte[] preStripped = mixinTransformer.stripBlocklistedHandlers(preMixin);
+            // GUI migration needs the old GuiGraphics owner, before the class redirect.
+            if (com.retromod.shim.common.Gui2DTransformMigration.appliesOnHost(
+                    com.retromod.core.RetromodVersion.TARGET_MC_VERSION)) {
+                preStripped = com.retromod.shim.common.Gui2DTransformMigration.migrate(preStripped);
+            }
+            if (preFlatteningJar) {
+                preStripped = com.retromod.shim.forge.Forge1122FluidBridge
+                        .renameSharedFluidTypes(preStripped);
+            }
+            byte[] transformed = bytecodeTransformer.transformClass(preStripped, className);
+            // Keep the ValueIO repair in the same post-remap position on every loader.
+            if (transformed != null) {
+                transformed = mixinTransformer.applyPostRemapRepairs(
+                        transformed, refmapRepairs);
+            }
+            // Before the subscriber strip below, so a class the @Mod constructor subscribes gets no companion.
+            if (constructorHooks != null) transformed = constructorHooks.apply(transformed);
+            // These helpers inspect the class and leave unrelated versions unchanged. A
+            // one-handler subscriber's companion is written now, before the embed.
+            transformed = com.retromod.shim.forge.ForgeEventBusSynthetics.stripLenientAutoSubscriber(
+                    transformed, companions);
+            transformed = com.retromod.shim.forge.NeoForgeAutoSubscriberGuard.apply(transformed,
+                    bytecodeTransformer.getSyntheticClasses()::containsKey, handlerReferences::contains);
+            // The same for a listener added with a lambda, which links its event when the call runs.
+            transformed = com.retromod.shim.forge.NeoForgeRemovedEventListeners
+                    .apply(transformed, bytecodeTransformer.getSyntheticClasses()::containsKey);
+            transformed = com.retromod.shim.forge.LegacyTradeBridge.watchHandlers(transformed);
+            transformed = com.retromod.shim.forge.LegacyWorldgenBridge.guardOverworldInjection(transformed);
+            transformed = com.retromod.shim.forge.Forge1122LifecycleSynthetics
+                    .upgradeLegacyModClass(transformed);
+            boolean wroteFirst = false;
+            if (transformed != null && transformed != original) {
+                out.write(transformed);
+                wroteFirst = true;
+            }
+
+            // Inject missing abstract methods for Button subclasses, in the shape the host
+            // version declares (1.21.11 or 26.x), as in the CLI path.
+            byte[] current = (transformed != null && transformed != original) ? transformed : original;
+            byte[] patched = com.retromod.shim.common.LegacyAbstractButtonBridge.apply(current, targetMcVersion);
+            if (patched != null && patched != current) {
+                out.write(patched);
+                return true;
+            }
+            return wroteFirst;
+        };
         try {
             com.retromod.core.parallel.RetromodExecutors.parallelForEach(classFiles, classFile -> {
                 try {
                     String className = dir.relativize(classFile).toString()
                         .replace(".class", "")
                         .replace(File.separator, "/");
-                    byte[] original = originalClasses.get(className);
-
-                    // Mixin selectors are annotation text. Repair them before the ordinary class
-                    // remap, then apply descriptor-sensitive repairs after Mojang names exist.
-                    byte[] cleaned = com.retromod.shim.forge.ForgeDistCleaner.stripClientOnly(original, clientOnlyMarkers);
-                    if (cleaned != original) strippedForServer.set(true);
-                    byte[] preMixin = mixinTransformer.transformMixinClass(cleaned);
-                    byte[] preStripped = mixinTransformer.stripBlocklistedHandlers(preMixin);
-                    // GUI migration needs the old GuiGraphics owner, before the class redirect.
-                    if (com.retromod.shim.common.Gui2DTransformMigration.appliesOnHost(
-                            com.retromod.core.RetromodVersion.TARGET_MC_VERSION)) {
-                        preStripped = com.retromod.shim.common.Gui2DTransformMigration.migrate(preStripped);
-                    }
-                    if (preFlatteningJar) {
-                        preStripped = com.retromod.shim.forge.Forge1122FluidBridge
-                                .renameSharedFluidTypes(preStripped);
-                    }
-                    byte[] transformed = bytecodeTransformer.transformClass(preStripped, className);
-                    // Keep the ValueIO repair in the same post-remap position on every loader.
-                    if (transformed != null) {
-                        transformed = mixinTransformer.applyPostRemapRepairs(
-                                transformed, refmapRepairs);
-                    }
-                    // Before the subscriber strip below, so a class the @Mod constructor subscribes gets no companion.
-                    if (constructorHooks != null) transformed = constructorHooks.apply(transformed);
-                    // These helpers inspect the class and leave unrelated versions unchanged. A
-                    // one-handler subscriber's companion is written now, before the embed.
-                    transformed = com.retromod.shim.forge.ForgeEventBusSynthetics.stripLenientAutoSubscriber(
-                            transformed, (name, bytes) -> writeCompanion(dir, originalClasses, className, name, bytes));
-                    transformed = com.retromod.shim.forge.NeoForgeAutoSubscriberGuard.apply(transformed,
-                            bytecodeTransformer.getSyntheticClasses()::containsKey, handlerReferences::contains);
-                    // The same for a listener added with a lambda, which links its event when the call runs.
-                    transformed = com.retromod.shim.forge.NeoForgeRemovedEventListeners
-                            .apply(transformed, bytecodeTransformer.getSyntheticClasses()::containsKey);
-                    transformed = com.retromod.shim.forge.LegacyTradeBridge.watchHandlers(transformed);
-                    transformed = com.retromod.shim.forge.LegacyWorldgenBridge.guardOverworldInjection(transformed);
-                    transformed = com.retromod.shim.forge.Forge1122LifecycleSynthetics
-                            .upgradeLegacyModClass(transformed);
-                    boolean wroteFirst = false;
-                    if (transformed != null && transformed != original) {
-                        Files.write(classFile, transformed);
+                    if (pass.run(className, bytes -> Files.write(classFile, bytes),
+                            (name, bytes) -> writeCompanion(dir, heldEntries, originalClasses, className, name, bytes))) {
                         counter.incrementAndGet();
-                        wroteFirst = true;
-                    }
-
-                    // Inject missing abstract methods for Button subclasses, in the shape the host
-                    // version declares (1.21.11 or 26.x), as in the CLI path.
-                    byte[] current = (transformed != null && transformed != original) ? transformed : original;
-                    byte[] patched = com.retromod.shim.common.LegacyAbstractButtonBridge.apply(current, targetMcVersion);
-                    if (patched != null && patched != current) {
-                        Files.write(classFile, patched);
-                        if (!wroteFirst) counter.incrementAndGet();
                     }
                 } catch (Exception e) {
                     LOGGER.warn("Could not transform class: {} ({}: {})",
                             classFile.getFileName(), e.getClass().getSimpleName(), e.getMessage());
                 }
             });
+            // Classes kept in memory take the same pass, and their new bytes replace the held ones.
+            for (Map.Entry<String, byte[]> held : java.util.List.copyOf(heldEntries.entrySet())) {
+                String className = com.retromod.util.CaseSafeExtraction.className(held.getKey());
+                if (className == null) continue;
+                try {
+                    if (pass.run(className, bytes -> heldEntries.put(held.getKey(), bytes),
+                            (name, bytes) -> writeCompanion(dir, heldEntries, originalClasses, className, name, bytes))) {
+                        counter.incrementAndGet();
+                    }
+                } catch (Exception e) {
+                    LOGGER.warn("Could not transform class: {} ({}: {})",
+                            held.getKey(), e.getClass().getSimpleName(), e.getMessage());
+                }
+            }
         } finally {
             // A nested jar transforms through this same method, so the provider and the registry ids
             // have to be dropped again, or the inner jar's would answer for the outer one's classes.
@@ -654,14 +691,32 @@ public class ForgeModTransformer {
         return counter.get();
     }
 
+    /** Writes a class's new bytes; a file on disk or an entry kept in memory. */
+    @FunctionalInterface
+    private interface ClassOutput {
+        void write(byte[] bytes) throws IOException;
+    }
+
+    /** The class pass for one class, writing to {@code out}; true when the class changed. */
+    @FunctionalInterface
+    private interface ClassPass {
+        boolean run(String className, ClassOutput out, java.util.function.BiConsumer<String, byte[]> companions)
+                throws IOException;
+    }
+
     /** Writes the companion of {@code owner}'s one static event handler beside it, unless the jar has that name. */
-    private static void writeCompanion(Path dir, Map<String, byte[]> jarClasses, String owner,
-                                       String name, byte[] bytes) {
+    private static void writeCompanion(Path dir, Map<String, byte[]> heldEntries, Map<String, byte[]> jarClasses,
+                                       String owner, String name, byte[] bytes) {
         // Only the owner's own companion, so a class whose internal name differs from its path writes nothing.
         if (!name.equals(com.retromod.shim.forge.ForgeEventBusSynthetics.companionName(owner))) return;
         if (jarClasses.containsKey(name)) {
             LOGGER.warn("{} already has a class named {}, so its one event handler will not run on EventBus 7",
                     owner, name);
+            return;
+        }
+        // A class kept in memory keeps its companion there too, since the two share its letter case.
+        if (heldEntries.containsKey(owner + ".class")) {
+            heldEntries.put(name + ".class", bytes);
             return;
         }
         try {
@@ -775,7 +830,7 @@ public class ForgeModTransformer {
         }
         Path tempDir = WorkFolder.createTempDirectory("retromod-jij-");
         try {
-            extractNestedJar(jijJar, tempDir, budget, archiveKey);
+            Map<String, byte[]> heldEntries = extractNestedJar(jijJar, tempDir, budget, archiveKey);
             // Read before the class pass rewrites @Mod, from the tree the nested budget covers.
             boolean staleNeoForgeToml = ForgeTomlChoice.hasStaleNeoForgeToml(tempDir);
             com.retromod.mixin.MixinRefmapRepairIndex refmapRepairs =
@@ -786,7 +841,7 @@ public class ForgeModTransformer {
             classPassSourceVersion = nestedVersion != null ? nestedVersion : outerVersion;
             int classesTransformed;
             try {
-                classesTransformed = transformClasses(tempDir, refmapRepairs);
+                classesTransformed = transformClasses(tempDir, refmapRepairs, heldEntries);
             } finally {
                 classPassSourceVersion = outerVersion;
             }
@@ -812,10 +867,11 @@ public class ForgeModTransformer {
             // synthetic its rewritten classes now name, exactly like the outer mod. The key carries
             // the parent path, as on the CLI and AOT paths, so two parents bundling different
             // libraries under one file name never export the same embedded package.
-            int synthetics = SyntheticEmbedder.embed(tempDir, archiveKey, bytecodeTransformer);
+            int synthetics = SyntheticEmbedder.embed(tempDir, heldEntries, archiveKey, bytecodeTransformer,
+                    SyntheticLibraries.NONE);
             // As on the Fabric, CLI, and AOT nested paths, a library whose stand-ins could not be
             // relocated keeps its original bytes, so one bundled jar does not fail the whole mod.
-            if (SyntheticEmbedder.hasRegisteredSyntheticReferences(tempDir, bytecodeTransformer)) {
+            if (SyntheticEmbedder.hasRegisteredSyntheticReferences(tempDir, heldEntries, bytecodeTransformer)) {
                 LOGGER.warn("Keeping bundled JAR {} unchanged because its generated compatibility "
                         + "classes could not be relocated", archiveKey);
                 return false;
@@ -850,7 +906,7 @@ public class ForgeModTransformer {
                 return false;
             }
 
-            repackageJar(tempDir, jijJar);
+            repackageJar(tempDir, heldEntries, jijJar, null);
             LOGGER.debug("Transformed JIJ {} ({} class(es) rewritten)", jijJar.getFileName(), classesTransformed);
             return true;
 
@@ -2213,12 +2269,8 @@ public class ForgeModTransformer {
         }
     }
 
-    private void repackageJar(Path sourceDir, Path outputJar) throws IOException {
-        repackageJar(sourceDir, outputJar, null);
-    }
-
-    /** Writes {@code sourceDir} as a jar, then the files {@code streamed} left in the source jar. */
-    private void repackageJar(Path sourceDir, Path outputJar,
+    /** Writes {@code sourceDir} and the held entries as a jar, then the files {@code streamed} left in the source jar. */
+    private void repackageJar(Path sourceDir, Map<String, byte[]> heldEntries, Path outputJar,
             com.retromod.resources.StreamedJarResources streamed) throws IOException {
         Path parent = outputJar.toAbsolutePath().getParent();
         if (parent == null) throw new IOException("JAR output has no parent: " + outputJar);
@@ -2226,7 +2278,7 @@ public class ForgeModTransformer {
         Path stagedJar = Files.createTempFile(parent,
                 "." + outputJar.getFileName() + ".", ".tmp");
         try {
-            writeJar(sourceDir, stagedJar, streamed);
+            writeJar(sourceDir, heldEntries, stagedJar, streamed);
             try (JarFile ignored = new JarFile(stagedJar.toFile())) {
                 // Opening the completed archive validates its central directory.
             }
@@ -2236,7 +2288,7 @@ public class ForgeModTransformer {
         }
     }
 
-    private void writeJar(Path sourceDir, Path outputJar,
+    private void writeJar(Path sourceDir, Map<String, byte[]> heldEntries, Path outputJar,
             com.retromod.resources.StreamedJarResources streamedFiles) throws IOException {
         try (JarOutputStream jos = new JarOutputStream(
                 new BufferedOutputStream(Files.newOutputStream(outputJar)))) {
@@ -2248,6 +2300,7 @@ public class ForgeModTransformer {
             java.util.List<String> streamed = streamedFiles == null || streamedFiles.isEmpty()
                     ? java.util.List.of() : streamedFiles.remaining(sourceDir);
             com.retromod.util.JarDirectoryEntries.writeAllForNames(jos, streamed);
+            com.retromod.util.JarDirectoryEntries.writeAllForNames(jos, heldEntries.keySet());
 
             // A source mod's central directory can list an entry twice (or two
             // collide on a case-insensitive FS); the second putNextEntry would throw
@@ -2283,6 +2336,17 @@ public class ForgeModTransformer {
                     }
                     jos.closeEntry();
                 }
+            }
+            // Entries kept in memory follow under their exact names; the manifest on disk is the jar's one.
+            for (Map.Entry<String, byte[]> held : heldEntries.entrySet()) {
+                String name = held.getKey();
+                if (JarSignatureSanitizer.isSigningArtifact(name) || JarSignatureSanitizer.isManifest(name)
+                        || !writtenEntries.add(name)) {
+                    continue;
+                }
+                jos.putNextEntry(new JarEntry(name));
+                jos.write(held.getValue());
+                jos.closeEntry();
             }
             for (String name : streamed) {
                 if (!writtenEntries.add(name)) continue;

@@ -240,11 +240,11 @@ public class FabricModTransformer {
             // A jar over 1 GB passes the archive check first; one over 25 GB waits for approval.
             admitted = ArchiveAdmission.admit(sourceJar);
             streamedResources = com.retromod.resources.StreamedJarResources.open(sourceJar);
-            extractJar(sourceJar, tempDir);
+            Map<String, byte[]> heldEntries = extractJar(sourceJar, tempDir);
 
             com.retromod.mixin.MixinRefmapRepairIndex refmapRepairs =
                     collectRefmapRepairs(tempDir);
-            int classesTransformed = transformClasses(tempDir, refmapRepairs);
+            int classesTransformed = transformClasses(tempDir, refmapRepairs, heldEntries);
             LOGGER.debug(RetromodLog.DETAIL, "Transformed {} class files", classesTransformed);
 
             // Wrap entrypoints in try-catch so one mod's init failure doesn't kill the game.
@@ -280,7 +280,7 @@ public class FabricModTransformer {
             // Last, a reference the host still lacks goes to Retromod's rebuilt old-shape member, which the embed then copies in.
             OldShapeRelink.applyToDirectory(tempDir, bytecodeTransformer, "fabric", targetMcVersion);
 
-            repackageJar(tempDir, outputJar, sourceJar,
+            repackageJar(tempDir, heldEntries, outputJar, sourceJar,
                     originalName, 0, !nestedArchivesPrepared);
 
             LOGGER.debug(RetromodLog.DETAIL, "Created transformed mod: {}", outputJar.getFileName());
@@ -549,16 +549,17 @@ public class FabricModTransformer {
      * Extract a JAR, enforcing the per-entry and total caps against real bytes
      * written rather than the attacker-controlled {@link JarEntry#getSize()}.
      */
-    private void extractJar(Path jarPath, Path outputDir) throws IOException {
-        extractJar(jarPath, outputDir, null);
+    Map<String, byte[]> extractJar(Path jarPath, Path outputDir) throws IOException {
+        return extractJar(jarPath, outputDir, null);
     }
 
-    /** Extracts one archive using caller-provided traversal limits when present. */
-    private void extractJar(Path jarPath, Path outputDir,
+    /** Extracts one archive using caller-provided traversal limits when present; returns the entries kept in memory. */
+    Map<String, byte[]> extractJar(Path jarPath, Path outputDir,
             RetromodTransformer.NestedArchiveBudget nestedBudget) throws IOException {
         // The outer jar follows its admission allowance; a nested jar keeps the fixed limits.
         boolean outer = nestedBudget == null;
         long maxTotal = outer ? com.retromod.util.ArchiveLimits.maxTotalBytes() : MAX_TOTAL_SIZE;
+        var caseSafe = new com.retromod.util.CaseSafeExtraction(String.valueOf(jarPath.getFileName()));
         try (JarFile jar = new JarFile(jarPath.toFile())) {
             var entries = jar.entries();
             long totalSize = 0;
@@ -583,7 +584,8 @@ public class FabricModTransformer {
                     if (nestedBudget != null) {
                         nestedBudget.reserve(0, entry.getName());
                     }
-                    Files.createDirectories(outputPath);
+                    // A folder that differs only in case from an earlier one gets its entry back from the files under it.
+                    if (caseSafe.claim(canonicalName)) Files.createDirectories(outputPath);
                 } else if (outer && streamedResources != null && entry.getName().equals(canonicalName)
                         && com.retromod.resources.StreamedJarResources.leftInSourceJar(canonicalName, entry.getSize())) {
                     // Left in the source jar and copied at repackaging; its declared size counts now.
@@ -591,7 +593,10 @@ public class FabricModTransformer {
                     totalSize += entry.getSize();
                     if (totalSize > maxTotal) throw totalExceeded(jarPath, maxTotal, totalSize);
                 } else {
-                    Files.createDirectories(outputPath.getParent());
+                    // On macOS and Windows a path that differs only in case from an earlier one is the
+                    // same file, so such an entry stays in memory instead (M.class beside m.class).
+                    boolean onDisk = caseSafe.claim(canonicalName);
+                    if (onDisk) Files.createDirectories(outputPath.getParent());
                     long writtenBytes;
                     // No file in the folder passes 128 MiB, or 32 MiB for a class, since steps read them whole.
                     long readLimit = com.retromod.util.ArchiveLimits.entryLimit(entry.getName(),
@@ -600,8 +605,9 @@ public class FabricModTransformer {
                         readLimit = nestedBudget.beginRead(readLimit, entry.getName());
                     }
                     try (InputStream is = jar.getInputStream(entry)) {
-                        writtenBytes = ZipSecurity.copyBounded(
-                                is, outputPath, readLimit, entry.getName());
+                        writtenBytes = onDisk
+                                ? ZipSecurity.copyBounded(is, outputPath, readLimit, entry.getName())
+                                : caseSafe.hold(canonicalName, is, readLimit);
                     }
                     if (nestedBudget != null) {
                         nestedBudget.completeRead(readLimit, writtenBytes);
@@ -612,6 +618,7 @@ public class FabricModTransformer {
                 }
             }
         }
+        return caseSafe.held();
     }
 
     /** The error for a jar that unpacks past its limit, naming the jar and the limit. */
@@ -628,11 +635,11 @@ public class FabricModTransformer {
      * extra annotation pass.
      */
     private int transformClasses(Path dir) throws IOException {
-        return transformClasses(dir, com.retromod.mixin.MixinRefmapRepairIndex.empty());
+        return transformClasses(dir, com.retromod.mixin.MixinRefmapRepairIndex.empty(), Map.of());
     }
 
-    private int transformClasses(Path dir,
-            com.retromod.mixin.MixinRefmapRepairIndex refmapRepairs) throws IOException {
+    private int transformClasses(Path dir, com.retromod.mixin.MixinRefmapRepairIndex refmapRepairs,
+            Map<String, byte[]> heldEntries) throws IOException {
         final com.retromod.mixin.MixinCompatibilityTransformer mixinTransformer;
         com.retromod.mixin.MixinCompatibilityTransformer mt = null;
         try {
@@ -665,6 +672,11 @@ public class FabricModTransformer {
                     .replace(File.separator, "/");
             classSnapshot.put(className, Files.readAllBytes(classFile));
         }
+        // Classes kept in memory join the snapshot under their own names.
+        heldEntries.forEach((entryName, bytes) -> {
+            String className = com.retromod.util.CaseSafeExtraction.className(entryName);
+            if (className != null) classSnapshot.put(className, bytes);
+        });
         final Map<String, byte[]> originalClasses = Map.copyOf(classSnapshot);
 
         // Classes are independent, so they can share the transform pool.
@@ -692,60 +704,29 @@ public class FabricModTransformer {
                     String className = dir.relativize(classFile).toString()
                         .replace(".class", "")
                         .replace(File.separator, "/");
-                    byte[] original = originalClasses.get(className);
-
-                    byte[] transformed;
-
-                    if (mixinTransformer != null && mixinClasses.contains(className)) {
-                        // Mixin selectors are annotation text, so remap them before
-                        // the normal bytecode pass.
-                        transformed = mixinTransformer.transformMixinClass(original);
-                        if (transformed != original) {
-                            LOGGER.debug("Transformed Mixin annotations: {}", className);
-                        }
-                        byte[] remapped = bytecodeTransformer.transformClass(
-                            transformed != null ? transformed : original, className);
-                        if (remapped != null && remapped != transformed) {
-                            transformed = remapped;
-                        }
-                        // The member bridges and the ValueIO adapter expect Mojang names,
-                        // which are only available after the main Fabric remap.
-                        if (transformed != null) {
-                            byte[] repaired = mixinTransformer.applyPostRemapRepairs(
-                                    transformed, refmapRepairs);
-                            if (repaired != null && repaired != transformed) {
-                                transformed = repaired;
-                            }
-                        }
-                    } else {
-                        transformed = bytecodeTransformer.transformClass(original, className);
-                    }
-
-                    // GUI migration also works in Mojang names and must follow the remap.
-                    if (transformed != null && RetromodPreLaunch.isUnobfuscatedTarget(targetMcVersion)) {
-                        transformed = com.retromod.shim.common.Gui2DTransformMigration.migrate(transformed);
-                    }
-
-                    boolean wroteFirst = false;
-                    if (transformed != null && transformed != original) {
-                        Files.write(classFile, transformed);
+                    if (runClassPass(className, originalClasses.get(className), mixinTransformer, mixinClasses,
+                            refmapRepairs, bytes -> Files.write(classFile, bytes))) {
                         counter.incrementAndGet();
-                        wroteFirst = true;
-                    }
-
-                    // Inject missing abstract methods for Button subclasses, in the shape the host
-                    // version declares (1.21.11 or 26.x), as in the CLI path.
-                    byte[] current = (transformed != null && transformed != original) ? transformed : original;
-                    byte[] patched = com.retromod.shim.common.LegacyAbstractButtonBridge.apply(current, targetMcVersion);
-                    if (patched != null && patched != current) {
-                        Files.write(classFile, patched);
-                        if (!wroteFirst) counter.incrementAndGet();
                     }
                 } catch (Exception e) {
                     LOGGER.warn("Could not transform class: {} ({}: {})",
                             classFile.getFileName(), e.getClass().getSimpleName(), e.getMessage());
                 }
             });
+            // Classes kept in memory take the same pass, and their new bytes replace the held ones.
+            for (Map.Entry<String, byte[]> held : heldEntries.entrySet()) {
+                String className = com.retromod.util.CaseSafeExtraction.className(held.getKey());
+                if (className == null) continue;
+                try {
+                    if (runClassPass(className, originalClasses.get(className), mixinTransformer, mixinClasses,
+                            refmapRepairs, held::setValue)) {
+                        counter.incrementAndGet();
+                    }
+                } catch (Exception e) {
+                    LOGGER.warn("Could not transform class: {} ({}: {})",
+                            held.getKey(), e.getClass().getSimpleName(), e.getMessage());
+                }
+            }
         } finally {
             bytecodeTransformer.clearJarClassBytesProvider();
             bytecodeTransformer.clearLinkedLibraries();
@@ -754,6 +735,65 @@ public class FabricModTransformer {
         }
 
         return counter.get();
+    }
+
+    /** Writes a class's new bytes; a file on disk or an entry kept in memory. */
+    @FunctionalInterface
+    private interface ClassOutput {
+        void write(byte[] bytes) throws IOException;
+    }
+
+    /** Runs the class pass on one class and hands each changed version to {@code out}; true when it changed. */
+    private boolean runClassPass(String className, byte[] original,
+            com.retromod.mixin.MixinCompatibilityTransformer mixinTransformer, Set<String> mixinClasses,
+            com.retromod.mixin.MixinRefmapRepairIndex refmapRepairs, ClassOutput out) throws IOException {
+        byte[] transformed;
+
+        if (mixinTransformer != null && mixinClasses.contains(className)) {
+            // Mixin selectors are annotation text, so remap them before
+            // the normal bytecode pass.
+            transformed = mixinTransformer.transformMixinClass(original);
+            if (transformed != original) {
+                LOGGER.debug("Transformed Mixin annotations: {}", className);
+            }
+            byte[] remapped = bytecodeTransformer.transformClass(
+                transformed != null ? transformed : original, className);
+            if (remapped != null && remapped != transformed) {
+                transformed = remapped;
+            }
+            // The member bridges and the ValueIO adapter expect Mojang names,
+            // which are only available after the main Fabric remap.
+            if (transformed != null) {
+                byte[] repaired = mixinTransformer.applyPostRemapRepairs(
+                        transformed, refmapRepairs);
+                if (repaired != null && repaired != transformed) {
+                    transformed = repaired;
+                }
+            }
+        } else {
+            transformed = bytecodeTransformer.transformClass(original, className);
+        }
+
+        // GUI migration also works in Mojang names and must follow the remap.
+        if (transformed != null && RetromodPreLaunch.isUnobfuscatedTarget(targetMcVersion)) {
+            transformed = com.retromod.shim.common.Gui2DTransformMigration.migrate(transformed);
+        }
+
+        boolean wroteFirst = false;
+        if (transformed != null && transformed != original) {
+            out.write(transformed);
+            wroteFirst = true;
+        }
+
+        // Inject missing abstract methods for Button subclasses, in the shape the host
+        // version declares (1.21.11 or 26.x), as in the CLI path.
+        byte[] current = (transformed != null && transformed != original) ? transformed : original;
+        byte[] patched = com.retromod.shim.common.LegacyAbstractButtonBridge.apply(current, targetMcVersion);
+        if (patched != null && patched != current) {
+            out.write(patched);
+            return true;
+        }
+        return wroteFirst;
     }
 
     /** Adds the no-op abstract button method required by current hosts. */
@@ -1252,7 +1292,7 @@ public class FabricModTransformer {
         com.retromod.resources.MigrationContext resources = resourceContext(jarFile, true);
         Path tempDir = WorkFolder.createTempDirectory("retromod-jij-");
         try {
-            extractJar(jarFile, tempDir, nestedBudget);
+            Map<String, byte[]> heldEntries = extractJar(jarFile, tempDir, nestedBudget);
 
                 // Count class transforms toward the repackage decision below. A pure
                 // registration/helper JIJ has no metadata to change, so its remapped
@@ -1260,7 +1300,7 @@ public class FabricModTransformer {
                 // Registry.register calls dead on a 26.1 host (#71).
                 com.retromod.mixin.MixinRefmapRepairIndex refmapRepairs =
                         collectRefmapRepairs(tempDir);
-                int classesTransformed = transformClasses(tempDir, refmapRepairs);
+                int classesTransformed = transformClasses(tempDir, refmapRepairs, heldEntries);
 
                 int remapped = classesTransformed;
                 Map<String, byte[]> nestedClassLookup = null;
@@ -1334,7 +1374,7 @@ public class FabricModTransformer {
                     Path tempJar = Files.createTempFile(jarFile.getParent(),
                             "." + jarFile.getFileName() + ".", ".tmp");
                     try {
-                        repackageJar(tempDir, tempJar, jarFile,
+                        repackageJar(tempDir, heldEntries, tempJar, jarFile,
                                 syntheticKey, depth, false);
                         moveReplacing(tempJar, jarFile);
                         LOGGER.debug(RetromodLog.DETAIL, "  Updated nested JAR: {} (classes remapped: {}, metadata changed: {})",
@@ -1838,11 +1878,12 @@ public class FabricModTransformer {
 
     /** Repackage the extracted directory back into a JAR. */
     private void repackageJar(Path sourceDir, Path outputJar, Path originalJar) throws IOException {
-        repackageJar(sourceDir, outputJar, originalJar,
+        repackageJar(sourceDir, Map.of(), outputJar, originalJar,
                 originalJar.getFileName().toString(), 0, true);
     }
 
-    private void repackageJar(Path sourceDir, Path outputJar, Path originalJar,
+    /** Also writes {@code heldEntries}, the entries kept in memory beside {@code sourceDir}, under their own names. */
+    private void repackageJar(Path sourceDir, Map<String, byte[]> heldEntries, Path outputJar, Path originalJar,
             String archiveKey, int depth, boolean processNestedArchives) throws IOException {
         Manifest manifest = null;
         try (JarFile original = new JarFile(originalJar.toFile())) {
@@ -1872,10 +1913,10 @@ public class FabricModTransformer {
         // for every other mod. Relocate only the helpers this jar references, just as the
         // module-based loaders do, so their bytecode and listener types stay per-mod.
         // Only the outer jar links to libraries; a nested jar keeps its own copies.
-        SyntheticEmbedder.embed(sourceDir, archiveKey, bytecodeTransformer,
+        SyntheticEmbedder.embed(sourceDir, heldEntries, archiveKey, bytecodeTransformer,
                 depth == 0 ? syntheticLibraries : SyntheticLibraries.NONE);
         if (SyntheticEmbedder.hasRegisteredSyntheticReferences(
-                sourceDir, bytecodeTransformer)) {
+                sourceDir, heldEntries, bytecodeTransformer)) {
             throw new IOException("could not relocate every generated compatibility class in "
                     + originalJar.getFileName());
         }
@@ -1897,6 +1938,7 @@ public class FabricModTransformer {
                     && !streamedResources.isEmpty() ? streamedResources.remaining(sourceDir)
                     : java.util.List.of();
             com.retromod.util.JarDirectoryEntries.writeAllForNames(jos, streamed);
+            com.retromod.util.JarDirectoryEntries.writeAllForNames(jos, heldEntries.keySet());
 
             // Populated lazily while processing mixin configs; modified class bytes are
             // written from here rather than re-read from disk.
@@ -2002,6 +2044,17 @@ public class FabricModTransformer {
                     Files.copy(file, jos);
                     jos.closeEntry();
                 }
+            }
+            // Entries kept in memory follow under their exact names, after the same manifest and signature checks.
+            for (Map.Entry<String, byte[]> held : heldEntries.entrySet()) {
+                String name = held.getKey();
+                if (name.equalsIgnoreCase("META-INF/MANIFEST.MF") || JarSignatureSanitizer.isSigningArtifact(name)
+                        || !writtenEntries.add(name)) {
+                    continue;
+                }
+                jos.putNextEntry(new JarEntry(name));
+                jos.write(held.getValue());
+                jos.closeEntry();
             }
             for (String name : streamed) {
                 if (!writtenEntries.add(name)) continue;
@@ -2179,7 +2232,7 @@ public class FabricModTransformer {
         com.retromod.resources.MigrationContext resources = resourceContext(jijJar, true);
         Path tempDir = WorkFolder.createTempDirectory("retromod-jij-");
         try {
-                extractJar(jijJar, tempDir, nestedBudget);
+                Map<String, byte[]> heldEntries = extractJar(jijJar, tempDir, nestedBudget);
 
                 boolean modified = false;
 
@@ -2193,6 +2246,9 @@ public class FabricModTransformer {
 
                 // Transform class files (intermediary→Mojang remapping)
                 Map<String, byte[]> hierarchyClassLookup = buildClassLookup(tempDir);
+                heldEntries.forEach((entryName, bytes) -> {
+                    if (entryName.endsWith(".class")) hierarchyClassLookup.put(entryName, bytes);
+                });
                 // The lookup is keyed by entry path, but the transformer asks by internal name. The
                 // library's registry ids are indexed from all its classes before any is rewritten.
                 try (var hierarchyScope = bytecodeTransformer.pushJarClassBytesProvider(
@@ -2207,21 +2263,29 @@ public class FabricModTransformer {
                             .replace(File.separator, "/").replace(".class", "");
                         try {
                             byte[] original = Files.readAllBytes(file);
-                            byte[] preRemap = nestedMixins.transformMixinClass(original);
-                            byte[] transformed = bytecodeTransformer.transformClass(
-                                    preRemap != null ? preRemap : original, className);
-                            byte[] current = transformed != null
-                                    ? transformed
-                                    : (preRemap != null ? preRemap : original);
-                            // A bundled library ships its own mixins, which need the same repairs
-                            // as the mod's or they cannot resolve their targets.
-                            byte[] repaired = repairNestedMixin(nestedMixins, current, className);
+                            byte[] repaired = transformNestedClass(nestedMixins, original, className);
                             if (repaired != original) {
                                 Files.write(file, repaired);
                                 modified = true;
                             }
                         } catch (Exception e) {
                             // The class ships untranslated, so log it at a level users see.
+                            LOGGER.warn("Could not transform class {} in nested jar {} ({}: {})",
+                                    className, syntheticKey, e.getClass().getSimpleName(),
+                                    e.getMessage());
+                        }
+                    }
+                    // Classes kept in memory take the same pass, and their new bytes replace the held ones.
+                    for (Map.Entry<String, byte[]> held : heldEntries.entrySet()) {
+                        if (!held.getKey().endsWith(".class")) continue;
+                        String className = held.getKey().substring(0, held.getKey().length() - ".class".length());
+                        try {
+                            byte[] repaired = transformNestedClass(nestedMixins, held.getValue(), className);
+                            if (repaired != held.getValue()) {
+                                held.setValue(repaired);
+                                modified = true;
+                            }
+                        } catch (Exception e) {
                             LOGGER.warn("Could not transform class {} in nested jar {} ({}: {})",
                                     className, syntheticKey, e.getClass().getSimpleName(),
                                     e.getMessage());
@@ -2272,9 +2336,10 @@ public class FabricModTransformer {
                 // class space. Give each nested entry its own helper copies after its classes
                 // have received redirects. The outer jar name plus entry path stays stable and
                 // distinguishes common nested names such as library.jar across parent mods.
-                int embedded = SyntheticEmbedder.embed(tempDir, syntheticKey, bytecodeTransformer);
+                int embedded = SyntheticEmbedder.embed(tempDir, heldEntries, syntheticKey, bytecodeTransformer,
+                        SyntheticLibraries.NONE);
                 if (SyntheticEmbedder.hasRegisteredSyntheticReferences(
-                        tempDir, bytecodeTransformer)) {
+                        tempDir, heldEntries, bytecodeTransformer)) {
                     LOGGER.warn("Keeping nested JAR {} unchanged because its generated "
                             + "compatibility classes could not be relocated", name);
                     return false;
@@ -2354,17 +2419,30 @@ public class FabricModTransformer {
                             // ZIP directory entries: package resources (ClassLoader.getResources) and classpath
                             // scanners (Reflections - YungsApi @AutoRegister) silently find nothing without them.
                             com.retromod.util.JarDirectoryEntries.writeAll(jos, tempDir);
+                            com.retromod.util.JarDirectoryEntries.writeAllForNames(jos, heldEntries.keySet());
+                            Set<String> writtenEntries = new HashSet<>();
                             try (var stream = Files.walk(tempDir)) {
                                 for (Path file : stream.filter(Files::isRegularFile).toList()) {
                                     String entryName = tempDir.relativize(file).toString()
                                         .replace(File.separator, "/");
                                     if (entryName.equalsIgnoreCase("META-INF/MANIFEST.MF")) continue;
                                     if (JarSignatureSanitizer.isSigningArtifact(entryName)) continue;
+                                    writtenEntries.add(entryName);
                                     JarEntry entry = new JarEntry(entryName);
                                     jos.putNextEntry(entry);
                                     Files.copy(file, jos);
                                     jos.closeEntry();
                                 }
+                            }
+                            // Entries kept in memory follow under their exact names.
+                            for (Map.Entry<String, byte[]> held : heldEntries.entrySet()) {
+                                String entryName = held.getKey();
+                                if (entryName.equalsIgnoreCase("META-INF/MANIFEST.MF")) continue;
+                                if (JarSignatureSanitizer.isSigningArtifact(entryName)) continue;
+                                if (!writtenEntries.add(entryName)) continue;
+                                jos.putNextEntry(new JarEntry(entryName));
+                                jos.write(held.getValue());
+                                jos.closeEntry();
                             }
                         }
                         try (JarFile ignored = new JarFile(tempJar.toFile())) {
@@ -2381,6 +2459,20 @@ public class FabricModTransformer {
             deleteRecursively(tempDir);
         }
         return false;
+    }
+
+    /** Runs a nested jar's class pass on one class: mixin annotations, the remap, then the mixin repairs. */
+    private byte[] transformNestedClass(com.retromod.mixin.MixinCompatibilityTransformer nestedMixins,
+            byte[] original, String className) {
+        byte[] preRemap = nestedMixins.transformMixinClass(original);
+        byte[] transformed = bytecodeTransformer.transformClass(
+                preRemap != null ? preRemap : original, className);
+        byte[] current = transformed != null
+                ? transformed
+                : (preRemap != null ? preRemap : original);
+        // A bundled library ships its own mixins, which need the same repairs
+        // as the mod's or they cannot resolve their targets.
+        return repairNestedMixin(nestedMixins, current, className);
     }
 
     /** Map of class name to class bytes, for mixin analysis. */

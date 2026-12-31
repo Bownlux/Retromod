@@ -106,43 +106,8 @@ public class QuiltModTransformer {
         Path tempDir = WorkFolder.createTempDirectory("retromod-quilt-");
 
         try {
-            // A mod entry can misreport its size, so count bytes actually decompressed.
-            long quiltTotalSize = 0;
-            long maxTotal = com.retromod.util.ArchiveLimits.maxTotalBytes();
             java.util.List<String> copied = new java.util.ArrayList<>();
-            try (JarFile jar = new JarFile(jarPath.toFile())) {
-                validateArchiveEntries(jar);
-                var entries = jar.entries();
-                while (entries.hasMoreElements()) {
-                    JarEntry entry = entries.nextElement();
-                    String entryName = canonicalEntryName(entry.getName());
-                    Path outPath = ZipSecurity.safeResolve(tempDir, entryName);
-                    if (entry.isDirectory()) {
-                        Files.createDirectories(outPath);
-                    } else if (copiedAtRepack(entryName, entry)) {
-                        // This pass rewrites only quilt.mod.json, so a file too large to unpack is copied.
-                        copied.add(entryName);
-                        quiltTotalSize += entry.getSize();
-                        if (quiltTotalSize > maxTotal) {
-                            throw FabricModTransformer.totalExceeded(jarPath, maxTotal, quiltTotalSize);
-                        }
-                    } else {
-                        Files.createDirectories(outPath.getParent());
-                        long writtenBytes;
-                        try (InputStream is = jar.getInputStream(entry)) {
-                            long entryLimit = entryName.equals("quilt.mod.json")
-                                ? QuiltMetadataCompat.MAX_METADATA_BYTES
-                                : com.retromod.util.ArchiveLimits.entryLimit(entryName, maxTotal - quiltTotalSize);
-                            writtenBytes = ZipSecurity.copyBounded(
-                                is, outPath, entryLimit, entryName);
-                        }
-                        quiltTotalSize += writtenBytes;
-                        if (quiltTotalSize > maxTotal) {
-                            throw FabricModTransformer.totalExceeded(jarPath, maxTotal, quiltTotalSize);
-                        }
-                    }
-                }
-            }
+            java.util.Map<String, byte[]> held = unpack(jarPath, tempDir, copied);
 
             Path quiltJson = tempDir.resolve("quilt.mod.json");
             if (Files.isRegularFile(quiltJson, LinkOption.NOFOLLOW_LINKS)) {
@@ -157,10 +122,55 @@ public class QuiltModTransformer {
                     java.nio.charset.StandardCharsets.UTF_8);
             }
 
-            repackJar(tempDir, jarPath, copied);
+            repackJar(tempDir, held, jarPath, copied);
         } finally {
             deleteDirectory(tempDir);
         }
+    }
+
+    /** Unpacks the jar into a folder, lists the large files left for repacking, and returns the entries kept in memory. */
+    java.util.Map<String, byte[]> unpack(Path jarPath, Path tempDir, java.util.List<String> copied) throws IOException {
+        // A mod entry can misreport its size, so count bytes actually decompressed.
+        long quiltTotalSize = 0;
+        long maxTotal = com.retromod.util.ArchiveLimits.maxTotalBytes();
+        var caseSafe = new com.retromod.util.CaseSafeExtraction(String.valueOf(jarPath.getFileName()));
+        try (JarFile jar = new JarFile(jarPath.toFile())) {
+            validateArchiveEntries(jar);
+            var entries = jar.entries();
+            while (entries.hasMoreElements()) {
+                JarEntry entry = entries.nextElement();
+                String entryName = canonicalEntryName(entry.getName());
+                Path outPath = ZipSecurity.safeResolve(tempDir, entryName);
+                if (entry.isDirectory()) {
+                    if (caseSafe.claim(entryName)) Files.createDirectories(outPath);
+                } else if (copiedAtRepack(entryName, entry)) {
+                    // This pass rewrites only quilt.mod.json, so a file too large to unpack is copied.
+                    copied.add(entryName);
+                    quiltTotalSize += entry.getSize();
+                    if (quiltTotalSize > maxTotal) {
+                        throw FabricModTransformer.totalExceeded(jarPath, maxTotal, quiltTotalSize);
+                    }
+                } else {
+                    // A path that differs only in case from an earlier one stays in memory, as on the Fabric pass.
+                    boolean onDisk = caseSafe.claim(entryName);
+                    if (onDisk) Files.createDirectories(outPath.getParent());
+                    long writtenBytes;
+                    try (InputStream is = jar.getInputStream(entry)) {
+                        long entryLimit = entryName.equals("quilt.mod.json")
+                            ? QuiltMetadataCompat.MAX_METADATA_BYTES
+                            : com.retromod.util.ArchiveLimits.entryLimit(entryName, maxTotal - quiltTotalSize);
+                        writtenBytes = onDisk
+                            ? ZipSecurity.copyBounded(is, outPath, entryLimit, entryName)
+                            : caseSafe.hold(entryName, is, entryLimit);
+                    }
+                    quiltTotalSize += writtenBytes;
+                    if (quiltTotalSize > maxTotal) {
+                        throw FabricModTransformer.totalExceeded(jarPath, maxTotal, quiltTotalSize);
+                    }
+                }
+            }
+        }
+        return caseSafe.held();
     }
 
     /** Whether the metadata pass copies an entry from the jar instead of unpacking it: a large file it never reads. */
@@ -228,7 +238,8 @@ public class QuiltModTransformer {
         }
     }
 
-    private void repackJar(Path sourceDir, Path targetJar, java.util.List<String> copied) throws IOException {
+    private void repackJar(Path sourceDir, java.util.Map<String, byte[]> heldEntries, Path targetJar,
+            java.util.List<String> copied) throws IOException {
         Path parent = targetJar.toAbsolutePath().getParent();
         if (parent == null) throw new IOException("Quilt jar has no parent: " + targetJar);
         Path staged = Files.createTempFile(parent,
@@ -239,6 +250,7 @@ public class QuiltModTransformer {
                 // ZIP directory entries keep package resource and classpath scans working.
                 com.retromod.util.JarDirectoryEntries.writeAll(jos, sourceDir);
                 com.retromod.util.JarDirectoryEntries.writeAllForNames(jos, copied);
+                com.retromod.util.JarDirectoryEntries.writeAllForNames(jos, heldEntries.keySet());
 
                 try (var stream = Files.walk(sourceDir)) {
                     for (Path path : stream
@@ -261,6 +273,14 @@ public class QuiltModTransformer {
                         }
                         jos.closeEntry();
                     }
+                }
+                // Entries kept in memory follow under their exact names; the manifest on disk is the jar's one.
+                for (java.util.Map.Entry<String, byte[]> held : heldEntries.entrySet()) {
+                    String name = held.getKey();
+                    if (JarSignatureSanitizer.isSigningArtifact(name) || JarSignatureSanitizer.isManifest(name)) continue;
+                    jos.putNextEntry(new JarEntry(name));
+                    jos.write(held.getValue());
+                    jos.closeEntry();
                 }
                 // The large files left in the jar follow, each bounded by the size it declares.
                 try (JarFile source = new JarFile(targetJar.toFile())) {
