@@ -9842,7 +9842,8 @@ public class RetromodTransformer implements ClassFileTransformer {
                     if (!origReturn.equals(newReturn) && origReturn.startsWith("L")) {
                         String origReturnClass = origReturn.substring(1, origReturn.length() - 1);
                         markFrameInvalidatingRewrite();
-                        super.visitTypeInsn(Opcodes.CHECKCAST, origReturnClass);
+                        // A value that is no longer the old class keeps its new type, as for an exact-owner call below.
+                        if (!uncastReturnRedirects.contains(key)) super.visitTypeInsn(Opcodes.CHECKCAST, origReturnClass);
                     }
                     discardUnexpectedResult(origReturn, newReturn);
                 } else {

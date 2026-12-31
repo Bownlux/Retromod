@@ -161,6 +161,18 @@ public final class LegacyWorldgenMembersBridge {
         if (configuredGone) {
             t.registerClassRedirect(CONFIGURED_FEATURE, FEATURE);
             t.limitClassRedirectToModsBefore(CONFIGURED_FEATURE, "26.3");
+            registerFeatureType(t);
+        }
+    }
+
+    /** {@code configuredFeature.feature()}: the feature's type, which 26.3 keeps as the codec FEATURE_TYPE registers. */
+    static void registerFeatureType(RetromodTransformer t) {
+        RebuiltApiClasses.registerTree(t, LegacyFeatureBridge.HELPERS);
+        String type = "(L" + FEATURE + ";)Lcom/mojang/serialization/MapCodec;";
+        // The class move may run before or after this, so both owners are keyed. A codec is no Feature, so the
+        // result is not cast back; old callers hand it on to a registry lookup that takes any object.
+        for (String owner : new String[] {CONFIGURED_FEATURE, FEATURE}) {
+            t.registerUncastReturnRedirect(owner, "feature", "()L" + FEATURE + ";", LegacyFeatureBridge.HELPERS, "featureType", type);
         }
     }
 

@@ -22,6 +22,9 @@ public final class BakedQuad {
     // Only the members 26.2 and 26.3 share: the canonical constructor and the shade member differ between them.
     public static final class MaterialInfo {
         private MaterialInfo() {}
+        // The 26.3 and newer canonical constructor, for helpers that run only there.
+        public MaterialInfo(TextureAtlasSprite sprite, ChunkSectionLayer layer, RenderType itemRenderType, RenderType itemGlintRenderType,
+                RenderType itemGlintSpecialRenderType, int tintIndex, Direction shadeDirectionOverride, int lightEmission) {}
         public TextureAtlasSprite sprite() { throw new UnsupportedOperationException(); }
         public ChunkSectionLayer layer() { throw new UnsupportedOperationException(); }
         public RenderType itemRenderType() { throw new UnsupportedOperationException(); }

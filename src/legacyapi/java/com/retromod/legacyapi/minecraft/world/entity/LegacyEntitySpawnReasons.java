@@ -7,8 +7,10 @@ package com.retromod.legacyapi.minecraft.world.entity;
 import com.mojang.serialization.Codec;
 import java.util.Optional;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityProcessor;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntitySpawnRequest;
 import net.minecraft.world.entity.EntityType;
@@ -33,5 +35,17 @@ public final class LegacyEntitySpawnReasons {
                 .orElse(false);
         // An unknown or turned off type keeps the checks, so the host refuses it and logs it as 26.1 did.
         return EntityType.create(input, level, new EntitySpawnRequest(reason, enabled));
+    }
+
+    /** Old {@code loadEntityRecursive(tag, level, reason, processor)}: the saved entity and its passengers, loaded. */
+    public static Entity loadEntityRecursive(CompoundTag tag, Level level, EntitySpawnReason reason, EntityProcessor processor) {
+        // As in create above, only a type the level's features turn off is refused. The passengers share the request,
+        // so a passenger of another type that the level turns off loads too, where 26.1 refused it.
+        boolean enabled = tag.getString("id")
+                .map(Identifier::tryParse)
+                .flatMap(BuiltInRegistries.ENTITY_TYPE::getOptional)
+                .map(type -> type.isEnabled(level.enabledFeatures()))
+                .orElse(false);
+        return EntityType.loadEntityRecursive(tag, level, new EntitySpawnRequest(reason, enabled), processor);
     }
 }

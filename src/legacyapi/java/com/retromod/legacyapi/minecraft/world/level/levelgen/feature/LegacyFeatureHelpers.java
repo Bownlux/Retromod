@@ -4,16 +4,18 @@
  */
 package com.retromod.legacyapi.minecraft.world.level.levelgen.feature;
 
+import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.LevelSimulatedReader;
 import net.minecraft.world.level.LevelWriter;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.feature.Feature;
 
 import java.util.function.Predicate;
 
-/** The block helpers old feature classes inherited from Feature, which 26.3 turned into an interface without them. */
+/** The block helpers old feature classes inherited from Feature, which 26.3 turned into an interface without them, and the feature type. */
 public final class LegacyFeatureHelpers {
 
     // Notify neighbors and clients, as the old setBlock did.
@@ -53,5 +55,10 @@ public final class LegacyFeatureHelpers {
 
     public static boolean isGrassOrDirt(LevelSimulatedReader level, BlockPos pos) {
         return level.isStateAtPosition(pos, LegacyFeatureHelpers::isDirt);
+    }
+
+    /** Old {@code configuredFeature.feature()}: the feature's type, which 26.3 registers in FEATURE_TYPE as the feature's codec. */
+    public static MapCodec<? extends Feature> featureType(Feature feature) {
+        return feature.codec();
     }
 }

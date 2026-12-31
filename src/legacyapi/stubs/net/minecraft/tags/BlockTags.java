@@ -5,6 +5,8 @@ import net.minecraft.world.level.block.Block;
 
 public final class BlockTags {
     public static final TagKey<Block> DIRT = null;
+    // 26.2 and newer.
+    public static final TagKey<Block> DEFAULT_IMMUNE_TO = null;
     public static final TagKey<Block> BASE_STONE_OVERWORLD = null;
     public static final TagKey<Block> LEAVES = null;
     public static final TagKey<Block> LOGS = null;

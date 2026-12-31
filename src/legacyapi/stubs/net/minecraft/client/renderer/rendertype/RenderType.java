@@ -3,4 +3,5 @@ package net.minecraft.client.renderer.rendertype;
 
 public class RenderType {
     private RenderType() {}
+    public boolean hasBlending() { throw new UnsupportedOperationException(); }
 }

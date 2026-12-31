@@ -1908,11 +1908,32 @@ public class FabricModTransformer {
                     com.retromod.loaderapi.LoaderApiRuntime.MANIFEST_ATTRIBUTE, loaderApiIdentity);
         }
 
+        // Fabric Loader treats each nested JAR as a separate mod. Apply the same class,
+        // resource, and helper processing recursively, while retaining the full parent path
+        // in the synthetic key so common names such as library.jar cannot collide. They are
+        // done before this jar's own embed, which takes their copy of a stand-in it hands them.
+        if (processNestedArchives && depth < MAX_JIJ_DEPTH) {
+            RetromodTransformer.NestedArchiveBudget nestedBudget =
+                    RetromodTransformer.NestedArchiveBudget.defaults();
+            try (var jijStream = Files.walk(sourceDir)) {
+                for (Path jijJar : jijStream.filter(Files::isRegularFile)
+                        .filter(path -> isNestedJarEntry(sourceDir.relativize(path).toString()
+                                .replace(File.separator, "/")))
+                        .toList()) {
+                    String nestedEntry = sourceDir.relativize(jijJar).toString()
+                            .replace(File.separator, "/");
+                    String childKey = archiveKey + "!/" + nestedEntry;
+                    processNestedJiJJar(
+                            jijJar, childKey, depth + 1, nestedBudget);
+                }
+            }
+        }
+
         // Fabric uses one Knot class loader for every mod. Keeping generated helpers at
         // their shared registration names lets an older transformed jar win class lookup
         // for every other mod. Relocate only the helpers this jar references, just as the
         // module-based loaders do, so their bytecode and listener types stay per-mod.
-        // Only the outer jar links to libraries; a nested jar keeps its own copies.
+        // Only the outer jar links to the mods folder; every jar links to the jars it bundles.
         SyntheticEmbedder.embed(sourceDir, heldEntries, archiveKey, bytecodeTransformer,
                 depth == 0 ? syntheticLibraries : SyntheticLibraries.NONE);
         if (SyntheticEmbedder.hasRegisteredSyntheticReferences(
@@ -1964,26 +1985,6 @@ public class FabricModTransformer {
                         } catch (Exception e) {
                             LOGGER.warn("Failed to process mixin config {}: {}", entryName, e.getMessage());
                         }
-                    }
-                }
-            }
-
-            // Fabric Loader treats each nested JAR as a separate mod. Apply the same class,
-            // resource, and helper processing recursively, while retaining the full parent path
-            // in the synthetic key so common names such as library.jar cannot collide.
-            if (processNestedArchives && depth < MAX_JIJ_DEPTH) {
-                RetromodTransformer.NestedArchiveBudget nestedBudget =
-                        RetromodTransformer.NestedArchiveBudget.defaults();
-                try (var jijStream = Files.walk(sourceDir)) {
-                    for (Path jijJar : jijStream.filter(Files::isRegularFile)
-                            .filter(path -> isNestedJarEntry(sourceDir.relativize(path).toString()
-                                    .replace(File.separator, "/")))
-                            .toList()) {
-                        String nestedEntry = sourceDir.relativize(jijJar).toString()
-                                .replace(File.separator, "/");
-                        String childKey = archiveKey + "!/" + nestedEntry;
-                        processNestedJiJJar(
-                                jijJar, childKey, depth + 1, nestedBudget);
                     }
                 }
             }

@@ -91,6 +91,9 @@ public final class Mc26_2To26_3CoreMoves {
         LegacySwingBridge.register(t);
         LegacyArmorTrimBridge.register(t);
         Legacy263MemberBridge.register(t);
+        // Word wrapping's height, component patch entries, the sign screen's side and text, item layer quads, quad
+        // materials and the entity type constructor.
+        LegacyReshapedMembers263.register(t);
         // Entity.invulnerableTime went private, calculateViewVector static, and the mineshaft piece generator took the builder.
         LegacyClosedMembers263.register(t);
         LegacyCommandSourceBridge.register(t);

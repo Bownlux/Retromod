@@ -70,9 +70,10 @@ import java.util.zip.ZipFile;
  * or a new one appears.
  *
  * <p>The copies a jar reuses are listed in {@link #LINKS_ENTRY}, so a cache can tell when they
- * are gone or when a library arrived after the jar was translated. Libraries must be translated
- * before the jars that use them; {@link #librariesFirst} orders a batch by class references,
- * because 1.12 metadata usually declares no dependencies at all.
+ * are gone or when a library arrived after the jar was translated. A copy it takes from a jar it
+ * bundles is listed as {@code bundled <copy>}, so an addon calling it can take the same copy.
+ * Libraries must be translated before the jars that use them; {@link #librariesFirst} orders a
+ * batch by class references, because 1.12 metadata usually declares no dependencies at all.
  */
 public final class SyntheticLibraries {
 
@@ -82,6 +83,9 @@ public final class SyntheticLibraries {
     public static final String LINKS_ENTRY = "META-INF/retromod-synthetic-links.txt";
     /** Marks a link line naming a library's copy the jar hands a stand-in to while it uses another copy. */
     static final String CROSSES = "crosses ";
+    /** Marks a link line naming a copy that a jar this jar bundles holds, which this jar's classes use. */
+    static final String BUNDLED = "bundled ";
+    private static final int MAX_BUNDLE_DEPTH = 4;
 
     /** A library the jar hands a stand-in to that took another copy: its classes, the stand-in and its copy. */
     record OtherCopy(Set<String> libraryClasses, String standIn, String copy) {}
@@ -135,13 +139,29 @@ public final class SyntheticLibraries {
     public synchronized void add(Path translatedJar) {
         if (frozen || translatedJar == null) return;
         try {
-            Library library = Library.read(translatedJar);
-            libraries.add(library);
-            for (String className : library.classes) classOwners.put(className, library);
-            for (String relocated : library.copies) copyOwners.put(relocated, library);
+            index(Library.read(translatedJar));
         } catch (IOException | RuntimeException e) {
             LOGGER.debug("Could not index {} as a library: {}", translatedJar.getFileName(), e.toString());
         }
+    }
+
+    private void index(Library library) {
+        libraries.add(library);
+        for (String className : library.classes) classOwners.put(className, library);
+        for (String relocated : library.copies) copyOwners.put(relocated, library);
+        // A bundled copy stays with the jar that holds it, not a later jar (such as an old translation) that only lists it.
+        for (String relocated : library.bundled) copyOwners.putIfAbsent(relocated, library);
+    }
+
+    /** A new index of this one's jars, then {@code later}'s, whose classes and copies win where both have one. */
+    public SyntheticLibraries plus(SyntheticLibraries later) {
+        SyntheticLibraries combined = create();
+        for (SyntheticLibraries source : List.of(this, later)) {
+            synchronized (source) {
+                for (Library library : source.libraries) combined.index(library);
+            }
+        }
+        return combined;
     }
 
     /** True when no jar has been indexed, so no stand-in can be reused. */
@@ -236,8 +256,8 @@ public final class SyntheticLibraries {
     /**
      * Whether a translated jar should be translated again against the libraries indexed now: a
      * copy it reuses or converts to is gone, it holds its own copy of a stand-in it would now take
-     * from a library, that library's copy moved, or it hands a stand-in to a library whose copy it
-     * does not convert to yet.
+     * from a library, that library's copy moved, it hands a stand-in to a library whose copy it
+     * does not convert to yet, or a top-level jar now replaces a jar it bundles and took a copy from.
      */
     public synchronized boolean isStale(Path translatedJar) {
         if (frozen || translatedJar == null) return false;
@@ -249,39 +269,52 @@ public final class SyntheticLibraries {
             for (String relocated : self.crossed) {
                 if (!copyOwners.containsKey(relocated)) return true;
             }
-            if (self.provided.isEmpty() || libraries.isEmpty()) return false;
-            Map<String, byte[]> classes = self.ownClassesWithoutRelocation();
-            // The crossings are worked out once and serve both checks below.
-            Map<Library, Set<String>> crossings = crossings(classes, self.provided.keySet());
-            if (crossings.isEmpty()) return false;
-
-            Map<String, String> ownCopies = new HashMap<>();
-            for (String relocated : self.copies) ownCopies.put(standInOf(relocated), relocated);
-            Function<String, byte[]> localStandIn = standIn -> {
-                String relocated = ownCopies.get(standIn);
-                if (relocated == null) return null;
-                try {
-                    byte[] bytes = self.read(relocated + ".class");
-                    return bytes == null ? null : withoutRelocation(bytes);
-                } catch (IOException | RuntimeException e) {
-                    return null;
-                }
-            };
-            Map<String, String> now = borrowFrom(crossings, self.provided.keySet(), localStandIn);
-            for (Map.Entry<String, String> link : now.entrySet()) {
-                if (ownCopies.containsKey(link.getKey())) return true;
-                String had = self.borrowed.get(link.getKey());
-                if (had != null && !had.equals(link.getValue())) return true;
+            if (self.provided.isEmpty()) return false;
+            if (self.bundled.isEmpty()) return !libraries.isEmpty() && linksMoved(self, BundledJars.NONE);
+            // A jar that took copies from the jars it bundles is linked with them under this index, as the embed linked it.
+            try (ZipFile zip = new ZipFile(translatedJar.toFile()); BundledJars bundled = BundledJars.inJar(zip)) {
+                return bundled.under(this).linksMoved(self, bundled);
             }
-            // Every library copy the jar was translated against is listed, so a new one means stale.
-            for (OtherCopy other : othersFrom(crossings, self.provided)) {
-                if (!self.crossed.contains(other.copy())) return true;
-            }
-            return false;
         } catch (IOException | RuntimeException e) {
             LOGGER.debug("Could not check the links of {}: {}", translatedJar.getFileName(), e.toString());
             return false;
         }
+    }
+
+    /** Whether linking {@code self} against this index would take other copies, or cross to a copy it does not convert to. */
+    private synchronized boolean linksMoved(Library self, BundledJars bundled) throws IOException {
+        Map<String, byte[]> classes = self.ownClassesWithoutRelocation();
+        // The crossings are worked out once and serve every check below.
+        Map<Library, Set<String>> crossings = crossings(classes, self.provided.keySet());
+        if (crossings.isEmpty() && self.bundled.isEmpty()) return false;
+
+        Map<String, String> ownCopies = new HashMap<>();
+        for (String relocated : self.copies) ownCopies.put(standInOf(relocated), relocated);
+        Function<String, byte[]> localStandIn = standIn -> {
+            String relocated = ownCopies.get(standIn);
+            if (relocated == null) return null;
+            try {
+                byte[] bytes = self.read(relocated + ".class");
+                return bytes == null ? null : withoutRelocation(bytes);
+            } catch (IOException | RuntimeException e) {
+                return null;
+            }
+        };
+        Map<String, String> now = borrowFrom(crossings, self.provided.keySet(), localStandIn);
+        for (Map.Entry<String, String> link : now.entrySet()) {
+            if (ownCopies.containsKey(link.getKey())) return true;
+            String had = self.borrowed.get(link.getKey());
+            if (had != null && !had.equals(link.getValue())) return true;
+        }
+        // A copy taken from a bundled jar stays only while the jar would take it now; a top-level copy of that jar replaces it.
+        for (String relocated : self.bundled) {
+            if (!relocated.equals(now.get(standInOf(relocated)))) return true;
+        }
+        // Every outside copy the jar was translated against is listed, so a new one means stale.
+        for (OtherCopy other : othersFrom(crossings, self.provided)) {
+            if (!self.crossed.contains(other.copy()) && !bundled.holdsCopy(other.copy())) return true;
+        }
+        return false;
     }
 
     /** Whether an indexed library has a class file for {@code internalName}, read from its entry names alone. */
@@ -893,12 +926,20 @@ public final class SyntheticLibraries {
 
     /** The link list of a jar that reuses {@code borrowed} and hands stand-ins to the copies {@code crossed}. */
     static byte[] linksFile(Map<String, String> borrowed, Set<String> crossed) {
+        return linksFile(borrowed, crossed, Set.of());
+    }
+
+    /** The same, also naming the copies {@code bundled} that jars this one bundles hold. */
+    static byte[] linksFile(Map<String, String> borrowed, Set<String> crossed, Set<String> bundled) {
         StringBuilder text = new StringBuilder();
         for (String relocated : new TreeSet<>(borrowed.values())) {
             text.append(relocated).append('\n');
         }
         for (String relocated : new TreeSet<>(crossed)) {
             text.append(CROSSES).append(relocated).append('\n');
+        }
+        for (String relocated : new TreeSet<>(bundled)) {
+            text.append(BUNDLED).append(relocated).append('\n');
         }
         return text.toString().getBytes(StandardCharsets.UTF_8);
     }
@@ -940,15 +981,22 @@ public final class SyntheticLibraries {
         final Map<String, String> provided;
         /** Library copies this jar hands stand-ins to while it uses other copies itself. */
         final Set<String> crossed;
+        /** Copies held by jars this jar bundles that its own classes use, which travel inside this jar. */
+        final Set<String> bundled;
+        // The bundled copies' classes, read from inside this jar on first use.
+        private Map<String, byte[]> bundledBytes;
 
         private Library(Path jar, Set<String> classes, Set<String> copies,
-                Map<String, String> borrowed, Set<String> crossed) {
+                Map<String, String> borrowed, Set<String> crossed, Set<String> bundled) {
             this.jar = jar;
             this.classes = classes;
             this.copies = copies;
             this.borrowed = borrowed;
             this.crossed = crossed;
-            Map<String, String> all = new HashMap<>(borrowed);
+            this.bundled = bundled;
+            Map<String, String> all = new HashMap<>();
+            for (String relocated : bundled) all.put(standInOf(relocated), relocated);
+            all.putAll(borrowed);
             for (String relocated : copies) all.put(standInOf(relocated), relocated);
             this.provided = all;
         }
@@ -959,6 +1007,7 @@ public final class SyntheticLibraries {
             Set<String> copies = new HashSet<>();
             Map<String, String> borrowed = new HashMap<>();
             Set<String> crossed = new HashSet<>();
+            Set<String> bundled = new HashSet<>();
             try (ZipFile zip = new ZipFile(jar.toFile())) {
                 int count = 0;
                 for (Enumeration<? extends ZipEntry> entries = zip.entries(); entries.hasMoreElements(); ) {
@@ -986,11 +1035,15 @@ public final class SyntheticLibraries {
                             String relocated = line.trim();
                             boolean crosses = relocated.startsWith(CROSSES);
                             if (crosses) relocated = relocated.substring(CROSSES.length()).trim();
+                            boolean inside = relocated.startsWith(BUNDLED);
+                            if (inside) relocated = relocated.substring(BUNDLED.length()).trim();
                             String standIn = standInOf(relocated);
                             if (standIn == null) continue;
                             ZipSecurity.safeEntryName(relocated + ".class");
                             if (crosses) {
                                 crossed.add(relocated);
+                            } else if (inside) {
+                                bundled.add(relocated);
                             } else {
                                 borrowed.put(standIn, relocated);
                             }
@@ -998,15 +1051,66 @@ public final class SyntheticLibraries {
                     }
                 }
             }
-            return new Library(jar, classes, copies, borrowed, crossed);
+            return new Library(jar, classes, copies, borrowed, crossed, bundled);
         }
 
         byte[] read(String entryName) throws IOException {
             try (ZipFile zip = new ZipFile(jar.toFile())) {
                 ZipEntry entry = zip.getEntry(entryName);
-                if (entry == null || entry.isDirectory()) return null;
-                try (InputStream in = zip.getInputStream(entry)) {
-                    return ZipSecurity.safeReadAllBytes(in);
+                if (entry != null && !entry.isDirectory()) {
+                    try (InputStream in = zip.getInputStream(entry)) {
+                        return ZipSecurity.safeReadAllBytes(in);
+                    }
+                }
+            }
+            // A copy this jar's classes take from a jar it bundles is read from inside that jar.
+            if (bundled.isEmpty() || !entryName.endsWith(".class")) return null;
+            String relocated = entryName.substring(0, entryName.length() - ".class".length());
+            return bundled.contains(relocated) ? bundledBytes().get(relocated) : null;
+        }
+
+        private synchronized Map<String, byte[]> bundledBytes() throws IOException {
+            if (bundledBytes != null) return bundledBytes;
+            Map<String, byte[]> found = new HashMap<>();
+            int[] entriesLeft = {MAX_ARCHIVE_ENTRIES};
+            try (ZipFile zip = new ZipFile(jar.toFile())) {
+                for (Enumeration<? extends ZipEntry> entries = zip.entries();
+                        entries.hasMoreElements() && found.size() < bundled.size(); ) {
+                    ZipEntry entry = entries.nextElement();
+                    if (entry.isDirectory() || !BundledJars.isBundledJar(entry.getName())) continue;
+                    try (InputStream in = zip.getInputStream(entry)) {
+                        collectBundled(in, found, 1, entriesLeft);
+                    }
+                }
+            }
+            bundledBytes = found;
+            return found;
+        }
+
+        /** Reads the bundled copies this jar names out of one bundled jar, and the jars that jar bundles in turn. */
+        private void collectBundled(InputStream jarStream, Map<String, byte[]> found, int depth, int[] entriesLeft)
+                throws IOException {
+            InputStream kept = new java.io.FilterInputStream(jarStream) {
+                @Override
+                public void close() {
+                    // The reader of the jar around this one closes the stream.
+                }
+            };
+            try (java.util.zip.ZipInputStream nested = new java.util.zip.ZipInputStream(kept)) {
+                for (ZipEntry entry; found.size() < bundled.size() && (entry = nested.getNextEntry()) != null; ) {
+                    if (--entriesLeft[0] < 0) {
+                        throw new IOException("too many entries in the jars " + jar.getFileName() + " bundles");
+                    }
+                    String name = entry.getName();
+                    if (entry.isDirectory()) continue;
+                    if (name.endsWith(".class")) {
+                        String relocated = name.substring(0, name.length() - ".class".length());
+                        if (bundled.contains(relocated) && !found.containsKey(relocated)) {
+                            found.put(relocated, ZipSecurity.safeReadAllBytes(nested, ZipSecurity.MAX_CLASS_ENTRY_SIZE));
+                        }
+                    } else if (depth < MAX_BUNDLE_DEPTH && BundledJars.isBundledJar(name)) {
+                        collectBundled(nested, found, depth + 1, entriesLeft);
+                    }
                 }
             }
         }

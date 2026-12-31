@@ -42,6 +42,11 @@ public final class Legacy262MemberBridge {
     static final String CREATE_BY_REASON = "(Lnet/minecraft/world/level/storage/ValueInput;Lnet/minecraft/world/level/Level;"
             + "Lnet/minecraft/world/entity/EntitySpawnReason;)Ljava/util/Optional;";
     static final String SPAWN_REASONS = RebuiltApiClasses.ROOT + "minecraft/world/entity/LegacyEntitySpawnReasons";
+    static final String LOAD_BY_REASON = "(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/world/level/Level;"
+            + "Lnet/minecraft/world/entity/EntitySpawnReason;Lnet/minecraft/world/entity/EntityProcessor;)"
+            + "Lnet/minecraft/world/entity/Entity;";
+    static final String SETUP_BUILDER = "net/minecraft/client/renderer/rendertype/RenderSetup$RenderSetupBuilder";
+    static final String SETUPS = RebuiltApiClasses.ROOT + "minecraft/client/renderer/rendertype/LegacyRenderSetups";
     static final String MINECRAFT = "net/minecraft/client/Minecraft";
     static final String FONTS = RebuiltApiClasses.ROOT + "minecraft/client/LegacyFonts";
     static final String FONT_ID = "Lnet/minecraft/resources/Identifier;";
@@ -58,7 +63,12 @@ public final class Legacy262MemberBridge {
         if (lostMember(ClassResourceInspector.read(WORLD_PRESETS), "createFlatWorldDimensions", FLAT_DIMENSIONS)) {
             registerFlatPreset(transformer);
         }
-        if (lostMember(ClassResourceInspector.read(ENTITY_TYPE), "create", CREATE_BY_REASON)) registerCreateByReason(transformer);
+        ClassNode entityType = ClassResourceInspector.read(ENTITY_TYPE);
+        if (lostMember(entityType, "create", CREATE_BY_REASON)) registerCreateByReason(transformer);
+        if (lostMember(entityType, "loadEntityRecursive", LOAD_BY_REASON)) registerLoadByReason(transformer);
+        if (lostMember(ClassResourceInspector.read(SETUP_BUILDER), "bufferSize", "(I)L" + SETUP_BUILDER + ";")) {
+            registerBufferSize(transformer);
+        }
         if (lostFontIds(ClassResourceInspector.read(MINECRAFT))) registerFontIds(transformer);
     }
 
@@ -86,6 +96,21 @@ public final class Legacy262MemberBridge {
     static void registerCreateByReason(RetromodTransformer transformer) {
         RebuiltApiClasses.registerTree(transformer, SPAWN_REASONS);
         transformer.registerMethodRedirect(ENTITY_TYPE, "create", CREATE_BY_REASON, SPAWN_REASONS, "create", CREATE_BY_REASON);
+    }
+
+    /** {@code EntityType.loadEntityRecursive(tag, level, reason, processor)}; Collective loads a schematic's entities with it. */
+    static void registerLoadByReason(RetromodTransformer transformer) {
+        RebuiltApiClasses.registerTree(transformer, SPAWN_REASONS);
+        transformer.registerMethodRedirect(ENTITY_TYPE, "loadEntityRecursive", LOAD_BY_REASON, SPAWN_REASONS, "loadEntityRecursive",
+                LOAD_BY_REASON);
+    }
+
+    /** {@code RenderSetupBuilder.bufferSize(size)}, which 26.2 dropped; Veinminer sets one on its highlight render type. */
+    static void registerBufferSize(RetromodTransformer transformer) {
+        RebuiltApiClasses.registerTree(transformer, SETUPS);
+        String builder = "L" + SETUP_BUILDER + ";";
+        transformer.registerMethodRedirect(SETUP_BUILDER, "bufferSize", "(I)" + builder, SETUPS, "bufferSize",
+                "(" + builder + "I)" + builder, true);
     }
 
     /** Whether the host class lacks the member; offline the version decides. */

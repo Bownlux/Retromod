@@ -3,6 +3,9 @@ package net.minecraft.world.level.block.entity;
 
 public class SignText {
     public static final SignText EMPTY = null;
+    public static final int LINES = 4;
+    public net.minecraft.world.item.DyeColor getColor() { throw new UnsupportedOperationException(); }
+    public boolean hasGlowingText() { throw new UnsupportedOperationException(); }
     public SignText withGlowingText(boolean glowing) { throw new UnsupportedOperationException(); }
     public SignText withColor(net.minecraft.world.item.DyeColor color) { throw new UnsupportedOperationException(); }
     public boolean hasAnyClickCommands(boolean filtered) { throw new UnsupportedOperationException(); }
@@ -15,5 +18,7 @@ public class SignText {
     public Mutable setLine(int line, net.minecraft.network.chat.Component message, net.minecraft.network.chat.Component filtered) { throw new UnsupportedOperationException(); }
         public Mutable setLine(int line, net.minecraft.network.chat.Component message) { throw new UnsupportedOperationException(); }
         public SignText asImmutable() { throw new UnsupportedOperationException(); }
+        public Mutable setColor(net.minecraft.world.item.DyeColor color) { throw new UnsupportedOperationException(); }
+        public Mutable setTextGlowing(boolean glowing) { throw new UnsupportedOperationException(); }
     }
 }

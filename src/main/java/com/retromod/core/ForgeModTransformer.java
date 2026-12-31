@@ -237,6 +237,14 @@ public class ForgeModTransformer {
             com.retromod.mixin.MixinRelocations.applyToDirectory(tempDir, bytecodeTransformer);
             // Last, a reference the host still lacks goes to Retromod's rebuilt old-shape member, which the embed then copies in.
             OldShapeRelink.applyToDirectory(tempDir, bytecodeTransformer, hostLoaderName(), targetMcVersion);
+            // Patch metadata in nested Jar-in-Jar deps. A bundled dep carries its
+            // own mods.toml with a stale minecraft versionRange Forge would reject.
+            // They are done before this mod's embed, which takes their copy of a stand-in it hands them.
+            int jijPatched = patchJarInJarMetadata(tempDir, 1,
+                    RetromodTransformer.NestedArchiveBudget.defaults(), originalName);
+            if (jijPatched > 0) {
+                LOGGER.debug(RetromodLog.DETAIL, "Patched metadata in {} JIJ dependencies", jijPatched);
+            }
             // Embed registered synthetic classes this mod references under a
             // unique-per-mod Retromod package (split-package-safe) and redirect
             // the mod's references there.
@@ -268,14 +276,6 @@ public class ForgeModTransformer {
             // NeoForge adds enum values only from metadata it reads before the game starts.
             com.retromod.shim.forge.LegacyRarityBridge.declareInJar(tempDir,
                     tempDir.resolve("META-INF/neoforge.mods.toml"), rarities);
-
-            // Patch metadata in nested Jar-in-Jar deps. A bundled dep carries its
-            // own mods.toml with a stale minecraft versionRange Forge would reject.
-            int jijPatched = patchJarInJarMetadata(tempDir, 1,
-                    RetromodTransformer.NestedArchiveBudget.defaults(), originalName);
-            if (jijPatched > 0) {
-                LOGGER.debug(RetromodLog.DETAIL, "Patched metadata in {} JIJ dependencies", jijPatched);
-            }
 
             // Stamp the manifest so runtime code can tell a Retromod-brought mod from a
             // native one (#14/#46). The Fabric path already stamps Retromod-Transformed.
@@ -863,6 +863,10 @@ public class ForgeModTransformer {
             int relocatedMixins = com.retromod.mixin.MixinRelocations.applyToDirectory(tempDir, bytecodeTransformer);
             // As for the outer mod, a reference the host still lacks goes to a rebuilt old-shape member.
             int relinked = OldShapeRelink.applyToDirectory(tempDir, bytecodeTransformer, hostLoaderName(), targetMcVersion);
+            // The jars this library bundles come first, so its embed can take their copy of a stand-in it hands them.
+            int nestedPatched = depth < MAX_JIJ_DEPTH
+                    ? patchJarInJarMetadata(tempDir, depth + 1, budget, archiveKey)
+                    : 0;
             // A bundled library loads as its own mod file, so it needs its own copy of every
             // synthetic its rewritten classes now name, exactly like the outer mod. The key carries
             // the parent path, as on the CLI and AOT paths, so two parents bundling different
@@ -892,10 +896,6 @@ public class ForgeModTransformer {
             boolean promotedToml = promoteToNeoForgeToml(tempDir, staleNeoForgeToml);
             TomlMixinConfigs.listInDirectory(tempDir, targetMcVersion, promotedToml,
                     nestedVersion != null ? nestedVersion : outerVersion);
-
-            int nestedPatched = depth < MAX_JIJ_DEPTH
-                    ? patchJarInJarMetadata(tempDir, depth + 1, budget, archiveKey)
-                    : 0;
 
             boolean changed = classesTransformed > 0 || refmapsTransformed > 0
                     || accessTransformerNormalized || strippedSynthetic || synthetics > 0 || clientStandIns > 0

@@ -222,7 +222,9 @@ public final class SyntheticEmbedder {
     public static int embed(Path modDir, Map<String, byte[]> heldEntries, String uniqueKey,
             RetromodTransformer transformer, SyntheticLibraries libraries) {
         Map<String, byte[]> synthetics = transformer.getSyntheticClassesForHost();
-        try {
+        // The jars this mod bundles are libraries too, under the installed ones: a stand-in handed to one takes its copy.
+        try (BundledJars bundled = BundledJars.inFolder(modDir)) {
+            SyntheticLibraries linked = bundled.under(libraries);
             final List<Path> classFiles;
             try (var s = Files.walk(modDir)) {
                 classFiles = s.filter(p -> p.toString().endsWith(".class"))
@@ -233,7 +235,7 @@ public final class SyntheticEmbedder {
             // which registered synthetics does this mod reference?
             Set<String> referenced = new HashSet<>();
             // The mod's classes are kept only when a library could lend it stand-ins; their names always.
-            boolean linking = libraries != null && !libraries.isEmpty();
+            boolean linking = linked != null && !linked.isEmpty();
             Map<String, byte[]> ownClasses = new HashMap<>();
             Set<String> ownClassNames = new HashSet<>();
             for (Path cf : classFiles) {
@@ -261,7 +263,7 @@ public final class SyntheticEmbedder {
             expandTransitively(referenced, synthetics, transformer.getClassRedirectsForHostCode());
 
             String base = embeddedBase(uniqueKey);
-            Relocation relocation = relocate(base, referenced, ownClasses, synthetics, libraries);
+            Relocation relocation = relocate(base, referenced, ownClasses, synthetics, linked);
             Map<String, String> rename = relocation.names();
             Remapper remapper = new SimpleRemapper(modClassRemapping(rename, transformer, ownClassNames));
             Set<String> forgeBranch = transformer.forgeBranchClasses();
@@ -270,7 +272,7 @@ public final class SyntheticEmbedder {
                     new SimpleRemapper(syntheticRemapping(rename, transformer)), synthetics, transformer);
 
             // Calls and overrides crossing into a library that took another copy convert the value there.
-            StandInAdapters adapters = adaptersFor(base, relocation, referenced, ownClasses, synthetics, libraries);
+            StandInAdapters adapters = adaptersFor(base, relocation, referenced, ownClasses, synthetics, linked);
             if (adapters != null) readMixinConfigs(modDir, adapters);
             Map<Path, byte[]> rewrittenClasses = new HashMap<>();
             for (Path cf : classFiles) {
@@ -323,11 +325,11 @@ public final class SyntheticEmbedder {
                 Files.write(output.getKey(), output.getValue());
             }
             rewrittenHeld.forEach(heldEntries::put);
-            if (!relocation.borrowed().isEmpty() || adapters != null) {
-                Path links = ZipSecurity.safeResolve(modDir, SyntheticLibraries.LINKS_ENTRY);
-                Files.createDirectories(links.getParent());
-                Files.write(links, SyntheticLibraries.linksFile(relocation.borrowed(),
-                        adapters == null ? Set.of() : adapters.crossed()));
+            byte[] links = linksFile(relocation, adapters, bundled);
+            if (links != null) {
+                Path linksFile = ZipSecurity.safeResolve(modDir, SyntheticLibraries.LINKS_ENTRY);
+                Files.createDirectories(linksFile.getParent());
+                Files.write(linksFile, links);
             }
             relocation.log("'" + uniqueKey + "'", base);
             return relocation.local().size();
@@ -480,7 +482,9 @@ public final class SyntheticEmbedder {
         Path tmp;
         Relocation relocation;
         String base;
-        try (var zip = new java.util.zip.ZipFile(targetJar.toFile())) {
+        try (var zip = new java.util.zip.ZipFile(targetJar.toFile()); BundledJars bundled = BundledJars.inJar(zip)) {
+            // The jars this one bundles are libraries too, under the installed ones: a stand-in handed to one takes its copy.
+            SyntheticLibraries linked = bundled.under(libraries);
             for (var all = zip.entries(); all.hasMoreElements(); ) {
                 java.util.zip.ZipEntry e = all.nextElement();
                 if (entries.size() >= MAX_ARCHIVE_ENTRIES) {
@@ -538,7 +542,7 @@ public final class SyntheticEmbedder {
             expandTransitively(referenced, synthetics, transformer.getClassRedirectsForHostCode());
 
             base = embeddedBase(uniqueKey);
-            relocation = relocate(base, referenced, ownClasses, synthetics, libraries);
+            relocation = relocate(base, referenced, ownClasses, synthetics, linked);
             Map<String, String> rename = relocation.names();
             Remapper remapper = new SimpleRemapper(modClassRemapping(rename, transformer, ownClasses.keySet()));
             Set<String> forgeBranch = transformer.forgeBranchClasses();
@@ -547,7 +551,7 @@ public final class SyntheticEmbedder {
                     new SimpleRemapper(syntheticRemapping(rename, transformer)), synthetics, transformer);
 
             // Calls and overrides crossing into a library that took another copy convert the value there.
-            StandInAdapters adapters = adaptersFor(base, relocation, referenced, ownClasses, synthetics, libraries);
+            StandInAdapters adapters = adaptersFor(base, relocation, referenced, ownClasses, synthetics, linked);
             if (adapters != null) {
                 for (var en : entries.entrySet()) {
                     if (StandInAdapters.mayBeMixinConfig(en.getKey())) adapters.readMixinConfig(en.getValue());
@@ -563,10 +567,8 @@ public final class SyntheticEmbedder {
                 }
                 out.put(en.getKey(), v);
             }
-            if (!relocation.borrowed().isEmpty() || adapters != null) {
-                out.put(SyntheticLibraries.LINKS_ENTRY, SyntheticLibraries.linksFile(relocation.borrowed(),
-                        adapters == null ? Set.of() : adapters.crossed()));
-            }
+            byte[] links = linksFile(relocation, adapters, bundled);
+            if (links != null) out.put(SyntheticLibraries.LINKS_ENTRY, links);
             if (adapters != null) {
                 for (Map.Entry<String, byte[]> adapter : adapters.adapters().entrySet()) {
                     String adapterName = validateEntryName(adapter.getKey() + ".class", false);
@@ -719,12 +721,12 @@ public final class SyntheticEmbedder {
         }
 
         Set<String> referenced = new HashSet<>();
-        Set<String> ownClassNames = new HashSet<>();
+        Map<String, byte[]> ownClasses = new HashMap<>();
         for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
             if (entry.getKey().endsWith(".class")) {
                 referenced.addAll(referencedClasses(entry.getValue()));
                 if (!entry.getKey().startsWith("META-INF/")) {
-                    ownClassNames.add(entry.getKey().substring(0, entry.getKey().length() - ".class".length()));
+                    ownClasses.put(entry.getKey().substring(0, entry.getKey().length() - ".class".length()), entry.getValue());
                 }
             }
         }
@@ -734,8 +736,15 @@ public final class SyntheticEmbedder {
         expandTransitively(referenced, synthetics, transformer.getClassRedirectsForHostCode());
 
         String base = embeddedBase(uniqueKey);
-        Map<String, String> rename = relocationMap(base, referenced);
-        Remapper remapper = new SimpleRemapper(modClassRemapping(rename, transformer, ownClassNames));
+        // A stand-in this jar hands to a jar it bundles takes that jar's copy; every other one is embedded here.
+        Relocation relocation;
+        byte[] links;
+        try (BundledJars bundled = BundledJars.inEntries(entries)) {
+            relocation = relocate(base, referenced, ownClasses, synthetics, bundled.under(SyntheticLibraries.NONE));
+            links = linksFile(relocation, null, bundled);
+        }
+        Map<String, String> rename = relocation.names();
+        Remapper remapper = new SimpleRemapper(modClassRemapping(rename, transformer, ownClasses.keySet()));
         Remapper syntheticRemapper = memberAware(
                 new SimpleRemapper(syntheticRemapping(rename, transformer)), synthetics, transformer);
         java.util.LinkedHashMap<String, byte[]> outputEntries = new java.util.LinkedHashMap<>();
@@ -744,7 +753,8 @@ public final class SyntheticEmbedder {
             if (entry.getKey().endsWith(".class")) data = remap(data, remapper);
             outputEntries.put(entry.getKey(), data);
         }
-        for (String internalName : referenced) {
+        if (links != null) outputEntries.put(SyntheticLibraries.LINKS_ENTRY, links);
+        for (String internalName : relocation.local()) {
             if (outputEntries.size() >= MAX_ARCHIVE_ENTRIES) {
                 throw new IOException("synthetic output would exceed the nested JAR entry limit");
             }
@@ -755,7 +765,7 @@ public final class SyntheticEmbedder {
             }
             outputEntries.put(generatedName, remap(synthetics.get(internalName), syntheticRemapper));
         }
-        EmbeddedMixins.addTo(outputEntries, EmbeddedMixins.entries(base, referenced, rename, tomls(entries), uniqueKey));
+        EmbeddedMixins.addTo(outputEntries, EmbeddedMixins.entries(base, relocation.local(), rename, tomls(entries), uniqueKey));
         JarSignatureSanitizer.sanitizeEntries(outputEntries);
 
         BoundedMemoryOutput encoded = new BoundedMemoryOutput(maxOutputBytes, jarData.length);
@@ -767,7 +777,7 @@ public final class SyntheticEmbedder {
                 output.closeEntry();
             }
         }
-        return new ByteEmbeddingResult(encoded.toByteArray(), referenced.size(), true);
+        return new ByteEmbeddingResult(encoded.toByteArray(), relocation.local().size(), true);
     }
 
     /** Internal class names referenced by a class. */
@@ -910,6 +920,16 @@ public final class SyntheticEmbedder {
                         target, borrowed.size());
             }
         }
+    }
+
+    /** The link list naming the copies a jar takes from other jars and from the jars it bundles, or null for none. */
+    private static byte[] linksFile(Relocation relocation, StandInAdapters adapters, BundledJars bundled) {
+        Map<String, String> borrowed = bundled.outside(relocation.borrowed());
+        Set<String> crossed = adapters == null ? Set.of() : bundled.outside(adapters.crossed());
+        // A bundled jar's copy travels inside this jar, so a cache never finds it missing; an addon can take it too.
+        Set<String> inside = bundled.inside(relocation.borrowed());
+        if (borrowed.isEmpty() && crossed.isEmpty() && inside.isEmpty()) return null;
+        return SyntheticLibraries.linksFile(borrowed, crossed, inside);
     }
 
     /** The adapter plan for libraries this jar hands a stand-in to that took another copy, or null if none did. */

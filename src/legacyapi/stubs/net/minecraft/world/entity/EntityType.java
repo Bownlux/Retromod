@@ -2,6 +2,16 @@
 package net.minecraft.world.entity;
 
 public class EntityType<T extends Entity> implements net.minecraft.world.flag.FeatureElement {
+    // 26.3 and newer.
+    public EntityType(EntityFactory<T> factory, MobCategory category, boolean serialize, boolean summon, boolean fireImmune,
+            boolean canSpawnFarFromPlayer, net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> immuneTo,
+            EntityDimensions dimensions, float spawnDimensionsScale, int clientTrackingRange, int updateInterval, String descriptionId,
+            java.util.Optional<net.minecraft.resources.ResourceKey<net.minecraft.world.level.storage.loot.LootTable>> lootTable,
+            net.minecraft.world.flag.FeatureFlagSet requiredFeatures, boolean allowedInPeaceful, boolean trackDeltas) {}
+    public boolean isBlockDangerous(net.minecraft.world.level.block.state.BlockState state) { throw new UnsupportedOperationException(); }
+    public interface EntityFactory<T extends Entity> {
+        T create(EntityType<T> type, net.minecraft.world.level.Level level);
+    }
     // 26.4 shapes.
     public T create(net.minecraft.server.level.ServerLevel level, PostSpawnProcessor<T> postSpawn, net.minecraft.core.BlockPos pos, EntitySpawnReason reason,
             boolean alignPosition, boolean invertY) { throw new UnsupportedOperationException(); }

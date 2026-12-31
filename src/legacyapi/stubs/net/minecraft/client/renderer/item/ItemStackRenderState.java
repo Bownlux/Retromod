@@ -30,6 +30,8 @@ public class ItemStackRenderState {
 
     public class LayerRenderState {
         public void setUsesBlockLight(boolean usesBlockLight) { throw new UnsupportedOperationException(); }
+        // 26.3 and newer.
+        public void setQuads(net.minecraft.client.resources.model.geometry.ItemQuads quads) { throw new UnsupportedOperationException(); }
         public void setExtents(Supplier<Vector3fc[]> extents) { throw new UnsupportedOperationException(); }
         public void setParticleMaterial(Material.Baked particleMaterial) { throw new UnsupportedOperationException(); }
         public void setItemTransform(ItemTransform transform) { throw new UnsupportedOperationException(); }
