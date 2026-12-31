@@ -5880,6 +5880,11 @@ public class RetromodTransformer implements ClassFileTransformer {
         repaired = com.retromod.shim.common.LegacyVertexConsumerAdapter.apply(repaired,
                 syntheticClasses.containsKey(com.retromod.shim.common.LegacyVertexApiBridge.HELPER),
                 syntheticClasses.containsKey(com.retromod.shim.common.LegacyVertexApiBridge.INTERMEDIARY_HELPER));
+        // Only where the host made an interface method abstract that old classes never wrote, such as DFU 10's booleans.
+        if (postProcessFlags.contains(com.retromod.shim.common.LegacyAddedAbstractMethods.FLAG)) {
+            repaired = com.retromod.shim.common.LegacyAddedAbstractMethods.apply(repaired, postProcessFlags::contains,
+                    limitVersion());
+        }
         // Only where its helper is registered (26.1+), so the render state and submit it adds can embed it.
         if (syntheticClasses.containsKey(com.retromod.shim.common.LegacyBlockEntityRendererAdapter.HELPER)) {
             repaired = com.retromod.shim.common.LegacyBlockEntityRendererAdapter.apply(repaired, modSourceVersion);

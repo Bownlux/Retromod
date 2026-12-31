@@ -8,4 +8,6 @@ public interface DynamicOps<T> {
     default DataResult<String> getStringValue(T input) { throw new UnsupportedOperationException(); }
     <U> U convertTo(DynamicOps<U> outOps, T input);
     T createMap(Stream<Pair<T, T>> map);
+    default T createByte(byte value) { throw new UnsupportedOperationException(); }
+    default DataResult<Number> getNumberValue(T input) { throw new UnsupportedOperationException(); }
 }

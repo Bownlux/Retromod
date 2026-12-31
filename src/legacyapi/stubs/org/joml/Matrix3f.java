@@ -4,4 +4,5 @@ package org.joml;
 public class Matrix3f implements Matrix3fc {
     public Matrix3f() {}
     public Vector3f transform(Vector3f vector) { throw new UnsupportedOperationException(); }
+    public Matrix3f rotate(Quaternionfc quaternion) { throw new UnsupportedOperationException(); }
 }

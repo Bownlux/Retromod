@@ -68,6 +68,8 @@ public final class Mc26_1To26_2CoreMoves {
         // The chunk's moved flag, the spawn entry codec and the villager type constants changed shape between
         // 1.21.5 and 26.2, so a mod built before them meets all three here.
         LegacyWorldgenMembersBridge.registerOlder(t);
+        // DFU 10's boolean methods and ComponentPath.leafComponent became abstract, so old classes get them.
+        LegacyAddedAbstractMethods.register(t, "26.2");
 
         t.registerClassRedirect("com/mojang/blaze3d/pipeline/RenderPipeline$UniformDescription",
                 "com/mojang/blaze3d/pipeline/BindGroupLayout$UniformDescription");

@@ -15,4 +15,6 @@ public class Matrix4f implements Matrix4fc {
     public Matrix4f translation(float x, float y, float z) { throw new UnsupportedOperationException(); }
 
     public Matrix4f translate(float x, float y, float z) { throw new UnsupportedOperationException(); }
+
+    public Matrix4f rotate(Quaternionfc quaternion) { throw new UnsupportedOperationException(); }
 }
