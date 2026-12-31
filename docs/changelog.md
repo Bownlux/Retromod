@@ -12,13 +12,19 @@ This page keeps the release history readable. The [full technical changelog](htt
 
 ### Snapshot 9, unreleased
 
-- Keeps more mods built for 26.1 working on 26.4 on every loader, by pointing their calls to removed members at rebuilt ones while a mod's own overrides of those members still run. Of 100 top Fabric mods built only for 26.1, 56 now link fully on 26.4.1, up from 37 in snapshot 8. Of 35 top NeoForge mods, 17 do, up from 10 (link surveys, December 30, 2026).
+- Keeps more mods built for 26.1 working on 26.4 on every loader, by pointing their calls to removed members at rebuilt ones while a mod's own overrides of those members still run. Of 98 top Fabric mods built only for 26.1 that carry code of their own, 45 now link fully on 26.4.1, up from 26 in snapshot 8. Of 35 top NeoForge mods, 14 do, up from 7 (link surveys, December 31, 2026).
 - Restores the old fuel table and fuel events for Fabric mods on 26.3 and newer.
 - Restores the old flat world preset, entity loading from saved data, font ids, per-axis block walk and command argument constructors on every loader.
 - Keeps old mods that ask for the bootstrap registration lookup working on 26.4 when the call comes after the registries froze.
 - Fixes ResourcefulLib, rrls and Patchouli references that Retromod itself had broken on 26.4, and prevents a crash with the narrator on in old centered icon buttons.
+- Keeps every class of a mod whose class names differ only in letter case on macOS and Windows, where one used to overwrite the other during translation.
+- Keeps 26.1 Fabric mods that use the level extraction callbacks starting on 26.2 and newer.
+- Gives old classes the interface methods 26.2 and 26.3 made abstract, such as DFU's boolean methods and `Axis.rotate`, so they no longer fail with `AbstractMethodError`.
+- Routes old uses of game members 26.3 and 26.4 made private or static, such as `Entity.invulnerableTime`, to forms the game allows.
+- Unseals `Holder` for Fabric mods translated with the CLI, as in-game translation already did.
+- Fixes Retromod's own rebuilt density, particle and culling helpers on 26.4.1.
 
-Some rebuilt members are close substitutes rather than exact ones. A rebuilt fuel builder cannot list or remove vanilla fuels, and Forge and NeoForge mods that use the old fuel table are not covered yet. Mods built for 26.2 or 26.3 and old render calls are not covered yet. For a Forge or NeoForge target, the CLI needs the loader's patched client as `--mc-jar` for the rebuilt members.
+Some rebuilt members are close substitutes rather than exact ones. A rebuilt fuel builder cannot list or remove vanilla fuels, and Forge and NeoForge mods that use the old fuel table are not covered yet. Mods built for 26.2 or 26.3 and old render calls are not covered yet. For a Forge or NeoForge target, the CLI needs the loader's patched client as `--mc-jar` for the rebuilt members. A Forge or NeoForge mod that implements `Holder` itself still fails on hosts that seal it.
 
 ### Snapshot 8, December 21, 2026
 
