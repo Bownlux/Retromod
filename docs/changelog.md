@@ -12,7 +12,7 @@ This page keeps the release history readable. The [full technical changelog](htt
 
 ### Snapshot 9, unreleased
 
-- Keeps more mods built for 26.1 working on 26.4 on every loader, by pointing their calls to removed members at rebuilt ones while a mod's own overrides of those members still run. Of 98 top Fabric mods built only for 26.1 that carry code of their own, 45 now link fully on 26.4.1, up from 26 in snapshot 8. Of 35 top NeoForge mods, 14 do, up from 7 (link surveys, December 31, 2026).
+- Keeps more mods built for 26.1 working on 26.4 on every loader, by pointing their calls to removed members at rebuilt ones while a mod's own overrides of those members still run. Of 98 top Fabric mods built only for 26.1 that carry code of their own, 60 now link fully on 26.4.1, up from 26 in snapshot 8. Of 35 top NeoForge mods, 17 do, up from 7 (link surveys, December 31, 2026).
 - Restores the old fuel table and fuel events for Fabric mods on 26.3 and newer.
 - Restores the old flat world preset, entity loading from saved data, font ids, per-axis block walk and command argument constructors on every loader.
 - Keeps old mods that ask for the bootstrap registration lookup working on 26.4 when the call comes after the registries froze.
@@ -23,8 +23,12 @@ This page keeps the release history readable. The [full technical changelog](htt
 - Routes old uses of game members 26.3 and 26.4 made private or static, such as `Entity.invulnerableTime`, to forms the game allows.
 - Unseals `Holder` for Fabric mods translated with the CLI, as in-game translation already did.
 - Fixes Retromod's own rebuilt density, particle and culling helpers on 26.4.1.
+- Answers old GLFW key names and scancodes and shows tinyfd's file, folder and message dialogs through SDL on 26.3 and newer, and lands old keypad divide and subtract, world and menu keybinds on their keys there.
+- Gives old tabs, sprite sets, enum command arguments and advancement screens the methods 26.2 to 26.4 made required, and rebuilds 26.1's full-width tab bar on 26.4.
+- Repairs old calls to word-wrapped text, component patches, sign screens, item layer quads, quad material constructors, entity types and configured features that 26.2 and 26.3 reshaped.
+- Fixes mods that pass a Retromod helper to a library jar they bundle, which stopped with `NoSuchMethodError`.
 
-Some rebuilt members are close substitutes rather than exact ones. A rebuilt fuel builder cannot list or remove vanilla fuels, and Forge and NeoForge mods that use the old fuel table are not covered yet. Mods built for 26.2 or 26.3 and old render calls are not covered yet. For a Forge or NeoForge target, the CLI needs the loader's patched client as `--mc-jar` for the rebuilt members. A Forge or NeoForge mod that implements `Holder` itself still fails on hosts that seal it.
+Some rebuilt members are close substitutes rather than exact ones. A rebuilt fuel builder cannot list or remove vanilla fuels, and Forge and NeoForge mods that use the old fuel table are not covered yet. Mods built for 26.2 or 26.3 and old render calls are not covered yet. For a Forge or NeoForge target, the CLI needs the loader's patched client as `--mc-jar` for the rebuilt members. A Forge or NeoForge mod that implements `Holder` itself still fails on hosts that seal it. Other GLFW calls, such as input callbacks, cursors, joysticks, the clipboard and window calls, and tinyfd's other calls still fail on 26.3 and newer. A subclass's own drawing on 26.1's tab bar does not run on 26.4, and MoreCulling still does not link on 26.4.1.
 
 ### Snapshot 8, December 21, 2026
 
