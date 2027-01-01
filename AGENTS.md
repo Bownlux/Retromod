@@ -283,7 +283,7 @@ When you fix a user-reported issue, add a regression case for it to the **Retrom
 
 2. **Don't delete old shims.** Every shim from 1.12.2 onwards must stay. People translate ancient mods.
 
-3. **TOML parsing is fragile.** The simple TOML parser can't handle `[[dependencies.modid]]` array-of-tables properly (entries overwrite each other). Use `extractMcVersionFromToml()` regex approach instead.
+3. **TOML parsing is fragile.** The simple TOML parser can't handle `[[dependencies.modid]]` array-of-tables properly (entries overwrite each other). Use `extractMcVersionFromToml()` regex approach instead. Mods also write dependencies as inline arrays (`dependencies.modid = [{modId = 'minecraft', ...}]`, Zoomify and Controlify); read and patch those through `ModsTomlEntries`, which keeps each value's position. A header that is one quoted key, `[["dependencies.modid"]]` as YetAnotherConfigLib writes it, is a top-level key to NightConfig, so FML never reads it as a dependency.
 
 4. **AOT cache invalidation is automatic since 1.2.0-snapshot.7.** Every AOT cache directory (`config/retromod/aot-cache/`, `retromod-cache/full-aot/`) carries a `.cache-stamp` (Retromod version + executable-surface self-hash, `AotCacheStamp`); on startup a mismatched or missing stamp wipes the directory. So packaged builds never serve a previous build's transforms. Residual dev caveat: on an unpackaged classpath (`mvn exec`/IDE) the self-hash is unresolvable and the stamp degrades to version-only, so same-version dev iterations still need a manual `rm -rf config/retromod/aot-cache/`.
 
