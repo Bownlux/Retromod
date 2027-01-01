@@ -4,12 +4,21 @@
  */
 package com.retromod.inplace;
 
+import com.retromod.core.ForgeModTransformer;
+import com.retromod.core.SyntheticLibraries;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.jar.Attributes;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -161,6 +170,134 @@ class ForgeModMetadataTest {
                 "26.3", "26.3.0.43-beta"));
         assertTrue(ForgeModMetadata.loaderWouldLoad(neoForge, ForgeModMetadata.NEOFORGE_TOML,
                 "1.21.1", "21.1.252"));
+    }
+
+    /** Zoomify 2.17.2's own neoforge.mods.toml, which writes its mods and dependencies as inline arrays. */
+    private static final String ZOOMIFY = """
+            modLoader = 'klf'
+            loaderVersion = '[1,)'
+            license = 'LGPL-3.0-or-later'
+            mods = [{modId = 'zoomify', version = '2.17.2+mc26.1.2', displayName = 'Zoomify'}]
+            dependencies.zoomify = [{modId = 'minecraft', type = 'required', versionRange = '[26.1,26.2)'}, {modId = 'yet_another_config_lib_v3', type = 'required', versionRange = '(,)'}, {modId = 'controlify', type = 'optional', versionRange = '[4.0.0-alpha,)', side = 'CLIENT'}]
+            mixins = [{config = 'zoomify.mixins.json'}]
+            """;
+    private static final String NEOFORGE_2641 = "26.4.1.4-beta";
+
+    @Test
+    @DisplayName("the inline array form gives the mod ids, version, and dependency rules the table form gives")
+    void readsTheInlineArrayForm() {
+        ForgeModMetadata zoomify = ForgeModMetadata.parse(ForgeModMetadata.NEOFORGE_TOML, ZOOMIFY, null);
+
+        assertEquals(List.of("zoomify"), zoomify.modIds());
+        assertEquals("2.17.2+mc26.1.2", zoomify.firstVersion());
+        assertEquals(List.of(
+                new ForgeModMetadata.Dependency("minecraft", "[26.1,26.2)", ForgeModMetadata.Requirement.REQUIRED),
+                new ForgeModMetadata.Dependency("yet_another_config_lib_v3", "(,)", ForgeModMetadata.Requirement.REQUIRED),
+                new ForgeModMetadata.Dependency("controlify", "[4.0.0-alpha,)", ForgeModMetadata.Requirement.OPTIONAL)),
+                zoomify.dependencies());
+    }
+
+    @Test
+    @DisplayName("an inline minecraft range that leaves out the host means the loader refuses the jar")
+    void inlineMinecraftRangeWithoutTheHostIsRefused() {
+        // Repurposed Structures' shape: a [[mods]] table, then the dependencies inline under [dependencies].
+        String toml = "modLoader=\"javafml\"\nloaderVersion=\"[4,)\"\n[[mods]]\nmodId=\"repurposed_structures\"\n"
+                + "[dependencies]\n\"repurposed_structures\" = [\n"
+                + "    { modId = \"neoforge\", type = \"required\", versionRange = \"[26.3.0.37-beta,)\" },\n"
+                + "    { modId = \"minecraft\", type = \"required\", versionRange = \"%s\" },\n]\n";
+        Optional<ForgeModMetadata> old = Optional.of(ForgeModMetadata.parse(
+                ForgeModMetadata.NEOFORGE_TOML, toml.formatted("[26.3,26.4)"), null));
+        Optional<ForgeModMetadata> open = Optional.of(ForgeModMetadata.parse(
+                ForgeModMetadata.NEOFORGE_TOML, toml.formatted("[26.3,)"), null));
+
+        assertFalse(ForgeModMetadata.loaderWouldLoad(old, ForgeModMetadata.NEOFORGE_TOML, "26.4.1", NEOFORGE_2641),
+                "NeoForge 26.4.1 refuses [26.3,26.4), so the jar is held back for translation");
+        assertTrue(ForgeModMetadata.loaderWouldLoad(open, ForgeModMetadata.NEOFORGE_TOML, "26.4.1", NEOFORGE_2641));
+    }
+
+    @Test
+    @DisplayName("Zoomify is held back on NeoForge 26.4.1, and its in-place translation is one the loader takes")
+    void zoomifyIsTranslatedIntoAJarTheLoaderTakes(@TempDir Path directory) throws Exception {
+        Path source = directory.resolve("zoomify-fixture.jar");
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(source))) {
+            out.putNextEntry(new JarEntry(ForgeModMetadata.NEOFORGE_TOML));
+            out.write(ZOOMIFY.getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+        }
+
+        Path translated = new ForgeModTransformer("26.4.1").translateOrThrow(source,
+                Files.createDirectory(directory.resolve("staging")), SyntheticLibraries.NONE);
+        Optional<ForgeModMetadata> facts = ForgeModMetadata.readEffective(translated);
+
+        assertFalse(ForgeModMetadata.loaderWouldLoad(ForgeModMetadata.readEffective(source),
+                ForgeModMetadata.NEOFORGE_TOML, "26.4.1", NEOFORGE_2641));
+        assertEquals(List.of("zoomify"), facts.orElseThrow().modIds(), "the cache records the translated jar's mod id");
+        assertTrue(ForgeModMetadata.loaderWouldLoad(facts, ForgeModMetadata.NEOFORGE_TOML, "26.4.1", NEOFORGE_2641),
+                "the translated copy opens Minecraft from the host and makes its libraries optional");
+    }
+
+    /** YetAnotherConfigLib 3.9.12's NeoForge 26.1 toml without its display keys: each dependency header is one quoted key. */
+    private static final String YACL = """
+            modLoader = "javafml"
+            loaderVersion = "[1,)"
+            [[mods]]
+                version = "3.9.12+26.1-neoforge"
+                modId = "yet_another_config_lib_v3"
+
+            [[mixins]]
+                config = "yacl.mixins.json"
+
+            [["dependencies.yet_another_config_lib_v3"]]
+                versionRange = "[26.1,26.2)"
+                side = "BOTH"
+                ordering = "NONE"
+                mandatory = true
+                modId = "neoforge"
+            [["dependencies.yet_another_config_lib_v3"]]
+                versionRange = "[26.1,26.2)"
+                side = "BOTH"
+                ordering = "NONE"
+                mandatory = true
+                modId = "minecraft"
+
+            [[accessTransformers]]
+                file = "META-INF/accesstransformer.cfg"
+            """;
+
+    @Test
+    @DisplayName("a dependency header that is one quoted key is no dependency, because the loader never reads it")
+    void quotedHeaderIsNoDependency() {
+        // NightConfig reads [["dependencies.x"]] as the top-level key "dependencies.x", and FML asks for dependencies, then x.
+        ForgeModMetadata yacl = ForgeModMetadata.parse(ForgeModMetadata.NEOFORGE_TOML, YACL, null);
+        ForgeModMetadata quotedLast = ForgeModMetadata.parse(ForgeModMetadata.NEOFORGE_TOML,
+                "modLoader=\"javafml\"\nloaderVersion=\"[1,)\"\n[[mods]]\nmodId=\"quotedlast\"\n"
+                        + "[[dependencies.\"quotedlast\"]]\nmodId=\"minecraft\"\nversionRange=\"[26.1,26.2)\"\n", null);
+
+        assertEquals(List.of("yet_another_config_lib_v3"), yacl.modIds());
+        assertEquals(List.of(), yacl.dependencies());
+        assertTrue(ForgeModMetadata.loaderWouldLoad(Optional.of(yacl), ForgeModMetadata.NEOFORGE_TOML, "26.4.1",
+                NEOFORGE_2641), "NeoForge 26.4.1 never sees YACL's 26.1 ranges, so it loads the jar as it is");
+        assertEquals(List.of(new ForgeModMetadata.Dependency("minecraft", "[26.1,26.2)",
+                ForgeModMetadata.Requirement.REQUIRED)), quotedLast.dependencies(),
+                "a quoted last key still names a dependency of the mod");
+    }
+
+    @Test
+    @DisplayName("a header line with a long run of blanks is read in one pass")
+    void longHeaderLinesReadInOnePass() {
+        // 2,000 blanks after a bracket took 6.2 seconds with the old header pattern, and the time grew with the cube of the length.
+        String blanks = " ".repeat(20_000);
+        String toml = "modLoader=\"javafml\"\nloaderVersion=\"[1,)\"\n[" + blanks + "x\n[[" + blanks + "x\n"
+                + "[[" + blanks + "mods" + blanks + "]]\nmodId=\"longheader\"\n"
+                + "[[dependencies.longheader]]\nmodId=\"minecraft\"\nversionRange=\"[26.1,26.2)\"\n";
+
+        ForgeModMetadata facts = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                () -> ForgeModMetadata.parse(ForgeModMetadata.NEOFORGE_TOML, toml, null));
+
+        assertEquals(List.of("longheader"), facts.modIds());
+        assertEquals("javafml", facts.modLoader());
+        assertEquals(List.of(new ForgeModMetadata.Dependency("minecraft", "[26.1,26.2)",
+                ForgeModMetadata.Requirement.REQUIRED)), facts.dependencies());
     }
 
     private static boolean wouldLoadOnForge(Optional<ForgeModMetadata> facts, String build) {

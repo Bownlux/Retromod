@@ -19,6 +19,7 @@ import org.slf4j.LoggerFactory;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
+import java.util.function.BinaryOperator;
 import java.util.jar.*;
 import java.util.zip.*;
 import java.util.regex.*;
@@ -374,6 +375,7 @@ public class ForgeModTransformer {
     private static final Pattern MINECRAFT_MOD_ID = Pattern.compile("modId\\s*=\\s*\"minecraft\"");
     private static final Pattern RANGE_LOWER_BOUND =
             Pattern.compile("versionRange\\s*=\\s*\"[\\[(]?\\s*([0-9][0-9.]*)");
+    private static final Pattern LOWER_BOUND = Pattern.compile("^[\\[(]?\\s*([0-9][0-9.]*)");
 
     /**
      * The lower bound of the {@code minecraft} dependency's range, or null without one.
@@ -391,6 +393,14 @@ public class ForgeModTransformer {
             Matcher range = RANGE_LOWER_BOUND.matcher(block);
             if (range.find()) {
                 return range.group(1).replaceAll("\\.$", "");
+            }
+        }
+        // The inline form, such as Zoomify's dependencies.zoomify = [{modId = 'minecraft', ...}].
+        for (ModsTomlEntries.Entry entry : ModsTomlEntries.inlineDependencies(toml)) {
+            String range = entry.get("versionRange");
+            Matcher lower = range == null ? null : LOWER_BOUND.matcher(range);
+            if ("minecraft".equals(entry.get("modId")) && lower != null && lower.find()) {
+                return lower.group(1).replaceAll("\\.$", "");
             }
         }
         return null;
@@ -1458,6 +1468,7 @@ public class ForgeModTransformer {
 
     private static final Pattern VERSION_RANGE_VALUE =
             Pattern.compile("(versionRange\\s*=\\s*\")([^\"]*)\"");
+    private static final Pattern SPACED_DEPENDENCY_HEADER = Pattern.compile("\\[\\[[ \\t]+dependencies\\.");
     // One bracketed interval of a range: [1.21], [1.21,1.21.1), (,1.20] or [1.21,).
     private static final Pattern RANGE_INTERVAL =
             Pattern.compile("([\\[(])\\s*([^,\\[\\]()]*?)\\s*(?:,\\s*([^,\\[\\]()]*?)\\s*)?([\\])])");
@@ -1508,6 +1519,17 @@ public class ForgeModTransformer {
             if (!block.contains("modId")) {
                 result.append(block);
                 continue;
+            }
+            // A preamble holding inline arrays is no single block; the inline pass below relaxes each entry instead.
+            if (!block.startsWith("[[dependencies.") && !ModsTomlEntries.inlineDependencies(block).isEmpty()) {
+                // The split above misses a spaced [[ dependencies.x ]] header, so from there on the block is relaxed as before.
+                Matcher spaced = SPACED_DEPENDENCY_HEADER.matcher(block);
+                if (!spaced.find()) {
+                    result.append(block);
+                    continue;
+                }
+                result.append(block, 0, spaced.start());
+                block = block.substring(spaced.start());
             }
 
             boolean isMinecraft = block.contains("\"minecraft\"");
@@ -1560,9 +1582,57 @@ public class ForgeModTransformer {
             result.append(block);
         }
 
+        // The inline form gets the same rules: core ranges open from their lowest version, libraries become optional.
+        String relaxed = relaxInlineDependencies(result.toString(),
+                (modId, range) -> isCoreDependency(modId) ? openFromLowest(range) : "[0,)");
+
         // The language provider checks loaderVersion against its own version, which moves
         // with every Forge release, so a bounded range rejects the mod at discovery.
-        return relaxLoaderVersion(result.toString());
+        return relaxLoaderVersion(relaxed);
+    }
+
+    /** Minecraft and the two loaders, which stay required when the other dependencies become optional. */
+    private static boolean isCoreDependency(String modId) {
+        return "minecraft".equals(modId) || "neoforge".equals(modId) || "forge".equals(modId);
+    }
+
+    /** Relaxes each inline dependency entry as the table rules do, with {@code range} mapping a modId and old range to the new range. */
+    static String relaxInlineDependencies(String toml, BinaryOperator<String> range) {
+        List<ModsTomlEntries.Edit> edits = new ArrayList<>();
+        // Only the changed values are rewritten, in the quotes the file uses, so the rest of each line stays.
+        for (ModsTomlEntries.Entry entry : ModsTomlEntries.inlineDependencies(toml)) {
+            String modId = entry.get("modId");
+            String type = entry.get("type");
+            // An incompatible or discouraged dependency's range lists the versions to avoid.
+            if (modId == null || type != null && NEGATIVE_TYPE.matcher(type.trim()).matches()) continue;
+            ModsTomlEntries.Value versionRange = entry.values().get("versionRange");
+            if (versionRange != null) {
+                edits.add(replacing(versionRange, range.apply(modId.trim(), versionRange.text())));
+            }
+            if (isCoreDependency(modId.trim())) continue;
+            // A sibling library becomes optional in whichever keys the entry uses.
+            ModsTomlEntries.Value typeValue = entry.values().get("type");
+            if (typeValue != null && typeValue.text().trim().equalsIgnoreCase("required")) {
+                edits.add(replacing(typeValue, "optional"));
+            }
+            ModsTomlEntries.Value mandatory = entry.values().get("mandatory");
+            if (mandatory != null && mandatory.text().trim().equalsIgnoreCase("true")) {
+                edits.add(replacing(mandatory, "false"));
+            }
+            // NeoForge from 1.20.2 ignores mandatory and treats an entry without a type as required.
+            if (mandatory != null && typeValue == null) {
+                char quote = entry.quote();
+                int at = entry.afterLastValue();
+                edits.add(new ModsTomlEntries.Edit(at, at, ", type = " + quote + "optional" + quote));
+            }
+        }
+        return ModsTomlEntries.apply(toml, edits);
+    }
+
+    private static final Pattern NEGATIVE_TYPE = Pattern.compile("(?i)incompatible|discouraged");
+
+    private static ModsTomlEntries.Edit replacing(ModsTomlEntries.Value value, String text) {
+        return new ModsTomlEntries.Edit(value.start(), value.end(), value.quoted(text));
     }
 
     /**
@@ -1638,8 +1708,17 @@ public class ForgeModTransformer {
      * rename still rejects NeoForge 26.1 before any mod code runs (#42, #207).
      */
     static String pointForgeDependencyAtNeoForge(String toml) {
-        StringBuilder result = new StringBuilder(toml.length());
-        String[] blocks = toml.split("(?m)(?=^\\s*\\[\\[dependencies\\.)", -1);
+        // The inline form names the loader inside an array, such as dependencies.x = [{modId = 'forge', ...}].
+        List<ModsTomlEntries.Edit> edits = new ArrayList<>();
+        for (ModsTomlEntries.Entry entry : ModsTomlEntries.inlineDependencies(toml)) {
+            if (!"forge".equals(entry.get("modId"))) continue;
+            edits.add(replacing(entry.values().get("modId"), "neoforge"));
+            ModsTomlEntries.Value versionRange = entry.values().get("versionRange");
+            if (versionRange != null) edits.add(replacing(versionRange, "[0,)"));
+        }
+        String repointed = ModsTomlEntries.apply(toml, edits);
+        StringBuilder result = new StringBuilder(repointed.length());
+        String[] blocks = repointed.split("(?m)(?=^\\s*\\[\\[dependencies\\.)", -1);
         for (String block : blocks) {
             Matcher modId = MOD_ID_PATTERN.matcher(block);
             if (modId.find() && "forge".equals(modId.group(1))) {
@@ -1778,7 +1857,9 @@ public class ForgeModTransformer {
             }
         }
 
-        return result.toString();
+        // The inline form gets the same rules: Minecraft opens from the host, other ranges go, libraries become optional.
+        return relaxInlineDependencies(result.toString(),
+                (modId, range) -> "minecraft".equals(modId) ? "[" + targetMcVersion + ",)" : "[0,)");
     }
 
     /**

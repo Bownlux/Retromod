@@ -48,6 +48,19 @@ class ForgeMinecraftDependencyVersionTest {
     }
 
     @Test
+    void readsTheInlineArrayForm() {
+        assertEquals("26.1", ForgeModTransformer.minecraftDependencyVersion(ModsTomlEntriesTest.ZOOMIFY),
+                "Zoomify names Minecraft inside dependencies.zoomify = [...], not in a block");
+        assertEquals("1.21.1", ForgeModTransformer.minecraftDependencyVersion("""
+                [dependencies]
+                example = [
+                    { modId = "neoforge", versionRange = "[21.1.79,)" },
+                    { modId = "minecraft", versionRange = "[1.21.1,1.22)" },
+                ]
+                """), "the neoforge range before it is not a Minecraft version");
+    }
+
+    @Test
     void returnsNullWithoutAMinecraftDependency() {
         assertNull(ForgeModTransformer.minecraftDependencyVersion("""
                 [[dependencies.example]]

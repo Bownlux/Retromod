@@ -35,6 +35,9 @@ public class ModVersionDetector {
      */
     private static final java.util.regex.Pattern MODS_HEADER =
             java.util.regex.Pattern.compile("[ \\t]*\\[\\[mods]][ \\t]*(?:#[^\\r\\n]*)?(\\R|$)");
+    /** Splits before each dependency header, spaced or quoted too: the loader skips [["dependencies.x"]], yet its ranges say what the mod was built for. */
+    private static final java.util.regex.Pattern DEPENDENCY_BLOCK_SPLIT =
+            java.util.regex.Pattern.compile("(?=\\[\\[[ \\t]*[\"']?dependencies[\"']?[ \\t]*\\.)");
 
     /** No real Minecraft or mod version is longer than this. */
     private static final int MAX_VERSION_LENGTH = 64;
@@ -669,15 +672,19 @@ public class ModVersionDetector {
         return older != null ? older : extractMcVersionFromToml(tomlContent);
     }
 
-    /** Reads the minecraft versionRange out of the [[dependencies.xxx]] block whose modId is "minecraft". */
+    /** Reads the minecraft versionRange out of the dependency entry whose modId is "minecraft", in either TOML form. */
     private String extractMcVersionFromToml(String tomlContent) {
         String range = minecraftVersionRange(tomlContent);
         return range == null ? null : parseMavenVersionRange(range);
     }
 
-    /** The versionRange text of the minecraft dependency block, or null. */
+    /** The versionRange text of the minecraft dependency block or inline entry, or null. */
     static String minecraftVersionRange(String tomlContent) {
-        String[] blocks = tomlContent.split("(?=\\[\\[dependencies\\.)");
+        // Inline entries first: the block split below reads a file's whole preamble as one block, so a double-quoted
+        // array listing neoforge before minecraft would give the neoforge range.
+        String inline = inlineDependencyRange(tomlContent, "minecraft");
+        if (inline != null) return inline;
+        String[] blocks = DEPENDENCY_BLOCK_SPLIT.split(tomlContent);
 
         for (String block : blocks) {
             if (block.contains("modId") && block.contains("minecraft")) {
@@ -697,6 +704,15 @@ public class ModVersionDetector {
             }
         }
 
+        return null;
+    }
+
+    /** The versionRange of the first inline dependency entry naming {@code modId}, such as Zoomify's dependencies.zoomify = [...]. */
+    private static String inlineDependencyRange(String tomlContent, String modId) {
+        for (ModsTomlEntries.Entry entry : ModsTomlEntries.inlineDependencies(tomlContent)) {
+            String range = entry.get("versionRange");
+            if (modId.equals(entry.get("modId")) && range != null && !range.isEmpty()) return range;
+        }
         return null;
     }
 
@@ -736,14 +752,18 @@ public class ModVersionDetector {
     }
 
     /**
-     * Reads a value from the first [[mods]] block. The simple TOML reader deliberately cannot
-     * model arrays of tables, so allowing later dependency blocks to overwrite modId made old
-     * Forge mods appear to be their final dependency instead of the mod itself.
+     * Reads a value from the first [[mods]] block, or the first entry of an inline mods array. The
+     * simple TOML reader deliberately cannot model arrays of tables, so allowing later dependency
+     * blocks to overwrite modId made old Forge mods appear to be their final dependency instead of
+     * the mod itself.
      */
     private String extractPrimaryModValue(String tomlContent, String key, String fallback) {
         String block = firstModsBlock(tomlContent);
         if (block == null) {
-            return fallback;
+            // The inline form writes the mods as mods = [{modId = 'zoomify', ...}].
+            List<ModsTomlEntries.Entry> inline = ModsTomlEntries.inlineMods(tomlContent);
+            String value = inline.isEmpty() ? null : inline.get(0).get(key);
+            return value == null || value.isBlank() ? fallback : value.trim();
         }
         java.util.regex.Matcher valueMatcher = java.util.regex.Pattern
                 .compile("(?m)^\\s*" + java.util.regex.Pattern.quote(key)
@@ -900,9 +920,12 @@ public class ModVersionDetector {
         }
     }
 
-    /** The {@code versionRange} of one loader dependency block, or null when it declares none. */
+    /** The {@code versionRange} of one loader dependency block or inline entry, or null when it declares none. */
     private String extractLoaderVersionRange(String tomlContent, String loaderModId) {
-        for (String block : tomlContent.split("(?=\\[\\[dependencies\\.)")) {
+        // Inline entries first, for the same reason as in minecraftVersionRange.
+        String inline = inlineDependencyRange(tomlContent, loaderModId);
+        if (inline != null) return inline;
+        for (String block : DEPENDENCY_BLOCK_SPLIT.split(tomlContent)) {
             if (!java.util.regex.Pattern.compile("modId\\s*=\\s*\"" + loaderModId + "\"")
                     .matcher(block).find()) {
                 continue;

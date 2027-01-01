@@ -5,6 +5,7 @@
 package com.retromod.inplace;
 
 import com.retromod.core.ForgeTomlChoice;
+import com.retromod.core.ModsTomlEntries;
 import com.retromod.util.ZipSecurity;
 
 import java.io.IOException;
@@ -37,10 +38,11 @@ import java.util.regex.Pattern;
  * @param entry         the toml entry these facts come from
  * @param modLoader     the top-level language provider, such as {@code javafml}, or null
  * @param loaderVersion the top-level range that provider's version must meet, or null
- * @param modIds        every {@code [[mods]]} id, in file order
+ * @param modIds        every {@code [[mods]]} id, then every id of an inline {@code mods} array
  * @param firstVersion  the first mod's version, with {@code ${file.jarVersion}} resolved from
  *                      the manifest, or null
- * @param dependencies  every {@code [[dependencies.*]]} block
+ * @param dependencies  every {@code [[dependencies.*]]} block, then every entry of an inline
+ *                      {@code dependencies.*} array
  */
 record ForgeModMetadata(String entry, String modLoader, String loaderVersion,
         List<String> modIds, String firstVersion, List<Dependency> dependencies) {
@@ -50,15 +52,13 @@ record ForgeModMetadata(String entry, String modLoader, String loaderVersion,
 
     private static final long MAX_TOML_BYTES = 1024L * 1024;
     private static final Pattern TABLE_SPLIT = Pattern.compile("(?m)^(?=[ \\t]*\\[)");
-    private static final Pattern HEADER = Pattern.compile(
-            "^[ \\t]*(\\[\\[?)[ \\t]*([^\\]]+?)[ \\t]*\\]\\]?");
     private static final Pattern KEY_VALUE = Pattern.compile(
             "^[ \\t]*([A-Za-z0-9_.\"'-]+)[ \\t]*=[ \\t]*(.*)$");
 
     /** How strongly a dependency is declared. */
     enum Requirement { REQUIRED, OPTIONAL, INCOMPATIBLE, DISCOURAGED }
 
-    /** One {@code [[dependencies.owner]]} block. */
+    /** One {@code [[dependencies.owner]]} block, or one entry of an inline {@code dependencies.owner} array. */
     record Dependency(String modId, String versionRange, Requirement requirement) {}
 
     ForgeModMetadata {
@@ -179,27 +179,42 @@ record ForgeModMetadata(String entry, String modLoader, String loaderVersion,
         Map<String, String> topLevel = Map.of();
         boolean first = true;
         for (String chunk : TABLE_SPLIT.split(toml)) {
-            Matcher header = HEADER.matcher(chunk);
-            boolean tableChunk = header.find();
+            // The chunk's first line is its header, read in one pass by the parser the inline entries use.
+            int headerEnd = lineEnd(chunk);
+            ModsTomlEntries.Header header = ModsTomlEntries.header(chunk.substring(0, headerEnd).strip());
+            boolean tableChunk = header != null;
             // Keys before the first table header belong to the file itself.
             if (first && !tableChunk) topLevel = keyValues(chunk);
             first = false;
             if (!tableChunk) continue;
-            boolean arrayTable = header.group(1).equals("[[");
-            String name = unquote(header.group(2).trim());
-            Map<String, String> values = keyValues(chunk.substring(header.end()));
-            if (arrayTable && name.equals("mods")) {
+            boolean arrayTable = header.arrayTable();
+            // The loader splits the name at dots outside quotes, so [["dependencies.x"]] is one key it never reads.
+            List<String> keys = header.keys();
+            Map<String, String> values = keyValues(chunk.substring(headerEnd));
+            if (arrayTable && keys.equals(List.of("mods"))) {
                 String modId = values.get("modId");
                 if (modId == null || modId.isBlank()) continue;
                 modIds.add(modId.trim());
                 if (firstVersion == null) {
                     firstVersion = resolveVersion(values.get("version"), manifest);
                 }
-            } else if (arrayTable && name.startsWith("dependencies.")) {
+            } else if (arrayTable && keys.size() > 1 && keys.get(0).equals("dependencies")) {
                 String modId = values.get("modId");
                 if (modId == null || modId.isBlank()) continue;
                 dependencies.add(new Dependency(modId.trim(), values.get("versionRange"),
                         requirement(values)));
+            }
+        }
+        // The inline form, such as mods = [{modId = 'zoomify'}] and dependencies.zoomify = [{...}], holds the same keys.
+        for (ModsTomlEntries.Entry entry : ModsTomlEntries.read(toml)) {
+            String modId = entry.get("modId");
+            if (!entry.inline() || modId == null || modId.isBlank()) continue;
+            if (entry.isMod()) {
+                modIds.add(modId.trim());
+                if (firstVersion == null) firstVersion = resolveVersion(entry.get("version"), manifest);
+            } else {
+                dependencies.add(new Dependency(modId.trim(), entry.get("versionRange"),
+                        requirement(entry.texts())));
             }
         }
         return new ForgeModMetadata(entryName, blankToNull(topLevel.get("modLoader")),
@@ -270,6 +285,13 @@ record ForgeModMetadata(String entry, String modLoader, String loaderVersion,
         }
         int comment = raw.indexOf('#');
         return (comment < 0 ? raw : raw.substring(0, comment)).trim();
+    }
+
+    /** Where the first line of {@code text} ends. */
+    private static int lineEnd(String text) {
+        int end = 0;
+        while (end < text.length() && text.charAt(end) != '\n' && text.charAt(end) != '\r') end++;
+        return end;
     }
 
     private static String blankToNull(String value) {

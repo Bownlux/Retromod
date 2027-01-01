@@ -302,6 +302,116 @@ class ForgeModTransformerTest {
         assertTrue(out.contains(commented), "commented lines come out as written: " + out);
     }
 
+    /** A Forge mods.toml in the inline form, over several lines, with Forge's mandatory keys. */
+    private static final String INLINE_FORGE = """
+            modLoader="javafml"
+            loaderVersion="[47,)"
+            license="MIT"
+            mods = [
+                { modId = "inlineforge", version = "1.0" },
+            ]
+            [dependencies]
+            inlineforge = [
+                { modId = "minecraft", mandatory = true, versionRange = "[1.20.1,1.21)" },
+                { modId = "forge", mandatory = true, versionRange = "[47,)" },
+                { modId = "geckolib", mandatory = true, versionRange = "[4.2,4.3)" },
+                { modId = "embeddium", type = "incompatible", versionRange = "[,0.3.20)" },
+            ]
+            """;
+
+    @Test
+    @DisplayName("the inline array form Zoomify writes is relaxed in game as the table form is, in its own quotes")
+    void transformModRelaxesInlineDependencyArray(@TempDir Path tmp) throws Exception {
+        String out = transformedToml(tmp, "META-INF/neoforge.mods.toml", ModsTomlEntriesTest.ZOOMIFY, "26.4.1");
+
+        assertTrue(out.contains("dependencies.zoomify = [{modId = 'minecraft', type = 'required', versionRange = '[26.4.1,)'}, "
+                + "{modId = 'yet_another_config_lib_v3', type = 'optional', versionRange = '[0,)'}, "
+                + "{modId = 'controlify', type = 'optional', versionRange = '[0,)', side = 'CLIENT'}]\n"),
+                "Minecraft opens from the host and the libraries become optional: " + out);
+        assertTrue(out.contains("\nmods = [{modId = 'zoomify', version = '2.17.2+mc26.1.2', displayName = 'Zoomify',"),
+                "the mods line stays as written: " + out);
+        assertTrue(out.contains("\nmixins = [{config = 'zoomify.mixins.json'}]\n"), out);
+    }
+
+    @Test
+    @DisplayName("a multi-line inline array with mandatory keys is relaxed in game, and an incompatible entry keeps its range")
+    void transformModRelaxesMultiLineInlineArray(@TempDir Path tmp) throws Exception {
+        String out = transformedToml(tmp, "META-INF/mods.toml", INLINE_FORGE, "26.3");
+
+        assertTrue(out.contains("    { modId = \"minecraft\", mandatory = true, versionRange = \"[26.3,)\" },\n"), out);
+        assertTrue(out.contains("    { modId = \"forge\", mandatory = true, versionRange = \"[0,)\" },\n"), out);
+        assertTrue(out.contains("    { modId = \"geckolib\", mandatory = false, versionRange = \"[0,)\", type = \"optional\" },\n"),
+                "NeoForge ignores mandatory, so the library also says type optional: " + out);
+        assertTrue(out.contains("    { modId = \"embeddium\", type = \"incompatible\", versionRange = \"[,0.3.20)\" },\n"),
+                "an incompatible range lists versions to avoid: " + out);
+    }
+
+    @Test
+    @DisplayName("the offline paths relax the inline form as they relax the table form")
+    void offlineRelaxationCoversInlineArrays() {
+        String zoomify = ForgeModTransformer.relaxDependencies(ModsTomlEntriesTest.ZOOMIFY);
+        String forge = ForgeModTransformer.relaxDependencies(INLINE_FORGE);
+
+        assertTrue(zoomify.contains("{modId = 'minecraft', type = 'required', versionRange = '[26.1,)'}, "
+                + "{modId = 'yet_another_config_lib_v3', type = 'optional', versionRange = '[0,)'}, "
+                + "{modId = 'controlify', type = 'optional', versionRange = '[0,)', side = 'CLIENT'}]"), zoomify);
+        assertTrue(zoomify.contains("loaderVersion = \"[1,)\""), zoomify);
+        assertTrue(forge.contains("{ modId = \"minecraft\", mandatory = true, versionRange = \"[1.20.1,)\" },"), forge);
+        assertTrue(forge.contains("{ modId = \"forge\", mandatory = true, versionRange = \"[47,)\" },"), forge);
+        assertTrue(forge.contains("{ modId = \"geckolib\", mandatory = false, versionRange = \"[0,)\", type = \"optional\" },"), forge);
+        assertTrue(forge.contains("{ modId = \"embeddium\", type = \"incompatible\", versionRange = \"[,0.3.20)\" },"), forge);
+    }
+
+    @Test
+    @DisplayName("promotion to NeoForge repoints an inline forge dependency at neoforge")
+    void promotionRepointsInlineForgeDependency() {
+        String out = ForgeModTransformer.promoteTomlContentForNeoForge(INLINE_FORGE);
+
+        assertTrue(out.contains("{ modId = \"neoforge\", mandatory = true, versionRange = \"[0,)\" },"), out);
+        assertFalse(out.contains("\"forge\""), "NeoForge has no forge mod: " + out);
+        assertTrue(out.contains("{ modId = \"minecraft\", mandatory = true, versionRange = \"[1.20.1,1.21)\" },"),
+                "the minecraft entry is left to the relaxation: " + out);
+    }
+
+    @Test
+    @DisplayName("an inline entry whose last key is mandatory gets its type right after the rewritten value")
+    void mandatoryWrittenLastGetsTypeAfterIt(@TempDir Path tmp) throws Exception {
+        String toml = "modLoader='javafml'\nloaderVersion='[47,)'\nlicense='MIT'\nmods=[{modId='lastkey'}]\n"
+                + "dependencies.lastkey=[{modId='jei', mandatory=true}, {modId='minecraft', mandatory=true, versionRange='[1.20.1]'}]\n";
+
+        String inGame = transformedToml(tmp, "META-INF/mods.toml", toml, "26.4.1");
+        String offline = ForgeModTransformer.relaxDependencies(toml);
+
+        assertTrue(inGame.contains("dependencies.lastkey=[{modId='jei', mandatory=false, type = 'optional'}, "
+                + "{modId='minecraft', mandatory=true, versionRange='[26.4.1,)'}]"), inGame);
+        assertTrue(offline.contains("dependencies.lastkey=[{modId='jei', mandatory=false, type = 'optional'}, "
+                + "{modId='minecraft', mandatory=true, versionRange='[1.20.1,)'}]"), offline);
+    }
+
+    @Test
+    @DisplayName("a spaced dependency header after an inline preamble is still relaxed offline")
+    void spacedHeaderAfterInlinePreambleIsRelaxed() {
+        // The block split misses [[ dependencies.b ]], so its minecraft entry sits in the preamble with the inline array.
+        String toml = """
+                modLoader = "javafml"
+                loaderVersion = "[47,)"
+                dependencies.a = [{ modId = "jei", mandatory = true, versionRange = "[15,16)" }]
+                [[mods]]
+                modId = "b"
+                [[ dependencies.b ]]
+                modId = "minecraft"
+                mandatory = true
+                versionRange = "[1.20.1,1.21)"
+                """;
+
+        String out = ForgeModTransformer.relaxDependencies(toml);
+
+        assertTrue(out.contains("[[ dependencies.b ]]\nmodId = \"minecraft\"\nmandatory = true\nversionRange = \"[1.20.1,)\"\n"),
+                "the minecraft range opens from its lowest version, as it did before inline arrays were read: " + out);
+        assertTrue(out.contains("dependencies.a = [{ modId = \"jei\", mandatory = false, versionRange = \"[0,)\", "
+                + "type = \"optional\" }]"), "the inline library becomes optional: " + out);
+    }
+
     /** Transforms a one-entry Forge-family jar and returns its translated toml. */
     private static String transformedToml(Path tmp, String entry, String toml, String target)
             throws Exception {
