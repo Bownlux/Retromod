@@ -1,0 +1,14 @@
+name: "More Chest Variants - Nature's Spirit"
+badge: borked
+mod_version: "1.20.1-1.20.6"
+host_mc: "26.1.2"
+loader: "fabric"
+retromod: "1.0.0"
+links:
+  modrinth: "https://modrinth.com/mod/moremcv-ns"
+summary: "Retromod Runs it and it works but when I run MC it loads but its a black screen and when I disable the mod it works perfectly find BUT unequips all of my resource packs"
+details: "- I run it through Retromod and it goes through - I boot up MC and it loads but its a black screen What it says in \"MoreMCV__NS_.txt\" Retromod transform check Mod:     MoreMCV [NS] Target:  MC 26.1.2 Time:    2027-01-01 16:43:17 Result:  needs review Found 1 issue(s): Missing Classes   - io.github.lieonlion.mcv.block.MoreChestBlock not found: it belongs to another mod or library that is not ... full log in the linked issue."
+reporter: "GalaxyMonkey9"
+date: "2027-01-01"
+issue: 480
+
