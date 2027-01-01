@@ -74,6 +74,12 @@ public final class MixinRegistryBuilderRetarget {
     /** The mixin moved onto the registry builder, or the input unchanged when the host still has the old helpers. */
     public static byte[] apply(byte[] classBytes, FuzzyMethodResolver host, Map<String, String> classRedirects,
             Function<String, byte[]> jarClasses) {
+        return apply(classBytes, host, classRedirects, jarClasses, com.retromod.core.RequiredLibraries.NONE);
+    }
+
+    /** As above, where the link check may also read the classes of the library mods the jar declares as required. */
+    public static byte[] apply(byte[] classBytes, FuzzyMethodResolver host, Map<String, String> classRedirects,
+            Function<String, byte[]> jarClasses, com.retromod.core.RequiredLibraries libraries) {
         if (classBytes == null || host == null || !host.isIndexed() || !hostMovedRegistration(host)) return classBytes;
         ClassNode outline = new ClassNode();
         try {
@@ -92,7 +98,7 @@ public final class MixinRegistryBuilderRetarget {
         // The moved mixin runs in Bootstrap, before any mod loads, so a call or class that cannot link ends the game there.
         // Mixin rejected the unmoved one and the game ran without it, as it still does when the moved code, or a mod class
         // it loads, uses something this host lacks, such as an inner class that still implements the old bootstrap.
-        String missing = new MixinLinkCheck(host, classRedirects, jarClasses).firstMissing(mixin, null);
+        String missing = new MixinLinkCheck(host, classRedirects, jarClasses, libraries).firstMissing(mixin, null);
         if (missing != null) {
             LOGGER.debug(RetromodLog.DETAIL, "Left {} on BuiltInRegistries: its moved code needs {}, which this host lacks",
                     mixin.name, missing);

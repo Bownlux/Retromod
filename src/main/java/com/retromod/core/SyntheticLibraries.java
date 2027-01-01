@@ -72,6 +72,8 @@ import java.util.zip.ZipFile;
  * <p>The copies a jar reuses are listed in {@link #LINKS_ENTRY}, so a cache can tell when they
  * are gone or when a library arrived after the jar was translated. A copy it takes from a jar it
  * bundles is listed as {@code bundled <copy>}, so an addon calling it can take the same copy.
+ * A library mod the jar declares as required that no indexed jar held is listed as
+ * {@code unread <mod id>}, so the jar goes stale once one arrives and its mixin check can read it.
  * Libraries must be translated before the jars that use them; {@link #librariesFirst} orders a
  * batch by class references, because 1.12 metadata usually declares no dependencies at all.
  */
@@ -85,6 +87,8 @@ public final class SyntheticLibraries {
     static final String CROSSES = "crosses ";
     /** Marks a link line naming a copy that a jar this jar bundles holds, which this jar's classes use. */
     static final String BUNDLED = "bundled ";
+    /** Marks a link line naming a required library mod that no indexed jar held when this jar was translated. */
+    static final String UNREAD = "unread ";
     private static final int MAX_BUNDLE_DEPTH = 4;
 
     /** A library the jar hands a stand-in to that took another copy: its classes, the stand-in and its copy. */
@@ -257,12 +261,14 @@ public final class SyntheticLibraries {
      * Whether a translated jar should be translated again against the libraries indexed now: a
      * copy it reuses or converts to is gone, it holds its own copy of a stand-in it would now take
      * from a library, that library's copy moved, it hands a stand-in to a library whose copy it
-     * does not convert to yet, or a top-level jar now replaces a jar it bundles and took a copy from.
+     * does not convert to yet, a top-level jar now replaces a jar it bundles and took a copy from,
+     * or a required library mod it was translated without is now indexed.
      */
     public synchronized boolean isStale(Path translatedJar) {
         if (frozen || translatedJar == null) return false;
         try {
             Library self = Library.read(translatedJar);
+            if (anyIndexed(self.unread)) return true;
             for (String relocated : self.borrowed.values()) {
                 if (!copyOwners.containsKey(relocated)) return true;
             }
@@ -279,6 +285,80 @@ public final class SyntheticLibraries {
             LOGGER.debug("Could not check the links of {}: {}", translatedJar.getFileName(), e.toString());
             return false;
         }
+    }
+
+    /** Whether an indexed jar now names a required library mod {@code translatedJar} was translated without. */
+    public synchronized boolean requiredLibraryArrived(Path translatedJar) {
+        if (frozen || translatedJar == null) return false;
+        // Only the jar's link file is read, so a check of every translated jar is cheap.
+        return anyIndexed(unreadLibraries(translatedJar));
+    }
+
+    /** The required library mods {@code translatedJar}'s link file names as unread; none when it cannot be read. */
+    public static Set<String> unreadLibraries(Path translatedJar) {
+        Set<String> unread = new TreeSet<>();
+        if (translatedJar == null) return unread;
+        try (ZipFile zip = new ZipFile(translatedJar.toFile())) {
+            readLinks(zip, line -> {
+                if (line.startsWith(UNREAD)) addUnread(unread, line);
+            });
+        } catch (IOException | RuntimeException e) {
+            LOGGER.debug("Could not read the links of {}: {}", translatedJar.getFileName(), e.toString());
+        }
+        return unread;
+    }
+
+    // A jar translated without one of these read none of its classes, so one arriving can change its translation.
+    private boolean anyIndexed(Set<String> unread) {
+        for (String modId : unread) {
+            if (providesMod(modId)) return true;
+        }
+        return false;
+    }
+
+    /** Rewrites the unread lines of an extracted jar's link file to name exactly {@code unread}, keeping its other lines. */
+    public static void recordUnreadLibraries(Path modDir, java.util.Collection<String> unread) throws IOException {
+        Path links = ZipSecurity.safeResolve(modDir, LINKS_ENTRY);
+        byte[] existing = null;
+        if (Files.isRegularFile(links, LinkOption.NOFOLLOW_LINKS)) {
+            try (InputStream in = Files.newInputStream(links)) {
+                existing = ZipSecurity.safeReadAllBytes(in, MAX_LINKS_BYTES);
+            } catch (IOException tooLarge) {
+                // A link file no reader accepts is replaced by this translation's own lines.
+                existing = new byte[0];
+            }
+        }
+        byte[] updated = withUnread(existing, unread);
+        if (updated == existing) return;
+        if (updated == null) {
+            Files.delete(links);
+            return;
+        }
+        Files.createDirectories(links.getParent());
+        Files.write(links, updated);
+    }
+
+    /** A link file with its unread lines replaced by {@code unread}; {@code links} when neither names any, null when it empties. */
+    static byte[] withUnread(byte[] links, java.util.Collection<String> unread) {
+        StringBuilder kept = new StringBuilder();
+        boolean hadUnread = false;
+        if (links != null) {
+            for (String line : new String(links, StandardCharsets.UTF_8).split("\n")) {
+                // A jar translated again, or one that shipped a link file, must not keep another translation's list.
+                if (line.trim().startsWith(UNREAD)) {
+                    hadUnread = true;
+                } else if (!line.isBlank()) {
+                    kept.append(line).append('\n');
+                }
+            }
+        }
+        // A jar that names none and had none keeps its file as it was, or has none.
+        if (!hadUnread && unread.isEmpty()) return links;
+        for (String modId : new TreeSet<>(unread)) {
+            // An id with a line break or other odd characters would read back as other lines, so it is left out.
+            if (DeclaredMods.isPlainId(modId)) kept.append(UNREAD).append(modId).append('\n');
+        }
+        return kept.length() == 0 ? null : kept.toString().getBytes(StandardCharsets.UTF_8);
     }
 
     /** Whether linking {@code self} against this index would take other copies, or cross to a copy it does not convert to. */
@@ -322,6 +402,25 @@ public final class SyntheticLibraries {
         return classOwners.containsKey(internalName);
     }
 
+    /** The mod ids of the library that defines {@code internalName}, or none when no library defines it. */
+    synchronized Set<String> modIdsDefining(String internalName) {
+        Library library = classOwners.get(internalName);
+        return library == null ? Set.of() : library.modIds;
+    }
+
+    /** Whether an indexed jar names {@code modId} as its own or provides it. */
+    synchronized boolean providesMod(String modId) {
+        for (Library library : libraries) {
+            if (library.modIds.contains(modId)) return true;
+        }
+        return false;
+    }
+
+    /** Whether this is {@link #NONE}, which stands for a path that indexes no libraries at all. */
+    boolean indexesNothing() {
+        return frozen;
+    }
+
     /** A class defined by an indexed library, or null when no library defines it. */
     public synchronized byte[] classBytes(String internalName) {
         Library library = classOwners.get(internalName);
@@ -334,16 +433,20 @@ public final class SyntheticLibraries {
     }
 
     /**
-     * The libraries {@code jar}'s own classes reference, each as its file name and the SHA-256 of
-     * its translated file, or empty when it references none. A translation that read those
-     * libraries stays valid only while they are the same files.
+     * The libraries {@code jar}'s own classes reference or that hold a library mod its metadata
+     * requires, each as its file name and the SHA-256 of its translated file, or empty when there
+     * are none. A translation that read those libraries stays valid only while they are the same files.
      */
     public synchronized String fingerprint(Path jar) throws IOException {
         if (frozen || libraries.isEmpty() || jar == null) return "";
         Map<String, byte[]> classes = new HashMap<>();
         Library.read(jar).forEachOwnClass(classes::put);
+        Set<Library> referenced = new HashSet<>(linkedLibraries(classes));
+        // The mixin link check reads a required library mod even where no class constant names it.
+        Set<String> required = DeclaredMods.ofJar(jar).required();
         StringBuilder out = new StringBuilder();
-        for (Library library : linkedLibraries(classes)) {
+        for (Library library : libraries) {
+            if (!referenced.contains(library) && Collections.disjoint(library.modIds, required)) continue;
             if (out.length() > 0) out.append(',');
             // Only plain characters, so the value can sit in a manifest and compare exactly.
             out.append(library.jar.getFileName().toString().replaceAll("[^A-Za-z0-9._+-]", "_"))
@@ -944,6 +1047,28 @@ public final class SyntheticLibraries {
         return text.toString().getBytes(StandardCharsets.UTF_8);
     }
 
+    /** Reads one trimmed line of a link file. */
+    @FunctionalInterface
+    private interface LinkLine {
+        void accept(String line) throws IOException;
+    }
+
+    /** Hands each line of the jar's link file, trimmed, to {@code each}; a jar without one has none. */
+    private static void readLinks(ZipFile zip, LinkLine each) throws IOException {
+        ZipEntry links = zip.getEntry(LINKS_ENTRY);
+        if (links == null || links.isDirectory()) return;
+        try (InputStream in = zip.getInputStream(links)) {
+            String text = new String(ZipSecurity.safeReadAllBytes(in, MAX_LINKS_BYTES), StandardCharsets.UTF_8);
+            for (String line : text.split("\n")) each.accept(line.trim());
+        }
+    }
+
+    /** Adds the mod id an {@code unread} line names. */
+    private static void addUnread(Set<String> into, String line) {
+        String modId = line.substring(UNREAD.length()).trim();
+        if (!modId.isEmpty()) into.add(modId);
+    }
+
     /** Class names in a class file's constant pool, element types for arrays. */
     private static Set<String> constantPoolClasses(byte[] classBytes) {
         Set<String> names = new HashSet<>();
@@ -983,17 +1108,23 @@ public final class SyntheticLibraries {
         final Set<String> crossed;
         /** Copies held by jars this jar bundles that its own classes use, which travel inside this jar. */
         final Set<String> bundled;
+        /** The mod ids this jar's metadata names as its own, with the ids it provides. */
+        final Set<String> modIds;
+        /** Required library mods no indexed jar held when this jar was translated. */
+        final Set<String> unread;
         // The bundled copies' classes, read from inside this jar on first use.
         private Map<String, byte[]> bundledBytes;
 
-        private Library(Path jar, Set<String> classes, Set<String> copies,
-                Map<String, String> borrowed, Set<String> crossed, Set<String> bundled) {
+        private Library(Path jar, Set<String> classes, Set<String> copies, Map<String, String> borrowed,
+                Set<String> crossed, Set<String> bundled, Set<String> modIds, Set<String> unread) {
             this.jar = jar;
             this.classes = classes;
             this.copies = copies;
             this.borrowed = borrowed;
             this.crossed = crossed;
             this.bundled = bundled;
+            this.modIds = modIds;
+            this.unread = unread;
             Map<String, String> all = new HashMap<>();
             for (String relocated : bundled) all.put(standInOf(relocated), relocated);
             all.putAll(borrowed);
@@ -1008,7 +1139,11 @@ public final class SyntheticLibraries {
             Map<String, String> borrowed = new HashMap<>();
             Set<String> crossed = new HashSet<>();
             Set<String> bundled = new HashSet<>();
+            Set<String> unread = new HashSet<>();
+            Set<String> modIds;
             try (ZipFile zip = new ZipFile(jar.toFile())) {
+                // Read once here, so a mod that requires this library can be matched to it by id.
+                modIds = DeclaredMods.inZip(zip).ids();
                 int count = 0;
                 for (Enumeration<? extends ZipEntry> entries = zip.entries(); entries.hasMoreElements(); ) {
                     if (++count > MAX_ARCHIVE_ENTRIES) {
@@ -1026,32 +1161,29 @@ public final class SyntheticLibraries {
                         classes.add(internalName);
                     }
                 }
-                ZipEntry links = zip.getEntry(LINKS_ENTRY);
-                if (links != null && !links.isDirectory()) {
-                    try (InputStream in = zip.getInputStream(links)) {
-                        String text = new String(ZipSecurity.safeReadAllBytes(in, MAX_LINKS_BYTES),
-                                StandardCharsets.UTF_8);
-                        for (String line : text.split("\n")) {
-                            String relocated = line.trim();
-                            boolean crosses = relocated.startsWith(CROSSES);
-                            if (crosses) relocated = relocated.substring(CROSSES.length()).trim();
-                            boolean inside = relocated.startsWith(BUNDLED);
-                            if (inside) relocated = relocated.substring(BUNDLED.length()).trim();
-                            String standIn = standInOf(relocated);
-                            if (standIn == null) continue;
-                            ZipSecurity.safeEntryName(relocated + ".class");
-                            if (crosses) {
-                                crossed.add(relocated);
-                            } else if (inside) {
-                                bundled.add(relocated);
-                            } else {
-                                borrowed.put(standIn, relocated);
-                            }
-                        }
+                readLinks(zip, line -> {
+                    if (line.startsWith(UNREAD)) {
+                        addUnread(unread, line);
+                        return;
                     }
-                }
+                    String relocated = line;
+                    boolean crosses = relocated.startsWith(CROSSES);
+                    if (crosses) relocated = relocated.substring(CROSSES.length()).trim();
+                    boolean inside = relocated.startsWith(BUNDLED);
+                    if (inside) relocated = relocated.substring(BUNDLED.length()).trim();
+                    String standIn = standInOf(relocated);
+                    if (standIn == null) return;
+                    ZipSecurity.safeEntryName(relocated + ".class");
+                    if (crosses) {
+                        crossed.add(relocated);
+                    } else if (inside) {
+                        bundled.add(relocated);
+                    } else {
+                        borrowed.put(standIn, relocated);
+                    }
+                });
             }
-            return new Library(jar, classes, copies, borrowed, crossed, bundled);
+            return new Library(jar, classes, copies, borrowed, crossed, bundled, modIds, unread);
         }
 
         byte[] read(String entryName) throws IOException {

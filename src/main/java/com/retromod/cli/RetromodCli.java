@@ -894,6 +894,8 @@ public class RetromodCli {
                 if (sourceVersionUnknown && builtForTargetByEvidence(info, modFile.toPath())) {
                     Path copied = outputFolder.resolve(modFile.getName());
                     ArchivePublication.copyReplacing(modFile.toPath(), copied);
+                    // A current library copied as it is is still one the mods after it build on.
+                    libraries.add(copied);
                     System.out.println("copied: its classes are built for Minecraft " + TARGET_MC_VERSION);
                     entries.add(new BatchEntry(modFile.toPath(), copied, BatchStatus.COPIED,
                             info, "classes built for Minecraft " + TARGET_MC_VERSION));
@@ -952,6 +954,7 @@ public class RetromodCli {
                     status = "updated";
                 } else if (!needs26Patch) {
                     ArchivePublication.copyReplacing(modFile.toPath(), outputPath);
+                    libraries.add(outputPath);
                     verifyIfRequested(outputPath, modFile.getName(), args);
                     System.out.println("copied: no changes needed");
                     entries.add(new BatchEntry(modFile.toPath(), outputPath, BatchStatus.COPIED, info,
@@ -2073,7 +2076,8 @@ public class RetromodCli {
             return jarData;
         }
 
-        try {
+        // A bundled jar is checked against the library mods its own metadata requires, not the outer mod's.
+        try (var requirements = RetromodTransformer.getInstance().requireLibrariesOfNestedJar(jarData)) {
             var bais = new java.io.ByteArrayInputStream(jarData);
             var boundedOutput = new BoundedNestedOutput(
                     MAX_NESTED_OUTPUT_BYTES, jarData.length);

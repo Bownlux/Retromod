@@ -1300,7 +1300,11 @@ public class FabricModTransformer {
                 // Registry.register calls dead on a 26.1 host (#71).
                 com.retromod.mixin.MixinRefmapRepairIndex refmapRepairs =
                         collectRefmapRepairs(tempDir);
-                int classesTransformed = transformClasses(tempDir, refmapRepairs, heldEntries);
+                // A bundled library is checked against the library mods its own metadata requires, not the outer mod's.
+                int classesTransformed;
+                try (var requirements = bytecodeTransformer.requireLibrariesOfNestedJar(jarFile)) {
+                    classesTransformed = transformClasses(tempDir, refmapRepairs, heldEntries);
+                }
 
                 int remapped = classesTransformed;
                 Map<String, byte[]> nestedClassLookup = null;
@@ -1940,6 +1944,10 @@ public class FabricModTransformer {
                 sourceDir, heldEntries, bytecodeTransformer)) {
             throw new IOException("could not relocate every generated compatibility class in "
                     + originalJar.getFileName());
+        }
+        // After the embed writes the link file, it names the required library mods this translation had no copy of.
+        if (depth == 0) {
+            SyntheticLibraries.recordUnreadLibraries(sourceDir, bytecodeTransformer.unreadRequiredLibraries());
         }
 
         Path parent = outputJar.toAbsolutePath().getParent();

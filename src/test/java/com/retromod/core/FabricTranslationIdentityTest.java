@@ -12,11 +12,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import java.util.jar.JarOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -24,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A runtime setting change rebuilds Fabric jars from {@code retromod-input/processed/}. */
+/** A runtime setting change, or a required library mod arriving in {@code mods/}, rebuilds Fabric jars from {@code retromod-input/processed/}. */
 class FabricTranslationIdentityTest {
 
     private static final String HOST = "26.3";
@@ -165,6 +172,58 @@ class FabricTranslationIdentityTest {
                 (source, outputDir) -> { throw new AssertionError("nothing to rebuild from"); });
         assertTrue(rebuilt.isEmpty());
         assertArrayEquals(before, Files.readAllBytes(translated));
+    }
+
+    @Test
+    @DisplayName("A jar translated before the library mod it requires is rebuilt against mods/ once that library is there, once")
+    void jarIsRebuiltWhenItsRequiredLibraryArrives() throws Exception {
+        Path processed = Files.createDirectories(game.resolve("retromod-input/processed"));
+        Files.createDirectories(mods);
+        Path original = processed.resolve("zoom.jar");
+        Files.write(original, fabricMod("zoom", "{\"minecraft\": \"1.20.1\", \"corelib\": \"*\", \"cfg\": \"*\"}"));
+        Path translated = mods.resolve("zoom-retromod.jar");
+        Path waiting = game.resolve(FabricTranslationIdentity.PENDING_FOLDER).resolve("zoom-retromod.jar");
+        try (var off = LoaderApiTestSupport.runtimeOff()) {
+            RetromodPreLaunch.registerShimsForTransform(HOST);
+            new FabricModTransformer(HOST).transformMod(original, mods, SyntheticLibraries.ofFolder(mods));
+            assertEquals(Set.of("cfg", "corelib"), SyntheticLibraries.unreadLibraries(translated),
+                    "the first translation had no copy of either library");
+            assertEquals(0, prepareAndRetranslate(), "corelib is still not in mods/");
+
+            Files.write(mods.resolve("corelib.jar"), fabricMod("corelib", "{\"minecraft\": \"1.20.1\"}"));
+            assertEquals(1, prepareAndRetranslate(), "corelib arrived");
+            assertTrue(Files.isRegularFile(waiting), "the rebuild waits for the game to exit");
+            assertEquals(Set.of("cfg"), SyntheticLibraries.unreadLibraries(waiting),
+                    "the rebuild read mods/ and found corelib there, and still no cfg");
+            assertEquals(0, RetromodPreLaunch.retranslateForLoaderApiSetting(game, HOST),
+                    "a jar already scheduled is not rebuilt twice in one launch");
+
+            // The exit hook did not run: the waiting copy is scheduled again, with no second rebuild or restart.
+            FabricTranslationIdentity.forgetScheduledForTesting();
+            assertEquals(0, prepareAndRetranslate());
+            assertTrue(FabricTranslationIdentity.isReplacedOnExit("zoom-retromod.jar"));
+            FabricTranslationIdentity.installScheduled();
+            assertEquals(Set.of("cfg"), SyntheticLibraries.unreadLibraries(translated));
+            assertEquals(0, prepareAndRetranslate(), "corelib was read and cfg is still absent, so nothing loops");
+        }
+    }
+
+    /** A Fabric mod {@code modId} with one class and the given depends object. */
+    private static byte[] fabricMod(String modId, String depends) throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (JarOutputStream jar = new JarOutputStream(bytes)) {
+            jar.putNextEntry(new JarEntry("fabric.mod.json"));
+            jar.write(("{\"schemaVersion\": 1, \"id\": \"" + modId + "\", \"version\": \"1.0.0\", \"depends\": "
+                    + depends + "}").getBytes(StandardCharsets.UTF_8));
+            jar.closeEntry();
+            ClassWriter writer = new ClassWriter(0);
+            writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, modId + "/Main", null, "java/lang/Object", null);
+            writer.visitEnd();
+            jar.putNextEntry(new JarEntry(modId + "/Main.class"));
+            jar.write(writer.toByteArray());
+            jar.closeEntry();
+        }
+        return bytes.toByteArray();
     }
 
     /** Translates the fixture into {@code mods/} with the runtime on, and returns its identity. */

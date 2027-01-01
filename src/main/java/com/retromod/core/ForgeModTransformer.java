@@ -261,6 +261,8 @@ public class ForgeModTransformer {
             if (synthetics > 0) {
                 LOGGER.debug(RetromodLog.DETAIL, "Embedded {} referenced synthetic class(es)", synthetics);
             }
+            // After the embed writes the link file, it names the required library mods this translation had no copy of.
+            SyntheticLibraries.recordUnreadLibraries(tempDir, bytecodeTransformer.unreadRequiredLibraries());
             addClientStandIns(tempDir, sourceJar.getFileName().toString());
             // A shaded library's stale descriptor left at the root makes Forge refuse the whole jar.
             ModuleInfoRepair.dropInvalid(tempDir, originalName);
@@ -850,7 +852,8 @@ public class ForgeModTransformer {
             String nestedVersion = extractMinecraftVersion(jijJar);
             classPassSourceVersion = nestedVersion != null ? nestedVersion : outerVersion;
             int classesTransformed;
-            try {
+            // And it is checked against the library mods its own metadata requires, not the outer mod's.
+            try (var requirements = bytecodeTransformer.requireLibrariesOfNestedJar(jijJar)) {
                 classesTransformed = transformClasses(tempDir, refmapRepairs, heldEntries);
             } finally {
                 classPassSourceVersion = outerVersion;

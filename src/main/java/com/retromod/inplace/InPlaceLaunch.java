@@ -4,6 +4,7 @@
  */
 package com.retromod.inplace;
 
+import com.retromod.core.DeclaredMods;
 import com.retromod.core.RetromodVersion;
 import com.retromod.core.SyntheticLibraries;
 import org.slf4j.Logger;
@@ -43,6 +44,9 @@ public final class InPlaceLaunch {
     static final String BOOT_OWNER_PROPERTY = InPlaceSettings.BOOT_OWNER_PROPERTY;
 
     static final Duration LOCK_WAIT = Duration.ofSeconds(10);
+
+    /** The mod id of Retromod's own jar in {@code mods/}, which is never a library of another mod. */
+    private static final String RETROMOD_MOD_ID = "retromod";
 
     /**
      * Launches an I/O failure is retried before it counts as a failure. A full disk clears
@@ -246,7 +250,8 @@ public final class InPlaceLaunch {
         Objects.requireNonNull(translatorFactory, "translatorFactory");
         if (status == null) return 0;
         summary = new Summary(status.served().size(), 0, status.failed().size());
-        if (status.pending().isEmpty()) return 0;
+        // With nothing new, a served copy is still translated again once a library mod it was translated without is loaded.
+        if (status.pending().isEmpty() && !servedLibraryArrived()) return 0;
         if (status.gameDir() == null || status.loader() == null || status.minecraft() == null) {
             LOGGER.warn("The in-place status names no cache; nothing is translated this launch");
             return 0;
@@ -268,7 +273,7 @@ public final class InPlaceLaunch {
                 return 0;
             }
             Translator translator = translatorFactory.get();
-            SyntheticLibraries libraries = servedLibraries(cache);
+            SyntheticLibraries libraries = servedLibraries(cache, null);
             int failed = 0;
             // A library goes first, so the addons built on it can reuse its stand-in classes.
             for (InPlaceStatus.Source row : SyntheticLibraries.librariesFirst(status.pending(),
@@ -285,20 +290,70 @@ public final class InPlaceLaunch {
         return ready;
     }
 
-    /** The translated copies served this launch, as libraries for the jars translated now. */
-    private SyntheticLibraries servedLibraries(TranslatedModCache cache) {
+    /**
+     * The jars the loader runs this launch, as libraries for the jars translated now: the current
+     * mods in {@code mods/}, then the translated copies served, whose classes win where both have one.
+     */
+    private SyntheticLibraries servedLibraries(TranslatedModCache cache, Path except) {
         SyntheticLibraries libraries = SyntheticLibraries.create();
+        // A current library loads from mods/ as it is, as a new YACL does beside an old Zoomify.
+        for (Path jar : loadedModsJars(except)) libraries.add(jar);
         for (InPlaceStatus.Served row : status.served()) {
             cache.verifiedJar(row.sha256()).ifPresent(libraries::add);
         }
         return libraries;
     }
 
+    /** Whether a served copy lists a required library mod it was translated without that a jar the loader runs names. */
+    private boolean servedLibraryArrived() {
+        // Only the served files' link files are read, with no hashing, so a launch with nothing new stays cheap.
+        java.util.Set<String> unread = new java.util.HashSet<>();
+        for (InPlaceStatus.Served row : status.served()) {
+            unread.addAll(SyntheticLibraries.unreadLibraries(Path.of(row.file())));
+        }
+        if (unread.isEmpty()) return false;
+        // The ids the library index matches them against, read the same way.
+        for (InPlaceStatus.Served row : status.served()) {
+            if (!java.util.Collections.disjoint(unread, DeclaredMods.ofJar(Path.of(row.file())).ids())) return true;
+        }
+        // mods/ is listed only now that some copy waits for a library, and only its jars' metadata is read.
+        for (Path jar : loadedModsJars(null)) {
+            if (!java.util.Collections.disjoint(unread, DeclaredMods.ofJar(jar).ids())) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The jars in {@code mods/} the loader runs as they are, other than {@code except}: not an
+     * original held back for its translated copy, not one translated this launch, not a link, and
+     * not Retromod's own jar.
+     */
+    private java.util.List<Path> loadedModsJars(Path except) {
+        if (status == null || status.gameDir() == null) return java.util.List.of();
+        Path mods = status.gameDir().resolve(DiscoveryEngine.MODS);
+        if (!Files.isDirectory(mods)) return java.util.List.of();
+        // An old jar translated this launch is read as its translation, never as the original the loader still sees.
+        java.util.Set<String> skipped = new java.util.HashSet<>();
+        for (InPlaceStatus.Source row : status.pending()) skipped.add(InPlaceStatus.resolved(Path.of(row.source())));
+        if (except != null) skipped.add(InPlaceStatus.resolved(except));
+        try (java.util.stream.Stream<Path> files = Files.list(mods)) {
+            return files.filter(jar -> jar.getFileName().toString().endsWith(".jar"))
+                    .filter(jar -> Files.isRegularFile(jar, LinkOption.NOFOLLOW_LINKS))
+                    .filter(jar -> !isHiddenOriginal(jar) && !skipped.contains(InPlaceStatus.resolved(jar)))
+                    .filter(jar -> !DeclaredMods.ofJar(jar).ids().contains(RETROMOD_MOD_ID))
+                    .sorted()
+                    .toList();
+        } catch (IOException | RuntimeException e) {
+            LOGGER.debug("Could not list {} for libraries: {}", mods, e.toString());
+            return java.util.List.of();
+        }
+    }
+
     /**
      * Translates again each served copy whose links no longer match its libraries: a copy it
-     * reuses was translated away, or a library it builds on arrived after it. Without this an
-     * addon kept failing at the library's API until its own file changed. The new copy is served
-     * from the next launch.
+     * reuses was translated away, a library it builds on arrived after it, or a library mod it
+     * requires and was translated without is served or in {@code mods/} now. Without this an addon kept failing at
+     * the library's API until its own file changed. The new copy is served from the next launch.
      */
     private int relinkServed(TranslatedModCache cache, Translator translator,
             SyntheticLibraries libraries) {
@@ -306,7 +361,7 @@ public final class InPlaceLaunch {
         for (InPlaceStatus.Served row : status.served()) {
             Optional<Path> served = cache.verifiedJar(row.sha256());
             if (served.isEmpty() || !libraries.isStale(served.get())) continue;
-            LOGGER.info("{} builds on a mod that changed; it is translated again",
+            LOGGER.info("{} builds on a mod that arrived or changed; it is translated again",
                     Path.of(row.source()).getFileName());
             cache.forget(row.sha256());
             InPlaceStatus.Source source = new InPlaceStatus.Source(row.source(), row.location(),
@@ -377,8 +432,11 @@ public final class InPlaceLaunch {
             InPlaceStatus.Source row = new InPlaceStatus.Source(
                     DiscoveryEngine.absolute(jarInMods), DiscoveryEngine.MODS,
                     described.sha256(), false, null);
-            if (translateOne(cache, row, translatorFactory.get(), servedLibraries(cache))) {
-                addToSummary(1, 0);
+            Translator translator = translatorFactory.get();
+            SyntheticLibraries libraries = servedLibraries(cache, jarInMods);
+            if (translateOne(cache, row, translator, libraries)) {
+                // A served mod that requires the picked library is translated with it now, so one restart loads both.
+                addToSummary(1 + relinkServed(cache, translator, libraries), 0);
                 return ChosenOutcome.TRANSLATED;
             }
             if (hasFailed(cache, described.sha256())) {

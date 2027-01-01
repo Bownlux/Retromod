@@ -30,7 +30,7 @@ import java.util.jar.JarOutputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** In rewrite mode the picker translates a Forge-family jar the way startup does. */
+/** In rewrite mode the picker translates a jar the way startup does. */
 class PickerRewriteTest {
 
     private static final String FORGE_1_20_1_TOML = "modLoader=\"javafml\"\nloaderVersion=\"[47,)\"\n"
@@ -116,6 +116,30 @@ class PickerRewriteTest {
         assertTrue(error.getMessage().contains("collision.jar"), error.getMessage());
         assertFalse(Files.exists(game.resolve("mods/collision-retromod.jar")),
                 "a failed translation installs nothing");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"fabric.mod.json", "quilt.mod.json"})
+    void fabricAndQuiltModsReadTheLibrariesInMods(String metadata) throws Exception {
+        RetromodVersion.TARGET_MC_VERSION = "1.21.1";
+        // A library already in mods/, and a picked 1.20.1 mod that requires it and cfg, which is absent.
+        Files.createDirectories(game.resolve("mods"));
+        Files.copy(jar("corelib.jar", Map.of("fabric.mod.json",
+                "{\"schemaVersion\": 1, \"id\": \"corelib\", \"version\": \"1.0\"}".getBytes(StandardCharsets.UTF_8))),
+                game.resolve("mods/corelib.jar"));
+        String json = metadata.equals("fabric.mod.json")
+                ? "{\"schemaVersion\": 1, \"id\": \"zoom\", \"version\": \"1.0\", \"depends\": "
+                        + "{\"minecraft\": \"1.20.1\", \"corelib\": \"*\", \"cfg\": \"*\"}}"
+                : "{\"schema_version\": 1, \"quilt_loader\": {\"group\": \"test\", \"id\": \"zoom\", "
+                        + "\"version\": \"1.0\", \"depends\": [{\"id\": \"minecraft\", \"versions\": \"1.20.1\"}, "
+                        + "\"corelib\", \"cfg\"]}}";
+        Path picked = jar("zoom.jar", Map.of(metadata, json.getBytes(StandardCharsets.UTF_8),
+                "zoom/Main.class", classWithFieldOf("zoom/Main", "java/lang/Object")));
+
+        Path result = new ModCompatibilityChecker(game).transformAndInstall(picked);
+
+        assertEquals(java.util.Set.of("cfg"), com.retromod.core.SyntheticLibraries.unreadLibraries(result),
+                "the library in mods/ was read as at startup, and only the absent one waits");
     }
 
     private Path jar(String name, Map<String, byte[]> entries) throws IOException {

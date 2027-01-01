@@ -6,6 +6,7 @@ package com.retromod.aot;
 
 import com.retromod.core.RetromodTransformer;
 import com.retromod.core.SyntheticLibraries;
+import com.retromod.loaderapi.CliHarness;
 import com.retromod.shim.ShimRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -82,6 +83,55 @@ class AotLibraryCacheTest {
                 "the entry names no library, so a compile without libraries takes it too");
     }
 
+    @Test
+    @DisplayName("an entry compiled before a library mod the jar requires was translated is compiled again once it is, then served")
+    void requiredLibraryArrivingIsANewEntry(@TempDir Path dir) throws Exception {
+        Path in = inputs(dir);
+        AotCompiler compiler = compiler(dir);
+        Path corelib = translatedLibrary(compiler, in, dir);
+        // The addon extends a corelib class and requires cfg, whose type it names only in a method descriptor.
+        write(in.resolve("cfg.jar"), metadata("cfg", null), Map.of("cfg/Options", type("cfg/Options", "java/lang/Object")));
+        write(in.resolve("cfgaddon.jar"), metadata("cfgaddon", "cfg"),
+                Map.of("cfgaddon/Kind", takingOnly("cfgaddon/Kind", "corelib/Success", "cfg/Options")));
+        Path cfg = Files.copy(compiler.compileModAot(in.resolve("cfg.jar"), true),
+                dir.resolve("out").resolve("cfg.jar"), StandardCopyOption.REPLACE_EXISTING);
+        SyntheticLibraries withoutCfg = SyntheticLibraries.create();
+        withoutCfg.add(corelib);
+        SyntheticLibraries withCfg = SyntheticLibraries.create();
+        withCfg.add(corelib);
+        withCfg.add(cfg);
+
+        String before = compiledAt(compiler.compileModAot(in.resolve("cfgaddon.jar"), true, withoutCfg));
+        String after = compiledAt(compiler.compileModAot(in.resolve("cfgaddon.jar"), true, withCfg));
+
+        assertNotEquals(before, after, "the library mod it requires arrived, so the earlier entry is not served");
+        assertTrue(context(dir, "cfgaddon").contains(",cfg.jar="), context(dir, "cfgaddon"));
+        assertEquals(after, compiledAt(compiler.compileModAot(in.resolve("cfgaddon.jar"), true, withCfg)),
+                "compiled with the library, the entry is served again");
+    }
+
+    @Test
+    @DisplayName("a batch --aot links an addon to a current library it copies unchanged, as to one it translates")
+    void batchLinksALibraryItCopies(@TempDir Path dir) throws Exception {
+        // No Minecraft version, Java 25 classes with no intermediary names, and a file name naming the host: built for it.
+        Path in = Files.createDirectories(dir.resolve("in"));
+        write(in.resolve("corelib-26.2.jar"), Map.entry("fabric.mod.json",
+                "{\"schemaVersion\":1,\"id\":\"corelib\",\"version\":\"1.0\"}".getBytes(StandardCharsets.UTF_8)),
+                Map.of("corelib/Result", type("corelib/Result", "java/lang/Object", Opcodes.V25)));
+        write(in.resolve("addon.jar"), metadata("addon", "corelib"),
+                Map.of("addon/Kind", type("addon/Kind", "corelib/Result")));
+        Path out = Files.createDirectories(dir.resolve("out"));
+
+        CliHarness.batch(in, out, HOST, "--aot");
+
+        assertArrayEquals(Files.readAllBytes(in.resolve("corelib-26.2.jar")),
+                Files.readAllBytes(out.resolve("corelib-26.2.jar")), "the library is copied as it is");
+        try (JarFile addon = new JarFile(out.resolve("addon-aot.jar").toFile())) {
+            String context = addon.getManifest().getMainAttributes().getValue("Retromod-AOT-Context");
+            assertTrue(context.contains("|libraries=corelib-26.2.jar="), context);
+        }
+    }
+
     private static AotCompiler compiler(Path dir) throws Exception {
         return AotCompiler.forOfflineInputs(new ShimRegistry(), HOST, dir.toRealPath().resolve("cache"));
     }
@@ -142,8 +192,12 @@ class AotLibraryCacheTest {
     }
 
     private static byte[] type(String name, String superName) {
+        return type(name, superName, Opcodes.V17);
+    }
+
+    private static byte[] type(String name, String superName, int version) {
         ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, name, null, superName, null);
+        cw.visit(version, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, name, null, superName, null);
         MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
         init.visitCode();
         init.visitVarInsn(Opcodes.ALOAD, 0);
@@ -151,6 +205,26 @@ class AotLibraryCacheTest {
         init.visitInsn(Opcodes.RETURN);
         init.visitMaxs(0, 0);
         init.visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    /** A class with a method that takes {@code parameterType}, named in its descriptor and nowhere else. */
+    private static byte[] takingOnly(String name, String superName, String parameterType) {
+        ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, name, null, superName, null);
+        MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, superName, "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(1, 1);
+        init.visitEnd();
+        MethodVisitor take = cw.visitMethod(Opcodes.ACC_PUBLIC, "take", "(L" + parameterType + ";)V", null, null);
+        take.visitCode();
+        take.visitInsn(Opcodes.RETURN);
+        take.visitMaxs(0, 2);
+        take.visitEnd();
         cw.visitEnd();
         return cw.toByteArray();
     }

@@ -25,11 +25,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.Manifest;
 
-/** Rebuilds jars translated under another loader API runtime setting and swaps them in on exit. */
+/** Rebuilds jars translated under another loader API runtime setting, or before a library mod they require arrived, and swaps them in on exit. */
 public final class FabricTranslationIdentity {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Retromod");
@@ -95,7 +96,13 @@ public final class FabricTranslationIdentity {
      */
     public static List<String> retranslateMismatched(Path modsDir, Path pendingDir,
             List<Path> processedDirs, String expected, Retranslator retranslator) {
-        List<String> restart = new ArrayList<>(settlePending(modsDir, pendingDir, expected));
+        return retranslateMismatched(modsDir, pendingDir, processedDirs, expected, jar -> false, retranslator);
+    }
+
+    /** As above, and also rebuilds a matching jar once {@code libraryArrived} says a library mod it lacked is in mods/. */
+    public static List<String> retranslateMismatched(Path modsDir, Path pendingDir, List<Path> processedDirs,
+            String expected, Predicate<Path> libraryArrived, Retranslator retranslator) {
+        List<String> restart = new ArrayList<>(settlePending(modsDir, pendingDir, expected, libraryArrived));
         for (Mismatch mismatch : findMismatches(modsDir, expected)) {
             String jarName = mismatch.jar().getFileName().toString();
             if (REPLACED_ON_EXIT.containsValue(mismatch.jar().toAbsolutePath().normalize())) continue;
@@ -115,7 +122,45 @@ public final class FabricTranslationIdentity {
                 restart.add(jarName);
             }
         }
+        // A jar whose mixin check had no copy of a library mod it requires is rebuilt once one is in mods/.
+        for (Path jar : translatedWithMatchingIdentity(modsDir, expected)) {
+            if (REPLACED_ON_EXIT.containsValue(jar.toAbsolutePath().normalize()) || !libraryArrived.test(jar)) continue;
+            if (rebuildForArrivedLibrary(jar, pendingDir, processedDirs, retranslator)) {
+                restart.add(jar.getFileName().toString());
+            }
+        }
         return restart;
+    }
+
+    /** Every translated jar in {@code modsDir} whose identity is {@code expected}. */
+    private static List<Path> translatedWithMatchingIdentity(Path modsDir, String expected) {
+        List<Path> matching = new ArrayList<>();
+        for (Path jar : listJars(modsDir)) {
+            Manifest manifest = readManifest(jar);
+            if (manifest == null) continue;
+            var attributes = manifest.getMainAttributes();
+            if ("true".equals(attributes.getValue("Retromod-Transformed"))
+                    && Objects.equals(attributes.getValue(LoaderApiRuntime.MANIFEST_ATTRIBUTE), expected)) {
+                matching.add(jar);
+            }
+        }
+        return matching;
+    }
+
+    /** Rebuilds a jar translated before a library mod it requires arrived; true when it asks for a restart. */
+    private static boolean rebuildForArrivedLibrary(Path jar, Path pendingDir, List<Path> processedDirs,
+            Retranslator retranslator) {
+        String jarName = jar.getFileName().toString();
+        Path original = originalFor(jar, processedDirs);
+        if (original == null) {
+            LOGGER.info("{} was translated before a library mod it requires was in mods/. Its original is not in "
+                    + "retromod-input/processed/, so Retromod cannot translate it again. Put the original jar in "
+                    + "retromod-input/ to update it.", jarName);
+            return false;
+        }
+        LOGGER.info("Translating {} again: a library mod it requires is now in mods/, and it was translated "
+                + "without it. The new copy replaces it when the game closes.", jarName);
+        return stageRebuild(jar, original, pendingDir, retranslator);
     }
 
     /** Whether the {@code mods/} jar named {@code jarFileName} is replaced when the game exits. */
@@ -189,7 +234,8 @@ public final class FabricTranslationIdentity {
      *
      * @return the file names installed now, which need a restart
      */
-    private static List<String> settlePending(Path modsDir, Path pendingDir, String expected) {
+    private static List<String> settlePending(Path modsDir, Path pendingDir, String expected,
+            Predicate<Path> libraryArrived) {
         List<String> installed = new ArrayList<>();
         for (Path staged : listJars(pendingDir)) {
             if (REPLACED_ON_EXIT.containsKey(staged.toAbsolutePath().normalize())) continue;
@@ -207,9 +253,7 @@ public final class FabricTranslationIdentity {
                     moveReplacing(staged, target);
                     LOGGER.info("Installed the rebuilt {} from {}/", jarName, PENDING_FOLDER);
                     installed.add(jarName);
-                } else if (Objects.equals(identityOf(target), expected)) {
-                    deleteQuietly(staged);
-                } else {
+                } else if (!Objects.equals(identityOf(target), expected)) {
                     REPLACED_ON_EXIT.put(staged.toAbsolutePath().normalize(),
                             target.toAbsolutePath().normalize());
                     LOGGER.warn("mods/{} still runs the build from before the loader API runtime "
@@ -217,6 +261,12 @@ public final class FabricTranslationIdentity {
                             + "closes. If this message comes back after a restart, close the game, "
                             + "delete mods/{}, and start it again.", jarName, PENDING_FOLDER,
                             jarName, jarName);
+                } else if (libraryArrived.test(target)) {
+                    // A rebuild for a library mod that arrived waits for the exit too, instead of being built again.
+                    REPLACED_ON_EXIT.put(staged.toAbsolutePath().normalize(),
+                            target.toAbsolutePath().normalize());
+                } else {
+                    deleteQuietly(staged);
                 }
             } catch (IOException e) {
                 LOGGER.warn("Retromod could not install the rebuilt {} ({}). Close the game and "

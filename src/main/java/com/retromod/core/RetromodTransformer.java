@@ -382,12 +382,86 @@ public class RetromodTransformer implements ClassFileTransformer {
     private volatile SyntheticLibraries linkedLibraries = SyntheticLibraries.NONE;
     /** Fields and methods of linked library classes already read, keyed by class. */
     private final Map<String, Set<String>> linkedLibraryMembers = new ConcurrentHashMap<>();
+    // The linked libraries the mod declares as required, whose classes the mixin link check may read.
+    private volatile RequiredLibraries requiredLibraries = RequiredLibraries.NONE;
+    // While a bundled jar is translated, the libraries its own metadata requires, in place of the mod jar's.
+    private volatile java.util.function.Function<SyntheticLibraries, RequiredLibraries> nestedJarRequirements;
+    // The required library mods the current mod's class passes, its bundled jars' included, found no indexed copy of.
+    private final Set<String> modUnreadLibraries = java.util.Collections.synchronizedSet(new java.util.TreeSet<>());
+    // The mod ids that load with the current mod's jar, which its bundled jars never lack.
+    private volatile LoadedIds modLoadedIds;
 
     public void setLinkedLibraries(SyntheticLibraries libraries) {
         this.linkedLibraries = libraries == null ? SyntheticLibraries.NONE : libraries;
         linkedLibraryMembers.clear();
+        this.requiredLibraries = noteUnread(requiredLibrariesIn(this.linkedLibraries));
         // They stay the mod's libraries until the next mod starts, so the embedder decides as the class pass did.
         this.modLibraries = this.linkedLibraries;
+    }
+
+    /** The libraries in {@code libraries} that the jar being translated requires: a bundled jar's own, else the mod's. */
+    private RequiredLibraries requiredLibrariesIn(SyntheticLibraries libraries) {
+        java.util.function.Function<SyntheticLibraries, RequiredLibraries> nested = nestedJarRequirements;
+        if (nested != null) return nested.apply(libraries);
+        // Read from the jar the mod came from, because the class pass moves library dependencies to suggests.
+        return RequiredLibraries.of(libraries, modJar);
+    }
+
+    /** Checks a bundled jar, still as it was shipped, against the library mods it requires until the scope closes. */
+    public JarClassBytesScope requireLibrariesOfNestedJar(java.nio.file.Path nestedJar) {
+        return requireLibrariesOf(libraries -> RequiredLibraries.of(libraries, nestedJar));
+    }
+
+    /** As above, for a bundled jar held in memory. */
+    public JarClassBytesScope requireLibrariesOfNestedJar(byte[] nestedJar) {
+        return requireLibrariesOf(libraries -> RequiredLibraries.ofJarBytes(libraries, nestedJar));
+    }
+
+    private JarClassBytesScope requireLibrariesOf(java.util.function.Function<SyntheticLibraries, RequiredLibraries> ofNestedJar) {
+        // The outer mod and the jars bundled beside this one load with it, so none of them is a library it lacks.
+        java.util.function.Function<SyntheticLibraries, RequiredLibraries> nested =
+                libraries -> ofNestedJar.apply(libraries).without(this::modLoadedIds);
+        // Worked out before anything is set, so a failure here leaves the mod's own requirements in place.
+        RequiredLibraries required = noteUnread(nested.apply(linkedLibraries));
+        java.util.function.Function<SyntheticLibraries, RequiredLibraries> previousNested = nestedJarRequirements;
+        RequiredLibraries previous = requiredLibraries;
+        // A class pass inside the scope links the libraries again and reads the same jar; one outside it already has them.
+        nestedJarRequirements = nested;
+        requiredLibraries = required;
+        return () -> {
+            nestedJarRequirements = previousNested;
+            requiredLibraries = previous;
+        };
+    }
+
+    /** The mod ids the current mod's jar names as its own, with those of the jars it bundles, read once per jar. */
+    private Set<String> modLoadedIds() {
+        java.nio.file.Path jar = modJar;
+        LoadedIds known = modLoadedIds;
+        if (known == null || !Objects.equals(known.jar(), jar)) {
+            Set<String> ids = new java.util.HashSet<>(DeclaredMods.ofJar(jar).ids());
+            ids.addAll(DeclaredMods.bundledIds(jar));
+            known = new LoadedIds(jar, Set.copyOf(ids));
+            modLoadedIds = known;
+        }
+        return known.ids();
+    }
+
+    /** The mod ids that load with a mod's jar. */
+    private record LoadedIds(java.nio.file.Path jar, Set<String> ids) {}
+
+    /** Adds the required library mods {@code required} has no indexed copy of to the current mod's record. */
+    private RequiredLibraries noteUnread(RequiredLibraries required) {
+        // Read while the jar is still as shipped, because a bundled jar is rewritten before the mod's jar is written.
+        modUnreadLibraries.addAll(required.missing());
+        return required;
+    }
+
+    /** The required library mods the current mod's class passes, its bundled jars' included, had no indexed copy of. */
+    public Set<String> unreadRequiredLibraries() {
+        synchronized (modUnreadLibraries) {
+            return new java.util.TreeSet<>(modUnreadLibraries);
+        }
     }
 
     /** The current mod's linked libraries; a background pass's own mod is translated without any. */
@@ -395,8 +469,14 @@ public class RetromodTransformer implements ClassFileTransformer {
         return threadModContext.get() != null ? SyntheticLibraries.NONE : linkedLibraries;
     }
 
+    /** The linked libraries the current mod declares as required; none on a background pass, as above. */
+    public RequiredLibraries requiredLibraries() {
+        return threadModContext.get() != null ? RequiredLibraries.NONE : requiredLibraries;
+    }
+
     public void clearLinkedLibraries() {
         this.linkedLibraries = SyntheticLibraries.NONE;
+        this.requiredLibraries = RequiredLibraries.NONE;
         linkedLibraryMembers.clear();
     }
 
@@ -1575,6 +1655,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         modJar = null;
         modJarPredates113 = null;
         modLibraries = SyntheticLibraries.NONE;
+        modUnreadLibraries.clear();
     }
 
     /** The Minecraft version the mod being transformed was built for, or null when unknown. */
@@ -1629,6 +1710,9 @@ public class RetromodTransformer implements ClassFileTransformer {
         modJar = jar;
         modJarPredates113 = null;
         modLibraries = SyntheticLibraries.NONE;
+        modUnreadLibraries.clear();
+        // A jar at the same path can have changed since the last mod, as a picked file replacing one in mods/ does.
+        modLoadedIds = null;
         modFamilyClasses.clear();
         modFamilyNames.clear();
     }
@@ -5007,6 +5091,7 @@ public class RetromodTransformer implements ClassFileTransformer {
         modJar = null;
         modJarPredates113 = null;
         modLibraries = SyntheticLibraries.NONE;
+        modUnreadLibraries.clear();
         inheritedMethodRedirects.clear();
         interfaceSyntheticTargets.clear();
         classShimTargets.clear();

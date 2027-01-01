@@ -5,6 +5,7 @@
 package com.retromod.mixin;
 
 import com.retromod.core.FuzzyMethodResolver;
+import com.retromod.core.RequiredLibraries;
 import com.retromod.util.HostLibraryNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.Handle;
@@ -48,13 +49,21 @@ final class MixinLinkCheck {
     private final FuzzyMethodResolver host;
     private final Map<String, String> classRedirects;
     private final Function<String, byte[]> jarClasses;
+    private final RequiredLibraries libraries;
 
     /** {@code jarClasses} reads the jar's classes before translation; a mod class it cannot supply counts as missing. */
     MixinLinkCheck(FuzzyMethodResolver host, Map<String, String> classRedirects,
             Function<String, byte[]> jarClasses) {
+        this(host, classRedirects, jarClasses, RequiredLibraries.NONE);
+    }
+
+    /** As above, where a class the jar lacks may come from a library mod the jar declares as required. */
+    MixinLinkCheck(FuzzyMethodResolver host, Map<String, String> classRedirects,
+            Function<String, byte[]> jarClasses, RequiredLibraries libraries) {
         this.host = host;
         this.classRedirects = classRedirects;
         this.jarClasses = jarClasses;
+        this.libraries = libraries == null ? RequiredLibraries.NONE : libraries;
     }
 
     /** What the mixin's code, every method but its shadows and {@code skipped}, would fail to load, or null. */
@@ -144,7 +153,7 @@ final class MixinLinkCheck {
     private String missingInModClass(String owner, Set<String> checked, boolean otherJarsLoad) {
         // Only the classes they name are checked, not their members, because the jar still holds
         // them in the names of the version they were built for.
-        Deque<Supertype> pending = new ArrayDeque<>(List.of(new Supertype(owner, null)));
+        Deque<Supertype> pending = new ArrayDeque<>(List.of(new Supertype(owner, null, null)));
         while (!pending.isEmpty()) {
             Supertype next = pending.pop();
             String name = next.name();
@@ -153,35 +162,73 @@ final class MixinLinkCheck {
             String hostClass = hostClassFor(name);
             if (hostClass != null) {
                 String clash = kindClash(hostClass, next.asInterface());
-                if (clash != null) return clash + " (named by a supertype list as " + name + ")";
+                if (clash != null) return clash + " (named by a supertype list as " + name + inLibrary(next.listedBy()) + ")";
                 continue;
             }
             // A move to a class Retromod supplies, such as a removed class's stand-in, loads too.
             if (name.startsWith("net/minecraft/") && classRedirects.containsKey(name) && !absentHostClass(name)) continue;
             byte[] bytes = jarClasses == null ? null : jarClasses.apply(name);
+            // A class of a library mod the jar requires is read from that library and walked like the mod's own.
+            String library = null;
+            if (bytes == null && !otherJarsLoad && !isLibrary(name) && !name.startsWith("net/minecraft/")) {
+                library = libraries.modShipping(name);
+                bytes = library == null ? null : libraries.classBytes(name);
+            }
             if (bytes == null) {
                 // A library is there at run time. A class from another mod cannot be checked here.
                 if (isLibrary(name) || (otherJarsLoad && !name.startsWith("net/minecraft/"))) continue;
-                return name + ", which Retromod cannot read from this jar";
+                return name + notRead(name, next.listedBy());
             }
             if (checked.size() > MAX_JAR_CLASSES) return name + " and more classes than Retromod checks";
             ClassReader reader;
             try {
                 reader = new ClassReader(bytes);
             } catch (RuntimeException unreadable) {
-                return name + ", which Retromod cannot read";
+                return name + inLibrary(library) + ", which Retromod cannot read";
             }
             for (String named : namedClasses(reader)) {
-                if (absentHostClass(named)) return named + " (named by " + name + ")";
+                if (absentHostClass(named)) return named + " (named by " + name + fromLibrary(library) + ")";
             }
-            if (reader.getSuperName() != null) pending.add(new Supertype(reader.getSuperName(), false));
-            for (String itf : reader.getInterfaces()) pending.add(new Supertype(itf, true));
+            if (reader.getSuperName() != null) pending.add(new Supertype(reader.getSuperName(), false, library));
+            for (String itf : reader.getInterfaces()) pending.add(new Supertype(itf, true, library));
         }
         return null;
     }
 
-    /** A class to check, and whether the class below lists it as an interface; null for the class the code initializes. */
-    private record Supertype(String name, Boolean asInterface) {}
+    /** A class to check, whether the class below lists it as an interface (null at the start), and that class's library mod. */
+    private record Supertype(String name, Boolean asInterface, String listedBy) {}
+
+    /** Why Retromod read no class {@code name}, naming the library mod that named it or the required ones it lacks. */
+    private String notRead(String name, String listedBy) {
+        // A class a library names comes from wherever that library gets it, so the library is named, not the mod's list.
+        if (listedBy != null) {
+            return " (named by a supertype list in the library mod " + listedBy + ", and in no jar Retromod reads for this mod)";
+        }
+        // The index holds what this pass translates or serves, not every installed mod, so only what was read is stated.
+        if (name.startsWith("net/minecraft/")) return ", which Retromod cannot read from this jar";
+        List<String> unread = libraries.missing();
+        if (!unread.isEmpty()) {
+            return " (not in this jar, and Retromod has no copy of the required library mod"
+                    + plural(unread) + " to read)";
+        }
+        // Each required library was read and none supplied it: another version of one, or a jar not required owns that name.
+        List<String> read = libraries.indexed();
+        if (!read.isEmpty()) return " (not in this jar or in the required library mod" + plural(read) + " that Retromod read)";
+        return ", which Retromod cannot read from this jar";
+    }
+
+    /** The mod ids after "mod", with the noun made plural for more than one. */
+    private static String plural(List<String> modIds) {
+        return (modIds.size() == 1 ? " " : "s ") + String.join(", ", modIds);
+    }
+
+    private static String fromLibrary(String library) {
+        return library == null ? "" : " from the library mod " + library;
+    }
+
+    private static String inLibrary(String library) {
+        return library == null ? "" : " in the library mod " + library;
+    }
 
     /** {@code name}, or the class its registered moves send it to, when the host has that class; otherwise null. */
     private String hostClassFor(String name) {

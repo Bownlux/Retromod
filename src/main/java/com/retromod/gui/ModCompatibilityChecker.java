@@ -159,12 +159,13 @@ public class ModCompatibilityChecker {
             // Use FabricModTransformer, which updates fabric.mod.json in the JAR
             // so no fabric_loader_dependencies.json is needed!
             LOGGER.debug(RetromodLog.DETAIL, "Using Fabric transformer (will update fabric.mod.json)");
+            // The mods already in mods/ are its libraries, as at startup, so a library mod it requires is read.
             FabricModTransformer fabricTransformer = new FabricModTransformer(targetVersion);
-            transformed = fabricTransformer.transformMod(sourceJar, modsFolder);
+            transformed = fabricTransformer.transformMod(sourceJar, modsFolder, SyntheticLibraries.ofFolder(modsFolder));
         } else if ("quilt".equals(loaderType)) {
             LOGGER.debug(RetromodLog.DETAIL, "Using Quilt transformer (will update quilt.mod.json)");
             QuiltModTransformer quiltTransformer = new QuiltModTransformer(targetVersion);
-            transformed = quiltTransformer.transformMod(sourceJar, modsFolder);
+            transformed = quiltTransformer.transformMod(sourceJar, modsFolder, SyntheticLibraries.ofFolder(modsFolder));
         } else {
             // The call the startup flow makes for retromod-input/, so a picked jar gets the same
             // safe file name and the toml this host's loader reads.

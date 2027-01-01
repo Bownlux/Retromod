@@ -364,11 +364,15 @@ public final class MixinCompatibilityTransformer {
                 new AutomaticMixinTranslator(transformer.getFuzzyResolver());
         // 26.4 moved the built-in registry helpers and the client's command check to new owners; old mixins follow them.
         com.retromod.core.FuzzyMethodResolver host = transformer.getFuzzyResolver();
+        // A link check may read a class of a library mod the jar requires, from the libraries linked for this mod.
+        com.retromod.core.RequiredLibraries libraries = transformer.requiredLibraries();
         byte[] moved = MixinCommandCheckRetarget.apply(MixinRegistryBuilderRetarget.apply(declineTargetKindChanges(classBytes),
-                host, transformer.getClassRedirectsForCurrentMod(), RetromodTransformer::readCurrentJarClassForAdapter), host);
+                host, transformer.getClassRedirectsForCurrentMod(), RetromodTransformer::readCurrentJarClassForAdapter,
+                libraries), host);
         byte[] migrated = migrateRemovedFieldAccessors(moved);
         MixinLinkCheck links = host != null && host.isIndexed() ? new MixinLinkCheck(host,
-                transformer.getClassRedirectsForCurrentMod(), RetromodTransformer::readCurrentJarClassForAdapter) : null;
+                transformer.getClassRedirectsForCurrentMod(), RetromodTransformer::readCurrentJarClassForAdapter,
+                libraries) : null;
         byte[] translated = automatic.translate(migrated, refmapRepairs, links);
         // Curated bridges run before the generic host-drift repair, so an exact, verified repair
         // (such as the Double Hotbar HUD mixin) keeps its shape and the generic pass only fills in
@@ -395,7 +399,7 @@ public final class MixinCompatibilityTransformer {
         // The jar's own classes let a repair check what the mixin's code would load with it.
         bridged = new MixinHostDriftRepair(transformer.getFuzzyResolver(),
                 transformer.getMethodRedirects(), transformer.getClassRedirectsForCurrentMod(),
-                RetromodTransformer::readCurrentJarClassForAdapter).apply(bridged);
+                RetromodTransformer::readCurrentJarClassForAdapter, libraries).apply(bridged);
         // Mixin refuses any instance handler on a method that became static, as 26.4's Commands.performCommand did.
         bridged = MixinStaticTargetHandlers.apply(bridged, host, links);
         // Again after it, for an older Gui mixin the drift repair has just moved onto Hud.
@@ -665,7 +669,8 @@ public final class MixinCompatibilityTransformer {
         // must link on the host, so the repair needs the indexed host jar.
         com.retromod.core.FuzzyMethodResolver host = transformer.getFuzzyResolver();
         MixinLinkCheck linkCheck = host != null && host.isIndexed() ? new MixinLinkCheck(host,
-                transformer.getClassRedirectsForCurrentMod(), RetromodTransformer::readCurrentJarClassForAdapter) : null;
+                transformer.getClassRedirectsForCurrentMod(), RetromodTransformer::readCurrentJarClassForAdapter,
+                transformer.requiredLibraries()) : null;
         modified |= MixinMaterialRuleRepair.apply(classNode, linkCheck);
         // 26.3 resolves biomes through createResolver; an old head handler on the removed lookup moves onto it.
         modified |= MixinBiomeResolverRepair.apply(classNode);

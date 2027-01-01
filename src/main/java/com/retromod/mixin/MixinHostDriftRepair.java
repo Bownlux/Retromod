@@ -179,6 +179,7 @@ public final class MixinHostDriftRepair {
     private final Map<RetromodTransformer.MethodKey, RetromodTransformer.MethodTarget> redirects;
     private final Map<String, String> classRedirects;
     private final Function<String, byte[]> jarClasses;
+    private final com.retromod.core.RequiredLibraries libraries;
 
     public MixinHostDriftRepair(FuzzyMethodResolver host,
             Map<RetromodTransformer.MethodKey, RetromodTransformer.MethodTarget> redirects,
@@ -190,10 +191,19 @@ public final class MixinHostDriftRepair {
     public MixinHostDriftRepair(FuzzyMethodResolver host,
             Map<RetromodTransformer.MethodKey, RetromodTransformer.MethodTarget> redirects,
             Map<String, String> classRedirects, Function<String, byte[]> jarClasses) {
+        this(host, redirects, classRedirects, jarClasses, com.retromod.core.RequiredLibraries.NONE);
+    }
+
+    /** As above, where those repairs may also read the classes of the library mods the jar declares as required. */
+    public MixinHostDriftRepair(FuzzyMethodResolver host,
+            Map<RetromodTransformer.MethodKey, RetromodTransformer.MethodTarget> redirects,
+            Map<String, String> classRedirects, Function<String, byte[]> jarClasses,
+            com.retromod.core.RequiredLibraries libraries) {
         this.host = host;
         this.redirects = redirects == null ? Map.of() : redirects;
         this.classRedirects = classRedirects == null ? Map.of() : classRedirects;
         this.jarClasses = jarClasses;
+        this.libraries = libraries;
     }
 
     /** Applies every proven repair and returns the input unchanged when none applies. */
@@ -1730,7 +1740,7 @@ public final class MixinHostDriftRepair {
         // The repaired mixin runs in Bootstrap, before any mod loads, so a call or class that cannot
         // link ends the game there. Mixin rejected the unrepaired mixin and the game ran without it,
         // as it still does when this host lacks something its code, or a mod class it loads, uses.
-        String missing = new MixinLinkCheck(host, classRedirects, jarClasses).firstMissing(classNode, shadow);
+        String missing = new MixinLinkCheck(host, classRedirects, jarClasses, libraries).firstMissing(classNode, shadow);
         if (missing != null) {
             LOGGER.debug(RetromodLog.DETAIL, "Left {} unrepaired: its code needs {}, which this host lacks",
                     classNode.name, missing);
@@ -2473,7 +2483,7 @@ public final class MixinHostDriftRepair {
         if (woken.isEmpty()) return 0;
         String reason = MixinStaticTargetHandlers.staleSibling(classNode, host, target, woken.keySet(), Set.of());
         if (reason == null) {
-            String missing = new MixinLinkCheck(host, classRedirects, jarClasses).firstMissing(classNode, null);
+            String missing = new MixinLinkCheck(host, classRedirects, jarClasses, libraries).firstMissing(classNode, null);
             if (missing != null) reason = "its code needs " + missing + ", which this host lacks";
         }
         if (reason == null) return 0;

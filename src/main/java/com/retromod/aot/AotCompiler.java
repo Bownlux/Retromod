@@ -45,7 +45,7 @@ public class AotCompiler {
 
     private static final String AOT_MANIFEST_KEY = "Retromod-AOT-Version";
     private static final String AOT_CONTEXT_KEY = "Retromod-AOT-Context";
-    /** The libraries the jar being compiled on this thread references, as {@link SyntheticLibraries#fingerprint}. */
+    /** The libraries the jar being compiled on this thread references or requires, as {@link SyntheticLibraries#fingerprint}. */
     private final ThreadLocal<String> libraryContext = ThreadLocal.withInitial(() -> "");
 
     private static final int MAX_ARCHIVE_ENTRIES = 100_000;
@@ -124,8 +124,9 @@ public class AotCompiler {
 
     /**
      * As above, for a jar that builds on {@code libraries}, the jars a batch translated before it.
-     * Their classes answer the addon's frame joins, so the libraries the jar references are part
-     * of its cache entry: it is served only to a compile with the same library files.
+     * Their classes answer the addon's frame joins and its mixin check, so the libraries the jar
+     * references or requires are part of its cache entry: it is served only to a compile with the
+     * same library files.
      */
     public Path compileModAot(Path modJar, boolean explicitTransform, SyntheticLibraries libraries)
             throws IOException {
@@ -1035,7 +1036,8 @@ public class AotCompiler {
         if (NestedArchivePolicy.shouldPreserve(jarData, nestedBudget, syntheticKey)) {
             return jarData;
         }
-        try {
+        // A bundled jar is checked against the library mods its own metadata requires, not the outer mod's.
+        try (var requirements = transformer.requireLibrariesOfNestedJar(jarData)) {
             var bais = new java.io.ByteArrayInputStream(jarData);
             var boundedOutput = new BoundedArchiveOutput(
                     MAX_NESTED_OUTPUT_BYTES, jarData.length);

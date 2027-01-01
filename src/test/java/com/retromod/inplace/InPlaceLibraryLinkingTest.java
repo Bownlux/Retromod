@@ -40,7 +40,8 @@ import static org.objectweb.asm.Opcodes.*;
 /**
  * A 1.12 addon and its core mod dropped into {@code mods/} together are translated in one launch.
  * The core has to be translated first so the addon reuses its stand-in classes, and an addon that
- * was translated before its core arrived is translated again once it does.
+ * was translated before its core arrived is translated again once it does. So is a mod translated
+ * before a library mod it declares as required, whose classes its mixin check could not read.
  */
 class InPlaceLibraryLinkingTest {
 
@@ -161,6 +162,160 @@ class InPlaceLibraryLinkingTest {
         assertEquals(List.of("b-other.jar"), order, "the addon and its libraries are not translated again");
     }
 
+    @Test
+    @DisplayName("a mod translated before the library mod it requires is translated again once that library arrives, and only then")
+    void modIsTranslatedAgainWhenItsRequiredLibraryArrives() throws IOException {
+        Path game = game();
+        requiring(game.resolve("mods/a-zoom.jar"), "zoom", "corelib");
+        assertEquals(1, launchFor(discover(game)).translatePending("1.20.1", () -> recording(new ArrayList<>())));
+
+        // A mod it does not require arrives, so only that mod is translated.
+        modJar(game.resolve("mods/b-other.jar"), "other", Map.of("other/Thing", plainClass("other/Thing")));
+        List<String> order = new ArrayList<>();
+        launchFor(discover(game)).translatePending("1.20.1", () -> recording(order));
+        assertEquals(List.of("b-other.jar"), order, "the library it requires is still absent");
+
+        // The library arrives: it is translated, then the mod again with it.
+        modJar(game.resolve("mods/z-corelib.jar"), "corelib", Map.of("corelib/Api", plainClass("corelib/Api")));
+        order.clear();
+        assertEquals(2, launchFor(discover(game)).translatePending("1.20.1", () -> recording(order)));
+        assertEquals(List.of("z-corelib.jar", "a-zoom.jar"), order);
+
+        // The mod read its library this time, so the next new mod is the only jar translated.
+        modJar(game.resolve("mods/c-more.jar"), "more", Map.of("more/Thing", plainClass("more/Thing")));
+        order.clear();
+        launchFor(discover(game)).translatePending("1.20.1", () -> recording(order));
+        assertEquals(List.of("c-more.jar"), order, "no loop");
+    }
+
+    @Test
+    @DisplayName("with nothing new to translate, a served mod is translated again once the library mod it requires is served")
+    void servedRequiredLibraryAloneRelinks() throws IOException {
+        // Both arrive in one launch, and the mod, which names none of the library's classes, goes first.
+        Path game = game();
+        requiring(game.resolve("mods/a-zoom.jar"), "zoom", "corelib");
+        modJar(game.resolve("mods/z-corelib.jar"), "corelib", Map.of("corelib/Api", plainClass("corelib/Api")));
+        List<String> order = new ArrayList<>();
+        assertEquals(2, launchFor(discover(game)).translatePending("1.20.1", () -> recording(order)));
+        assertEquals(List.of("a-zoom.jar", "z-corelib.jar"), order);
+
+        // The next launch serves both and has nothing pending, yet the mod is translated again.
+        order.clear();
+        assertEquals(1, launchFor(discover(game)).translatePending("1.20.1", () -> recording(order)));
+        assertEquals(List.of("a-zoom.jar"), order);
+
+        order.clear();
+        assertEquals(0, launchFor(discover(game)).translatePending("1.20.1", () -> recording(order)));
+        assertEquals(List.of(), order, "no loop");
+    }
+
+    @Test
+    @DisplayName("a library picked in the running game has the served mods that require it translated with it, so one restart loads both")
+    void pickedLibraryRelinksServedModsAtOnce() throws IOException {
+        Path game = game();
+        requiring(game.resolve("mods/a-zoom.jar"), "zoom", "corelib");
+        assertEquals(1, launchFor(discover(game)).translatePending("1.20.1", () -> recording(new ArrayList<>())));
+
+        // Retromod's file picker copies the library into mods/ and translates it into the cache in the running game.
+        InPlaceLaunch running = launchFor(discover(game));
+        Path corelib = game.resolve("mods/z-corelib.jar");
+        modJar(corelib, "corelib", Map.of("corelib/Api", plainClass("corelib/Api")));
+        List<String> order = new ArrayList<>();
+        assertEquals(InPlaceLaunch.ChosenOutcome.TRANSLATED,
+                running.translateChosen(corelib, "1.20.1", () -> recording(order)));
+        assertEquals(List.of("z-corelib.jar", "a-zoom.jar"), order);
+
+        // The next launch serves both as they are.
+        order.clear();
+        DiscoveryEngine.Outcome next = discover(game);
+        assertEquals(0, launchFor(next).translatePending("1.20.1", () -> recording(order)));
+        assertEquals(List.of(), order);
+        assertEquals(java.util.Set.of(), com.retromod.core.SyntheticLibraries.unreadLibraries(served(next, "a-zoom")));
+    }
+
+    @Test
+    @DisplayName("an old mod reads the current library it requires from mods/, as an old Zoomify reads a current YACL")
+    void oldModReadsACurrentLibraryInMods() throws IOException {
+        Path game = game();
+        requiring(game.resolve("mods/a-zoom.jar"), "zoom", "corelib");
+        current(game.resolve("mods/z-corelib.jar"), "corelib");
+        List<String> order = new ArrayList<>();
+
+        assertEquals(1, launchFor(discover(game)).translatePending("1.20.1", () -> recording(order)));
+
+        assertEquals(List.of("a-zoom.jar"), order, "the current library is left to the loader as it is");
+        DiscoveryEngine.Outcome next = discover(game);
+        assertEquals(java.util.Set.of(), com.retromod.core.SyntheticLibraries.unreadLibraries(served(next, "a-zoom")),
+                "the library was read, so the mod does not wait for it");
+        order.clear();
+        assertEquals(0, launchFor(next).translatePending("1.20.1", () -> recording(order)));
+        assertEquals(List.of(), order, "no loop");
+    }
+
+    @Test
+    @DisplayName("a served mod is translated again once a current library it requires is put in mods/, and only then")
+    void servedModRelinksWhenACurrentLibraryArrives() throws IOException {
+        Path game = game();
+        requiring(game.resolve("mods/a-zoom.jar"), "zoom", "corelib");
+        assertEquals(1, launchFor(discover(game)).translatePending("1.20.1", () -> recording(new ArrayList<>())));
+        List<String> order = new ArrayList<>();
+        assertEquals(0, launchFor(discover(game)).translatePending("1.20.1", () -> recording(order)),
+                "the library it requires is still absent");
+
+        // The current library needs no translation, so nothing is pending, yet the mod is translated again.
+        current(game.resolve("mods/z-corelib.jar"), "corelib");
+        assertEquals(1, launchFor(discover(game)).translatePending("1.20.1", () -> recording(order)));
+        assertEquals(List.of("a-zoom.jar"), order);
+
+        order.clear();
+        assertEquals(0, launchFor(discover(game)).translatePending("1.20.1", () -> recording(order)));
+        assertEquals(List.of(), order, "no loop");
+    }
+
+    @Test
+    @DisplayName("a mod translated in the launch that also translates an old library the loader accepts waits for the library's translation")
+    void oldLibraryTranslatedThisLaunchIsNotReadAsItsOriginal() throws IOException {
+        Path game = game();
+        requiring(game.resolve("mods/a-zoom.jar"), "zoom", "corelib");
+        // Forge 47.2.0 accepts this old library as it is, so its original stays in mods/ while it is translated.
+        library(game.resolve("mods/z-corelib.jar"), "corelib", "[1.19.2,)");
+        List<String> order = new ArrayList<>();
+        assertEquals(2, launchFor(discover(game, "47.2.0")).translatePending("1.20.1", () -> recording(order)));
+        assertEquals(List.of("a-zoom.jar", "z-corelib.jar"), order);
+
+        // The mod did not read the untranslated original, so the next launch links it to the translation.
+        order.clear();
+        assertEquals(1, launchFor(discover(game, "47.2.0")).translatePending("1.20.1", () -> recording(order)));
+        assertEquals(List.of("a-zoom.jar"), order);
+    }
+
+    /** A mod of {@code modId} built for the game's own Minecraft 1.20.1, which the loader runs as it is. */
+    private static void current(Path file, String modId) throws IOException {
+        library(file, modId, "[1.20.1,1.21)");
+    }
+
+    /** A library mod of {@code modId} for the Minecraft versions in {@code minecraftRange}, with one class. */
+    private static void library(Path file, String modId, String minecraftRange) throws IOException {
+        Map<String, byte[]> entries = new LinkedHashMap<>();
+        entries.put("META-INF/mods.toml", TestModJars.toml(modId, "1.0.0", minecraftRange, "forge", "[40,)",
+                "mandatory=true").getBytes(StandardCharsets.UTF_8));
+        entries.put(modId + "/Api.class", plainClass(modId + "/Api"));
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(file))) {
+            for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+                out.putNextEntry(new JarEntry(entry.getKey()));
+                out.write(entry.getValue());
+                out.closeEntry();
+            }
+        }
+    }
+
+    /** A mod of {@code modId} that declares {@code library} as a required dependency. */
+    private static void requiring(Path file, String modId, String library) throws IOException {
+        String dependency = "[[dependencies." + modId + "]]\nmodId=\"" + library + "\"\nmandatory=true\n"
+                + "versionRange=\"[1,)\"\n";
+        modJar(file, modId, Map.of(modId + "/Main", plainClass(modId + "/Main")), dependency);
+    }
+
     private static byte[] plainClass(String name) {
         ClassWriter cw = new ClassWriter(0);
         cw.visit(V17, ACC_PUBLIC | ACC_SUPER, name, null, "java/lang/Object", null);
@@ -257,12 +412,17 @@ class InPlaceLibraryLinkingTest {
     }
 
     private static DiscoveryEngine.Outcome discover(Path game) throws IOException {
+        return discover(game, "");
+    }
+
+    /** The discovery pass on Forge build {@code forgeBuild}, or on an unknown build when it is empty. */
+    private static DiscoveryEngine.Outcome discover(Path game, String forgeBuild) throws IOException {
         List<Path> listing;
         try (Stream<Path> files = Files.list(game.resolve("mods"))) {
             listing = files.sorted().toList();
         }
         return DiscoveryEngine.run(new DiscoveryEngine.Request(game, game.resolve("mods"),
-                listing, "forge", "1.20.1", "", ForgeModMetadata.FORGE_TOML,
+                listing, "forge", "1.20.1", forgeBuild, ForgeModMetadata.FORGE_TOML,
                 DiscoveryEngine.ServeStyle.FOLDER, new Properties(), (level, message) -> { }));
     }
 
@@ -309,9 +469,15 @@ class InPlaceLibraryLinkingTest {
     }
 
     private static void modJar(Path file, String modId, Map<String, byte[]> classes) throws IOException {
+        modJar(file, modId, classes, "");
+    }
+
+    /** As above, with {@code moreToml} after the generated mods.toml, such as another dependency. */
+    private static void modJar(Path file, String modId, Map<String, byte[]> classes, String moreToml)
+            throws IOException {
         Map<String, byte[]> entries = new LinkedHashMap<>();
-        entries.put("META-INF/mods.toml", TestModJars.toml(modId, "1.0.0", "[1.19.2,1.20)", "forge",
-                "[40,)", "mandatory=true").getBytes(StandardCharsets.UTF_8));
+        entries.put("META-INF/mods.toml", (TestModJars.toml(modId, "1.0.0", "[1.19.2,1.20)", "forge",
+                "[40,)", "mandatory=true") + moreToml).getBytes(StandardCharsets.UTF_8));
         classes.forEach((className, classBytes) -> entries.put(className + ".class", classBytes));
         try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(file))) {
             for (Map.Entry<String, byte[]> entry : entries.entrySet()) {

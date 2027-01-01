@@ -5,6 +5,7 @@
 package com.retromod.mixin;
 
 import com.retromod.core.FuzzyMethodResolver;
+import com.retromod.util.RetromodLog;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
@@ -21,6 +22,8 @@ import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -32,6 +35,7 @@ import java.util.function.IntPredicate;
 /** Retypes a mixin handler whose target or call lost a parameter the game still holds elsewhere, and fills that copy itself. */
 public final class MixinSuppliedArguments {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger("retromod-mixin");
     private static final String INJECT = "Lorg/spongepowered/asm/mixin/injection/Inject;";
     private static final String MODIFY_VARIABLE = "Lorg/spongepowered/asm/mixin/injection/ModifyVariable;";
     private static final String WRAP_WITH_CONDITION = "Lcom/llamalad7/mixinextras/injector/WrapWithCondition;";
@@ -141,7 +145,12 @@ public final class MixinSuppliedArguments {
         }
         if (retyped == 0) return classBytes;
         // The retyped handler lets the whole mixin apply, so its code must link on the host or it stays inert as before.
-        if (links != null && links.firstMissing(classNode, null) != null) return classBytes;
+        String missing = links == null ? null : links.firstMissing(classNode, null);
+        if (missing != null) {
+            LOGGER.debug(RetromodLog.DETAIL, "Left the handlers of the Mixin {} as they were, so Mixin still skips it: "
+                    + "its code needs {}", classNode.name, missing);
+            return classBytes;
+        }
         // The prologue stores a new local, so the frames are computed again.
         ClassWriter writer = new com.retromod.util.SafeClassWriter(ClassWriter.COMPUTE_FRAMES);
         classNode.accept(writer);

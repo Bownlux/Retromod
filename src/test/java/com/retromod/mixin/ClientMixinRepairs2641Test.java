@@ -77,7 +77,7 @@ class ClientMixinRepairs2641Test {
     }
 
     @Test
-    @DisplayName("On 26.4.1 Zoomify's wrap moves to Hud but keeps its timer: its code reaches YACL, which the link check cannot read")
+    @DisplayName("On 26.4.1 Zoomify's wrap moves to Hud but keeps its timer when YACL, the library its code reaches, is not indexed")
     void zoomifyHudWrapKeepsItsShapeWhereTheLinkCheckDeclines() throws Exception {
         Map<String, byte[]> out = translate("zoomify-2.17.2+mc26.1.2-universal.jar");
         ClassNode mixin = node(out.get(ZOOMIFY_HUD + ".class"));
@@ -86,6 +86,30 @@ class ClientMixinRepairs2641Test {
         assertEquals("(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;"
                 + "Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)V", wrap.desc,
                 "ZoomifySettings extends YACL's JsonFileCodecConfig, from another jar, so the woken wrap stays as written");
+    }
+
+    @Test
+    @DisplayName("With YACL indexed as the library Zoomify requires, Zoomify's wrap takes 26.4.1's Hud.extractRenderState")
+    void zoomifyHudWrapTakesTheNewShapeWithItsRequiredLibrary() throws Exception {
+        Path yacl = CORPUS.resolve("yet_another_config_lib_v3-3.9.12+26.1-fabric.jar");
+        assumeTrue(Files.isRegularFile(yacl), yacl + " is local test material");
+        Map<String, byte[]> out = translate("zoomify-2.17.2+mc26.1.2-universal.jar", CLIENT, "26.4.1", List.of(yacl));
+        ClassNode mixin = node(out.get(ZOOMIFY_HUD + ".class"));
+        assertEquals(HUD, soleTarget(mixin));
+        MethodNode wrap = method(mixin, "preventHudRender");
+        assertEquals("(Lnet/minecraft/client/gui/GuiGraphicsExtractor;"
+                + "Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)V", wrap.desc,
+                "Hud.extractRenderState takes the extractor alone, and the wrap keeps its Operation after it");
+        MethodNode selected = selected((String) list(value(wrapMethod(wrap), "method")).get(0), hostClass(CLIENT, HUD));
+        assertNotNull(selected, "the wrap selects one Hud method");
+        assertEquals("extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", selected.name + selected.desc);
+        assertEquals(List.of(), assertResolvesOnHost(mixin), "every hook finds its method");
+
+        // The same index without YACL leaves the wrap as written, and the check names the library it has no copy of.
+        Map<String, byte[]> without = translate("zoomify-2.17.2+mc26.1.2-universal.jar", CLIENT, "26.4.1", List.of());
+        assertEquals("(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;"
+                + "Lcom/llamalad7/mixinextras/injector/wrapoperation/Operation;)V",
+                method(node(without.get(ZOOMIFY_HUD + ".class")), "preventHudRender").desc);
     }
 
     @Test
@@ -194,6 +218,12 @@ class ClientMixinRepairs2641Test {
 
     /** The jar's entries after the Fabric path translates a mod built for 26.1.2 for the host {@code client} is. */
     static Map<String, byte[]> translate(String jarName, Path client, String hostVersion) throws Exception {
+        return translate(jarName, client, hostVersion, null);
+    }
+
+    /** As above, with {@code libraries} indexed beside the mod, as a batch or mods/ holds them; null indexes none. */
+    static Map<String, byte[]> translate(String jarName, Path client, String hostVersion, List<Path> libraries)
+            throws Exception {
         Path jar = CORPUS.resolve(jarName);
         assumeTrue(Files.isRegularFile(jar) && Files.isRegularFile(client), jar + " and " + client + " are local test material");
         Map<String, byte[]> entries = MixinRelocationsTest.entries(Files.readAllBytes(jar));
@@ -206,6 +236,13 @@ class ClientMixinRepairs2641Test {
             RetromodVersion.TARGET_MC_VERSION = hostVersion;
             registerChain(t, "26.1.2", hostVersion);
             t.setModSourceVersion("26.1.2");
+            // The libraries are linked for the mod as every path links them: after its source jar is known.
+            if (libraries != null) {
+                t.setModSourceJar(jar);
+                com.retromod.core.SyntheticLibraries index = com.retromod.core.SyntheticLibraries.create();
+                libraries.forEach(index::add);
+                t.setLinkedLibraries(index);
+            }
             Map<String, byte[]> classes = new LinkedHashMap<>();
             for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
                 String name = entry.getKey();
@@ -223,6 +260,7 @@ class ClientMixinRepairs2641Test {
             }
             return MixinRelocationsTest.entries(MixinRelocations.applyToJarBytes(MixinRelocationsTest.jarOf(entries), t));
         } finally {
+            t.clearLinkedLibraries();
             RetromodVersion.TARGET_MC_VERSION = target;
             ClassResourceInspector.setOfflineHost(previousHost);
         }

@@ -229,21 +229,29 @@ public class RetromodPreLaunch implements PreLaunchEntrypoint {
 
     /**
      * Translates jars in {@code mods/} again when the loader API runtime identity they were built
-     * with differs from this launch's. The rebuilt copies wait in {@code retromod-input/pending/}
-     * until the game exits. With the runtime off and no jar built with it, this only reads
-     * manifests.
+     * with differs from this launch's, or when a library mod they require arrived in {@code mods/}
+     * after they were translated without it. The rebuilt copies wait in {@code retromod-input/pending/}
+     * until the game exits. With the runtime off and no jar built with it or missing a library,
+     * this only reads manifests and link files.
      */
     static int retranslateForLoaderApiSetting(Path gameDir, String targetVersion) {
         String expected = com.retromod.loaderapi.LoaderApiRuntime
                 .translationIdentity("fabric", targetVersion);
         List<Path> processed = List.of(gameDir.resolve(PRIMARY_INPUT + PROCESSED_SUFFIX),
                 gameDir.resolve(SECONDARY_INPUT + PROCESSED_SUFFIX));
+        Path mods = gameDir.resolve("mods");
+        // A rebuild links against mods/ as a first translation does; the folder is read only when a jar needs it.
+        SyntheticLibraries[] folder = new SyntheticLibraries[1];
+        java.util.function.Supplier<SyntheticLibraries> libraries = () -> {
+            if (folder[0] == null) folder[0] = SyntheticLibraries.ofFolder(mods);
+            return folder[0];
+        };
         List<String> rebuilt = FabricTranslationIdentity.retranslateMismatched(
-                gameDir.resolve("mods"), gameDir.resolve(FabricTranslationIdentity.PENDING_FOLDER),
-                processed, expected, (original, outputDir) ->
-                        QuiltModTransformer.isQuiltMod(original)
-                                ? new QuiltModTransformer(targetVersion).transformMod(original, outputDir)
-                                : new FabricModTransformer(targetVersion).transformMod(original, outputDir));
+                mods, gameDir.resolve(FabricTranslationIdentity.PENDING_FOLDER), processed, expected,
+                jar -> !SyntheticLibraries.unreadLibraries(jar).isEmpty() && libraries.get().requiredLibraryArrived(jar),
+                (original, outputDir) -> QuiltModTransformer.isQuiltMod(original)
+                        ? new QuiltModTransformer(targetVersion).transformMod(original, outputDir, libraries.get())
+                        : new FabricModTransformer(targetVersion).transformMod(original, outputDir, libraries.get()));
         transformedMods.addAll(rebuilt);
         return rebuilt.size();
     }
